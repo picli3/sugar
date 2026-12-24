@@ -1,0 +1,9 @@
+[Unit]
+Description=Check the freshness of complete Sugar sets hourly
+
+[Timer]
+OnCalendar=*-*-* *:15:00 UTC
+Persistent=yes
+
+[Install]
+WantedBy=timers.target

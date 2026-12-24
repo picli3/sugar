@@ -2,10 +2,14 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import tarfile
 import tempfile
 import unittest
 
 from create import create
+from drill import download
+from schedule import snapshot, publish
+from test_schedule import fixture as scheduled_fixture
 from transfer import transfer
 
 
@@ -137,19 +141,22 @@ class BackupTests(unittest.TestCase):
         fixture = str(Path(__file__).with_name('fixture.mjs'))
         env['DATABASE_URL'] = f'postgres://designer:synthetic-only-password@{host}/source'
         run('node', fixture, 'seed', manifest, env=env)
-        # create inherits PG* only in this test process, not a real installation.
+        cfg = scheduled_fixture(self.root, env.pop('AI_ENCRYPTION_KEY'))
         previous = dict(os.environ)
         try:
             os.environ.update(env)
-            record = create(self.root, 'database.age', [self.recipient],
-                            ['pg_dump', '--no-password', '-Fc', '--no-owner', '--no-acl', '-d', 'source'])
+            key = snapshot(cfg, ['pg_dump', '--no-password', '-Fc', '--no-owner', '--no-acl', '-d', 'source'])
         finally:
             os.environ.clear()
             os.environ.update(previous)
-        remote, _ = self.transfer_to_disposable_remote('database.age', record['sha256'])
-        (self.root / 'database.age').unlink()
-        # Authenticate the entire archive BEFORE giving a consumer any plaintext.
-        plaintext = self.decrypt(remote)
+        publish(cfg, key)
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            self.assertEqual(download(cfg, folder), key)
+            plaintext = (folder / 'dump').read_bytes()
+            with tarfile.open(folder / 'config') as package:
+                line = package.extractfile('.env').read().decode().strip()
+                env['AI_ENCRYPTION_KEY'] = line.removeprefix('AI_ENCRYPTION_KEY=')
         self.assertTrue(plaintext.startswith(b'PGDMP'))
         run('createdb', '--no-password', 'restored', env=env)
         run('pg_restore', '--no-password', '--single-transaction', '--exit-on-error',

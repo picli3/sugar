@@ -42,7 +42,7 @@ Producción usa redes separadas: front para web; application interna para web/AP
 
 ### Backups cifrados (#11, etapa 1)
 
-El [creador cifrado y ensayo de recuperación](backup/README.md) prepara archivos age mediante un destinatario público y comprueba restauración con datos ficticios. No reemplaza los dumps previos al despliegue ni instala tareas. Transferencia externa, paquete de claves/configuración, retención, alertas y activación siguen pendientes. No se ha respaldado ni restaurado producción con esta herramienta.
+La [guía de copias periódicas](backup/OPERACION.md) describe el respaldo cifrado de PostgreSQL y de la configuración, transferencia verificada, retención optativa, alertas y ensayo mensual. Los temporizadores se instalan por separado con autorización. Los dumps previos al despliegue se mantienen. Falta validar la operación real con un destino externo y otro operador.
 
 ### API sin root (#12, etapa 1)
 

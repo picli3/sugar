@@ -1,0 +1,14 @@
+{
+  "deployment": "/srv/sugar",
+  "state": "/var/lib/sugar-backup",
+  "rclone": "/etc/sugar-backup/remotes.conf",
+  "dump": "archives:sugar/database",
+  "config": "vault:sugar/recovery",
+  "catalog": "records:sugar/receipts",
+  "dump_recipient": "REPLACE_WITH_DATABASE_PUBLIC_RECIPIENT",
+  "config_recipient": "REPLACE_WITH_SEPARATE_CONFIG_PUBLIC_RECIPIENT",
+  "retention": { "hours": 48, "days": 30, "weeks": 12, "months": 12 },
+  "apply_retention": false,
+  "expire_remote": false,
+  "restored_set": null
+}

@@ -1,10 +1,10 @@
 # Backups cifrados
 
-Los comandos permiten crear una copia cifrada, verificar la transferencia y ensayar la restauración en PostgreSQL 17 desechable. La programación, retención y activación en producción quedan pendientes.
+Los comandos permiten crear una copia cifrada, verificar la transferencia y ensayar la restauración en PostgreSQL 17 desechable. Ver [operación periódica y restauración](OPERACION.md) para las plantillas de systemd, la retención y las alertas. La activación en producción sigue pendiente.
 
 ## Crear un archivo
 
-Requisitos: Linux, Python 3, `age` y un productor confiable como `pg_dump` 17. Generar una identidad con `age-keygen` en un equipo de recuperación seguro. Conservar su archivo privado fuera del servidor, restringido y con una segunda copia recuperable. Exportar solo el destinatario público con `age-keygen -y`. Se admiten varios destinatarios nativos `age1…` para recuperación alternativa. No usar la clave SSH de despliegue para backups.
+Requisitos: Linux, Python 3, `age` y un productor confiable como `pg_dump` 17. Generar una identidad X25519 con `age-keygen -pq=false` (age 1.4) en un equipo de recuperación seguro. Conservar su archivo privado fuera del servidor, restringido y con una segunda copia recuperable. Exportar solo el destinatario público con `age-keygen -y`. Se admiten varios destinatarios nativos `age1…` para recuperación alternativa. No usar la clave SSH de despliegue para backups.
 
 Ejemplo conceptual, con credenciales PostgreSQL configuradas mediante archivos de servicio/password privados, nunca en argumentos o Git:
 
@@ -50,14 +50,14 @@ Usa red interna única sin puertos publicados, bases desechables, identidades ef
 
 Para una recuperación autorizada, provisionar primero PostgreSQL/roles y una **base nueva vacía y aislada**. Descifrar completamente en almacenamiento temporal privado protegido (preferentemente tmpfs con capacidad calculada); comprobar el éxito de age antes de `pg_restore --single-transaction --exit-on-error --no-owner --no-acl`. No transmitir age directamente a la restauración: la autenticación final puede fallar después de emitir texto. No usar `--clean` contra una base existente. El ensayo pequeño autentica en memoria; no es un restaurador general para bases grandes.
 
-El dump incluye usuarios de la aplicación, hashes, permisos, sesiones, proyectos, revisiones, imágenes bytea y configuración cifrada. No incluye roles globales PostgreSQL ni secretos del entorno. Conservar un paquete **separado y cifrado** con la `AI_ENCRYPTION_KEY` correspondiente, configuración y referencia de release; todavía no se genera automáticamente. Conservar también la `MAIL_ENCRYPTION_KEY` independiente cuando se guarden credenciales SMTP; sin ella no se recupera la contraseña de correo. Conservar también la `MFA_ENCRYPTION_KEY` independiente si se habilita MFA: sin ella se necesitan códigos de recuperación sin usar (no están en el dump) para entrar y desactivar/reconfigurar el factor. El paquete de claves no debe almacenarse junto al dump sin cifrado. Sin la clave de IA no se recuperan los tokens: el ensayo comprueba este fallo. No confundir identidad age y clave de la aplicación. Ver [manejo de secretos](../security/README.md).
+El dump incluye usuarios de la aplicación, hashes, permisos, sesiones, proyectos, revisiones, imágenes bytea y configuración cifrada. No incluye roles globales PostgreSQL ni secretos del entorno. Conservar un paquete **separado y cifrado** con la `AI_ENCRYPTION_KEY` correspondiente, configuración y referencia de release; el comando programado lo genera con una identidad independiente. Conservar también la `MAIL_ENCRYPTION_KEY` independiente cuando se guarden credenciales SMTP; sin ella no se recupera la contraseña de correo. Conservar también la `MFA_ENCRYPTION_KEY` independiente si se habilita MFA: sin ella se necesitan códigos de recuperación sin usar (no están en el dump) para entrar y desactivar/reconfigurar el factor. El paquete de claves no debe almacenarse junto al dump sin cifrado. Sin la clave de IA no se recuperan los tokens: el ensayo comprueba este fallo. No confundir identidad age y clave de la aplicación. Ver [manejo de secretos](../security/README.md).
 
 Tras restaurar con no-owner/no-acl, ejecutar el comando de mantenimiento con el propietario para provisionar el rol runtime y sus permisos antes de arrancar la API; ver [roles y migraciones](../database/README.md). No iniciar API/workers durante ensayos. Antes de una recuperación real, revisar sesiones/enlaces restaurados, invalidar accesos que ya no correspondan y reconciliar trabajos de sincronización/IA para evitar reenvíos. Son acciones de una liberación autorizada, no del script.
 
 ## Pendientes
 
 - Propietario: destino externo, región, coste, credenciales mínimas, RPO (pérdida máxima tolerada), RTO (tiempo máximo de recuperación), frecuencia y retención. No se midieron tiempos reales.
-- Próxima etapa: paquete de claves/configuración, programación, retención, alertas de fallo o copia atrasada y restauraciones periódicas. Conservar una copia recuperable antes de aplicar la retención.
+- Instalar y validar el servicio, la recepción de alertas y el ensayo en el equipo de recuperación después de la autorización. Confirmar una copia recuperable antes de activar la retención.
 - Verificar recuperación por otra persona autorizada y acordar responsables/rotación.
 - Los dumps locales previos al despliegue siguen sin cifrado externo ni retención automática. Esta entrega no los sustituye ni satisface por sí sola #11.
 

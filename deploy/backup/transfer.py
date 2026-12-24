@@ -13,17 +13,41 @@ import subprocess
 import tempfile
 
 
-def transfer(directory, name, expected_sha256, config, remote, timeout=900):
-    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,159}\.age', name):
-        raise ValueError('invalid archive name')
-    if not re.fullmatch(r'[a-f0-9]{64}', expected_sha256) or not 0 < timeout <= 86400:
-        raise ValueError('invalid digest or timeout')
+def validate_remote(config, remote):
     if not re.fullmatch(r'[A-Za-z0-9_-]+:(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*', remote):
         raise ValueError('expected a named rclone remote and a directory')
     config_info = Path(config).lstat()
     if (not stat.S_ISREG(config_info.st_mode) or config_info.st_uid != os.geteuid()
             or stat.S_IMODE(config_info.st_mode) != 0o600):
         raise ValueError('rclone config must be a private regular file')
+
+
+def remote_command(config, timeout, *args, pass_fds=(), capture=False):
+    return subprocess.run(['rclone', '--config', str(Path(config).absolute()), '--retries', '1',
+                           '--low-level-retries', '1', *args], check=True, timeout=timeout,
+                          stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL, pass_fds=pass_fds,
+                          stdout=subprocess.PIPE if capture else subprocess.DEVNULL).stdout
+
+
+def verify_remote(destination, digest, config, timeout):
+    downloaded = remote_command(config, timeout, 'hashsum', 'sha256', '--download',
+                                '--max-depth', '1', destination, capture=True).splitlines()
+    if downloaded != [f'{digest}  {destination.rsplit("/", 1)[1]}'.encode()]:
+        raise ValueError('remote archive does not match the recorded digest')
+
+
+def copy_verified(source, destination, digest, config, timeout, pass_fds=()):
+    remote_command(config, timeout, 'copyto', '--ignore-existing', str(source), destination,
+                   pass_fds=pass_fds)
+    verify_remote(destination, digest, config, timeout)
+
+
+def transfer(directory, name, expected_sha256, config, remote, timeout=900):
+    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,159}\.age', name):
+        raise ValueError('invalid archive name')
+    if not re.fullmatch(r'[a-f0-9]{64}', expected_sha256) or not 0 < timeout <= 86400:
+        raise ValueError('invalid digest or timeout')
+    validate_remote(config, remote)
 
     directory_fd = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
@@ -55,16 +79,7 @@ def transfer(directory, name, expected_sha256, config, remote, timeout=900):
                     or any(previous.get(key) != value for key, value in record.items())):
                 raise ValueError('existing receipt identifies a different backup')
 
-        args = ['rclone', '--config', str(Path(config).absolute()), '--retries', '1',
-                '--low-level-retries', '1']
-        options = dict(check=True, timeout=timeout, stdin=subprocess.DEVNULL,
-                       stderr=subprocess.DEVNULL)
-        subprocess.run([*args, 'copyto', '--ignore-existing', str(source), destination],
-                       stdout=subprocess.DEVNULL, pass_fds=(directory_fd,), **options)
-        downloaded = subprocess.run([*args, 'hashsum', 'sha256', '--download', '--max-depth', '1', destination],
-                                    stdout=subprocess.PIPE, **options).stdout.splitlines()
-        if downloaded != [f'{expected_sha256}  {name}'.encode()]:
-            raise ValueError('remote archive does not match the recorded digest')
+        copy_verified(source, destination, expected_sha256, config, timeout, (directory_fd,))
 
         if previous is not None:
             return previous

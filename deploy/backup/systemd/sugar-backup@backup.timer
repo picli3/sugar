@@ -1,0 +1,10 @@
+[Unit]
+Description=Run Sugar backups every six hours UTC
+
+[Timer]
+OnCalendar=*-*-* 00,06,12,18:00:00 UTC
+Persistent=yes
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

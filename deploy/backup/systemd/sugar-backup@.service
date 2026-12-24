@@ -1,0 +1,18 @@
+[Unit]
+Description=Sugar encrypted backup (%i)
+Wants=network-online.target
+After=network-online.target docker.service
+OnFailure=sugar-backup-alert@%i.service
+
+[Service]
+Type=oneshot
+UMask=0077
+StateDirectory=sugar-backup
+StateDirectoryMode=0700
+PrivateTmp=yes
+ProtectHome=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/etc/sugar-backup /srv/sugar/.deploy.lock
+TimeoutStartSec=4h
+ExecStart=/usr/bin/python3 -E -s -B /opt/sugar-backup/schedule.py %i --config /etc/sugar-backup/backup.json

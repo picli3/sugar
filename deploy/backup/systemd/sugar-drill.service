@@ -1,0 +1,18 @@
+[Unit]
+Description=Rehearse Sugar recovery on a dedicated recovery host
+Wants=network-online.target
+After=network-online.target docker.service
+OnFailure=sugar-backup-alert@drill.service
+
+[Service]
+Type=oneshot
+UMask=0077
+RuntimeDirectory=sugar-drill
+RuntimeDirectoryMode=0700
+PrivateTmp=yes
+ProtectHome=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/etc/sugar-backup
+TimeoutStartSec=3h
+ExecStart=/usr/bin/python3 -E -s -B /opt/sugar-backup/drill.py --config /etc/sugar-backup/drill.json

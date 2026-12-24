@@ -1,0 +1,12 @@
+[Unit]
+Description=Notify local mail administrator of Sugar backup incident (%i)
+
+[Service]
+Type=oneshot
+UMask=0077
+TimeoutStartSec=60
+StandardInput=data
+StandardInputText=Subject: Sugar backup failed (%i)
+StandardInputText=To: root
+StandardInputText=\nCheck the Sugar backup timers and journal (%i).
+ExecStart=/usr/bin/env sendmail -i root

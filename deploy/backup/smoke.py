@@ -4,6 +4,8 @@ import subprocess
 import time
 import uuid
 
+from drill import isolated_restore
+
 
 def run(*args, **kwargs):
     return subprocess.run(args, check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **kwargs)
@@ -31,8 +33,16 @@ def main():
                      '--security-opt=no-new-privileges', '-e', f'BACKUP_TEST_DATABASE_HOST={db}',
                      'sugar-backup-test', timeout=180)
         print(result.stdout.decode())
+        # Exercise the production drill command against the disposable fixture, never a live DB.
+        with subprocess.Popen(['docker', 'exec', db, 'pg_dump', '-U', 'designer', '-Fc',
+                               '--no-acl', '--no-owner', '-d', 'source'], stdout=subprocess.PIPE) as producer:
+            isolated_restore(producer.stdout)
+            producer.stdout.close()
+            if producer.wait(timeout=60):
+                raise RuntimeError('disposable dump failed')
+        print('PASS recovery rehearsal without network or host mounts')
     except subprocess.CalledProcessError as error:
-        print(error.stdout.decode())
+        print(error.stdout.decode() if error.stdout else 'Recovery check failed')
         raise SystemExit(1)
     finally:
         for container in (checker, db):

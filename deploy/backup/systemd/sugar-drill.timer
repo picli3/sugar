@@ -1,0 +1,9 @@
+[Unit]
+Description=Monthly isolated Sugar recovery rehearsal
+
+[Timer]
+OnCalendar=*-*-01 03:30:00 UTC
+Persistent=yes
+
+[Install]
+WantedBy=timers.target
