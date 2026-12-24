@@ -11,7 +11,7 @@ export const gettingStarted: Record<Language, { title: string; intro: string; st
       'Crea un proyecto con «Nuevo proyecto» o desde una plantilla.',
       'Añade bloques desde el panel de bloques con «+» o arrastrándolos a la pizarra.',
       'Conecta un puerto de salida con uno de entrada del mismo protocolo arrastrando entre ellos.',
-      'Escribe un resumen y pulsa «Guardar revisión»; el historial conserva cada versión.',
+      'Pulsa «Guardar», añade un resumen opcional y confirma con «Guardar revisión».',
       'Exporta el diagrama en YAML, SVG o PNG, o compártelo desde «Configuración» del proyecto.',
     ],
     templatesTitle: 'Empezar desde una plantilla',
@@ -25,7 +25,7 @@ export const gettingStarted: Record<Language, { title: string; intro: string; st
       'Create a project with “New project” or from a template.',
       'Add blocks from the blocks panel with “+” or by dragging them onto the board.',
       'Connect an output port to an input port of the same protocol by dragging between them.',
-      'Write a summary and press “Save revision”; the history keeps every version.',
+      'Choose “Save”, add an optional summary and confirm with “Save revision”.',
       'Export the diagram as YAML, SVG or PNG, or share it from the project “Settings”.',
     ],
     templatesTitle: 'Start from a template',
@@ -55,7 +55,7 @@ export const editorHelp: Record<Language, { title: string; sections: HelpSection
         'El panel YAML muestra el diagrama completo: name, nodes (bloques con su posición) y edges (conexiones). Pulsa «Aplicar YAML» para usar tus cambios.',
       ], example: 'edges:\n  - id: mcu-imu\n    source: mcu\n    sourcePort: spi\n    target: imu\n    targetPort: spi' },
       { id: 'save', heading: 'Guardar y revisiones', items: [
-        'Los cambios no se guardan solos: escribe un resumen y pulsa «Guardar revisión».',
+        'Para guardar los cambios pulsa «Guardar», añade un resumen si quieres y confirma con «Guardar revisión».',
         'En «Historial» puedes ver, comparar y restaurar revisiones anteriores.',
       ] },
       { id: 'share', heading: 'Publicar y compartir', items: [
@@ -87,7 +87,7 @@ export const editorHelp: Record<Language, { title: string; sections: HelpSection
         'The YAML panel shows the whole diagram: name, nodes (blocks with their position) and edges (connections). Press “Apply YAML” to use your changes.',
       ], example: 'edges:\n  - id: mcu-imu\n    source: mcu\n    sourcePort: spi\n    target: imu\n    targetPort: spi' },
       { id: 'save', heading: 'Saving and revisions', items: [
-        'Changes are not saved automatically: write a summary and press “Save revision”.',
+        'To save changes, choose “Save”, add an optional summary and confirm with “Save revision”.',
         'Under “History” you can view, compare and restore earlier revisions.',
       ] },
       { id: 'share', heading: 'Publishing and sharing', items: [

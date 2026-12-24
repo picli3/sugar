@@ -2,22 +2,19 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { usePagedList } from './pagination'
 import type { Diagram } from './types'
-import AiUsagePanel from './AiUsage.vue'
-import { aiApi, type AiUsage, aiMessages, stableSnapshot, type Analysis } from './ai'
+import { aiApi, aiMessages, stableSnapshot, type Analysis } from './ai'
 const props = defineProps<{ projectId: string; revision: number; snapshot: Diagram; yamlDirty: boolean; editable: boolean; language: 'es' | 'en' }>()
 const emit = defineEmits<{ select: [id: string] }>()
 const t = (key: string) => (aiMessages[props.language] as Record<string,string>)[key] || key
 const focus = ref(''), busy = ref(false), detailLoading = ref(false), error = ref(''), available = ref(false), ready = ref(false)
-const budget = ref<AiUsage | null>(null)
 let active = true, selection = 0
-async function quota() { if (props.editable) { const result = await aiApi('/ai/usage'); if (active) budget.value = result } }
 const current = ref<Analysis | null>(null)
 const pages = usePagedList<Analysis>(aiApi, () => '/projects/' + props.projectId + '/analyses/page', item => item.id)
 const { items, cursor, loading } = pages
 const stale = computed(() => current.value?.snapshot && (props.yamlDirty || stableSnapshot(current.value.snapshot) !== stableSnapshot(props.snapshot)))
 const base = '/projects/' + props.projectId + '/analyses'
 function showError(e: unknown) { let code = e instanceof Error ? e.message : 'aiNetworkError'; if (code.startsWith('Metadata antigua supera 4 MiB')) code = 'aiHistoryTooLarge'; error.value = t(code) === code && !code.startsWith('ai') ? t('aiNetworkError') : t(code) }
-async function refresh() { error.value = ''; try { await Promise.all([pages.first(), quota()]) } catch(e) { if (active) showError(e) } }
+async function refresh() { error.value = ''; try { await pages.first() } catch(e) { if (active) showError(e) } }
 async function select(id: string) {
   const generation = ++selection
   error.value = ''; detailLoading.value = true
@@ -37,7 +34,7 @@ async function execute(action: 'analyze' | 'recommend') {
   busy.value = true; error.value = ''
   const snapshot = JSON.parse(JSON.stringify(props.snapshot))
   try { const data = await aiApi(base, 'POST', { snapshot, action, focus: focus.value, language: props.language, baseRevision: props.revision, requestId: crypto.randomUUID() }); if (active) { await select(data.id); await pages.first() } }
-  catch(e) { if (active) showError(e) } finally { if (active) { try { await quota() } catch {} busy.value = false } }
+  catch(e) { if (active) showError(e) } finally { if (active) busy.value = false }
 }
 async function more() { error.value = ''; try { await pages.more() } catch(e) { if (active) showError(e) } }
 </script>
@@ -46,10 +43,6 @@ async function more() { error.value = ''; try { await pages.more() } catch(e) { 
     <h2>{{ t('aiReview') }}</h2>
     <template v-if="editable">
       <p class="hint">{{ t('aiDisclosure') }}</p>
-      <section v-if="budget">
-        <strong>{{ t('aiQuotaTitle') }}</strong>
-        <AiUsagePanel :budget="budget" :language="language" />
-      </section>
       <p v-if="ready && !available" class="message error">{{ t('aiUnavailable') }}</p>
       <label>{{ t('aiFocus') }}<textarea v-model="focus" maxlength="2000" rows="3" :placeholder="t('aiFocusHint')" :disabled="busy"></textarea></label>
       <p class="hint">{{ focus.length }}/2000 · {{ t('aiSnapshotHint') }}</p>
@@ -66,7 +59,6 @@ async function more() { error.value = ''; try { await pages.more() } catch(e) { 
       <p class="ai-response">{{ current.response }}</p>
       <p class="hint">{{ t('aiCaution') }}</p>
       <details v-if="current.snapshot"><summary>{{ t('aiSnapshot') }} ({{ current.snapshot.nodes.length }})</summary><div v-for="node in current.snapshot.nodes" :key="node.id" class="ai-node"><button class="link-button" :disabled="!snapshot.nodes.some(n => n.id === node.id)" :title="t('aiSelectBlock')" @click="emit('select',node.id)">{{ node.block.name }}</button><small>{{ node.id }}</small></div></details>
-      <p v-if="current.usage?.total_tokens != null" class="hint">{{ t('aiUsage') }}: {{ current.usage.total_tokens }}</p>
     </article>
     <div class="section-heading"><h3>{{ t('aiHistory') }}</h3><button class="link-button" :disabled="loading" @click="refresh">{{ t('aiReload') }}</button></div>
     <p v-if="!items.length && !loading" class="hint">{{ t('aiNoHistory') }}</p>

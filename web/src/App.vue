@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import './workspace.css'
+import { ViewColumnsIcon, LockClosedIcon, GlobeAltIcon } from '@heroicons/vue/24/outline'
 import NewsBell from './NewsBell.vue'
 import type { AccountAction } from './userAccess'
 import { usePagedList } from './pagination'
@@ -38,7 +40,7 @@ import { createExportFrame } from './exportFrame'
 import YAML from 'yaml'
 import { parseHardwareYaml } from './hardwareYaml'
 import { embedMarkup } from './embed'
-import { ArrowDownTrayIcon, ArrowPathIcon, QuestionMarkCircleIcon, BookOpenIcon, ChatBubbleLeftEllipsisIcon, ArrowUpCircleIcon, ArrowRightStartOnRectangleIcon, ArrowTopRightOnSquareIcon, ArrowUpTrayIcon, Bars3Icon, ChevronDoubleLeftIcon, ChevronDoubleRightIcon, CheckCircleIcon, ClockIcon, CodeBracketIcon, Cog6ToothIcon, CpuChipIcon, CubeIcon, DocumentTextIcon, ExclamationCircleIcon, FolderIcon, LinkIcon, PhotoIcon, PlusIcon, RectangleGroupIcon, ShareIcon, SparklesIcon, TrashIcon, UsersIcon, WrenchScrewdriverIcon, XMarkIcon } from '@heroicons/vue/24/outline'
+import { ArrowDownTrayIcon, ArrowPathIcon, QuestionMarkCircleIcon, BookOpenIcon, ChatBubbleLeftEllipsisIcon, ArrowUpCircleIcon, ArrowRightStartOnRectangleIcon, ArrowTopRightOnSquareIcon, ArrowUpTrayIcon, Bars3Icon, ChevronDoubleLeftIcon, ChevronDoubleRightIcon, CheckCircleIcon, ClockIcon, CodeBracketIcon, Cog6ToothIcon, CpuChipIcon, CubeIcon, ExclamationCircleIcon, FolderIcon, LinkIcon, PhotoIcon, PlusIcon, RectangleGroupIcon, ShareIcon, SparklesIcon, TrashIcon, UsersIcon, WrenchScrewdriverIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import BlockSymbol from './BlockSymbol.vue'
 import { sharedImageUrl } from './imageAccess'
 import CategorySymbol from './CategorySymbol.vue'
@@ -64,9 +66,10 @@ const githubCallback = ref(takeGithubCallback(window.location, window.history))
 const SettingsPage = defineAsyncComponent(() => import('./SettingsPage.vue'))
 const UserManagement = defineAsyncComponent(() => import('./UserManagement.vue'))
 const compactScreen = window.matchMedia('(max-width: 1024px)')
-const compact = ref(compactScreen.matches)
+const smallScreen = ref(compactScreen.matches)
+const compact = computed(() => smallScreen.value || page.value === 'editor')
 const navigation = ref<HTMLDialogElement>()
-function resizeNavigation() { compact.value = compactScreen.matches }
+function resizeNavigation() { smallScreen.value = compactScreen.matches }
 function closeNavigation() {
   if (navigation.value instanceof HTMLDialogElement) navigation.value.close()
 }
@@ -83,8 +86,8 @@ function onBackdropClick(event: MouseEvent) {
 onMounted(() => compactScreen.addEventListener('change', resizeNavigation))
 onUnmounted(() => compactScreen.removeEventListener('change', resizeNavigation))
 const sidebarCollapsed = ref(localStorage.getItem('sidebarCollapsed') !== 'false')
-const paletteCollapsed = ref(false)
-const inspectorCollapsed = ref(false)
+const paletteCollapsed = ref(true)
+const inspectorCollapsed = ref(true)
 const yamlPanelWidth = ref(Math.min(800, Math.max(300, Number(localStorage.getItem('yamlPanelWidth')) || 380)))
 const libraryWide = ref(localStorage.getItem('libraryWide') === 'true')
 watch(yamlPanelWidth, value => localStorage.setItem('yamlPanelWidth', String(value)))
@@ -200,7 +203,41 @@ const galleryStorageVersion = ref(0)
 const gallery = usePagedList<GalleryImage>(path => api(path), () => collectionPath('images', imageFilters.value), item => item.id)
 const galleryImages = gallery.items, galleryCursor = gallery.cursor, galleryLoading = gallery.loading
 const { screenToFlowCoordinate, fitView } = useVueFlow()
-watch([sidebarCollapsed, paletteCollapsed], () => { if (page.value === 'editor') setTimeout(() => fitView({ padding: 0.1, maxZoom: 1 }), 250) })
+const saveMenu = ref<HTMLDetailsElement>()
+const exportMenu = ref<HTMLDetailsElement>()
+function closeMenus() {
+  if (exportMenu.value) exportMenu.value.open = false
+  if (saveMenu.value) saveMenu.value.open = false
+}
+function dismissMenus(event: Event) {
+  for (const menu of [saveMenu.value, exportMenu.value]) {
+    if (menu?.open && !menu.contains(event.target as Node)) menu.open = false
+  }
+}
+onMounted(() => {
+  document.addEventListener('pointerdown', dismissMenus)
+  document.addEventListener('focusin', dismissMenus)
+})
+onUnmounted(() => {
+  document.removeEventListener('pointerdown', dismissMenus)
+  document.removeEventListener('focusin', dismissMenus)
+})
+function togglePalette() {
+  paletteCollapsed.value = !paletteCollapsed.value
+  if (smallScreen.value) inspectorCollapsed.value = true
+}
+function showInspector() {
+  if (smallScreen.value) paletteCollapsed.value = true
+  inspectorCollapsed.value = false
+}
+function closePanels() {
+  paletteCollapsed.value = inspectorCollapsed.value = true
+}
+watch(smallScreen, closePanels)
+function inspectSelection() {
+  panel.value = 'properties'
+  if (!smallScreen.value) showInspector()
+}
 const lang = computed(() => user.value?.language || publicLanguage.value)
 const t = (key: string) => (messages[lang.value] as Record<string, string>)[key] || key
 const editable = computed(() => (user.value?.role === 'dev' || user.value?.role === 'Admin') && (page.value !== 'editor' || project.value?.permissions?.canEdit === true))
@@ -245,6 +282,7 @@ let editorContext = 0
 const addingBlocks = new Map<string, number>()
 watch([page, () => project.value?.id, actorKey], () => {
   editorContext++
+  closePanels()
   addingBlocks.clear()
 }, { flush: 'sync' })
 
@@ -463,13 +501,14 @@ async function openProject(id: string) { await run(async () => {
   addingBlocks.clear()
   await loadBasics()
   project.value = await api('/projects/' + id)
+  changeSummary.value = ''
   projectSettings.value = { visibility: project.value!.visibility, sync_repository: project.value!.sync_repository || '', sync_branch: project.value!.sync_branch || 'main' }
   shareUrl.value = ''; embedCode.value = ''
   diagram.value = parseHardwareYaml(project.value!.yaml || '') as Diagram
   yamlDraft.value = project.value!.yaml || ''; yamlDirty.value = false; yamlError.value = ''; selectedNode.value = null; selectedEdge.value = null; panel.value = 'properties'; page.value = 'editor'; graphFromDiagram(); restoreDraftState(); void loadLatestVersions(); await Promise.all([loadRevisions(), loadProjectIcons(id)])
 }) }
 async function openProjectWithSettings(id: string) { await openProject(id); if (project.value?.id === id) await openProjectSettings() }
-async function openProjectSettings() { if (!project.value) return; const id = project.value.id, actor = user.value?.id + ':' + user.value?.role; panel.value = 'settings'; await run(async () => { const [, jobs] = await Promise.all([settingsHistoryPages.first(), projectOwner.value ? api(`/projects/${id}/sync`) : Promise.resolve([])]); if (project.value?.id === id && actor === user.value?.id + ':' + user.value?.role) projectSyncJobs.value = jobs }); if (window.innerWidth < 1200) { await nextTick(); document.querySelector('.inspector')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) } }
+async function openProjectSettings() { if (!project.value) return; const id = project.value.id, actor = user.value?.id + ':' + user.value?.role; showInspector(); panel.value = 'settings'; await run(async () => { const [, jobs] = await Promise.all([settingsHistoryPages.first(), projectOwner.value ? api(`/projects/${id}/sync`) : Promise.resolve([])]); if (project.value?.id === id && actor === user.value?.id + ':' + user.value?.role) projectSyncJobs.value = jobs }); if (window.innerWidth < 1200) { await nextTick(); document.querySelector('.inspector')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) } }
 async function moreSettingsHistory() {
   if (!project.value || busy.value || settingsHistoryLoading.value) return
   errorMessage.value = ''
@@ -549,6 +588,10 @@ async function loadSharedProject() {
   } catch (e) { shareError.value = errorText(e) }
   return true
 }
+const projectNameInput = ref<HTMLInputElement>()
+watch(showNewProject, async visible => {
+  if (visible) { await nextTick(); projectNameInput.value?.focus() }
+})
 const newProjectTemplate = ref<TemplateId>('empty'), showGuide = ref(false)
 async function createFromTemplate(id: TemplateId) { newProjectTemplate.value = id; newProjectName.value = ''; await createProject() }
 // Templates are self-contained snapshots (#26): creating one never reads the library or other projects.
@@ -585,6 +628,7 @@ function makeNode(item: LibraryItem, position?: { x: number; y: number }) {
   diagram.value.nodes.push(node)
   flowNodes.value = [...flowNodes.value, { id: node.id, type: 'hardware', position: node.position, data: { block: node.block, libraryId: node.libraryId, libraryVersion: node.libraryVersion } }]; latestVersions.value = { ...latestVersions.value, [item.id]: item.latest_version }
   selectedNode.value = node.id; panel.value = 'properties'; syncFromGraph()
+  if (smallScreen.value) paletteCollapsed.value = true
   setTimeout(() => fitView({ padding: 0.1, maxZoom: 1 }), 50)
 }
 async function addCatalogBlock(item: CatalogBlockItem, position?: { x: number; y: number }) {
@@ -786,8 +830,8 @@ async function changeAccess(id: string, action: AccountAction) {
     else await api(`/users/${id}/${action === 'reopenAccount' ? 'reopen' : 'reactivate'}`, 'POST')
   })
 }
-async function openAi() { inspectorCollapsed.value = false; panel.value = 'ai'; if (window.innerWidth < 1200) { await nextTick(); document.querySelector('.inspector')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) } }
-function selectAiNode(id: string) { selectedNode.value = id; selectedEdge.value = null; fitView({ nodes: [id], padding: 0.5, maxZoom: 1 }) }
+function openAi() { showInspector(); panel.value = 'ai' }
+function selectAiNode(id: string) { if (smallScreen.value) closePanels(); selectedNode.value = id; selectedEdge.value = null; fitView({ nodes: [id], padding: 0.5, maxZoom: 1 }) }
 function openSettings() { page.value = 'settings' }
 
 onUnmounted(() => { blockCatalog.reset(); window.removeEventListener('sugar:session-expired', handleSessionExpired) })
@@ -850,11 +894,47 @@ onMounted(async () => {
     </main>
     <template v-else>
       <a class="skip-link" href="#main-content" @click.prevent="focusMain">{{ t('skipToContent') }}</a>
-      <header class="sugar-topbar">
+      <header class="sugar-topbar" :class="{ 'board-header': page === 'editor' }" @keydown.esc="closeMenus">
         <button v-if="compact" class="nav-toggle" :aria-label="t('showSidebar')" aria-haspopup="dialog" @click="navigation?.showModal()">
           <Bars3Icon class="size-6" aria-hidden="true" />
         </button>
-        <button class="brand-lockup" aria-label="Sugar" @click="page='projects'; loadBasics()"><img src="/sugar-mark.png" alt="" width="32" height="32"><span>Sugar</span></button><NewsBell :key="user.id" :language="lang" /><div v-if="page==='editor' && project" class="sugar-project-toolbar"><div class="breadcrumb"><button @click="page='projects'; loadBasics()">{{ t('projects') }}</button><span>/</span><strong>{{ diagram.name }}</strong><span class="revision-pill">v{{ project.revision }}</span></div><div class="header-actions"><button class="secondary" :aria-label="paletteCollapsed ? t('showBlocks') : t('hideBlocks')" @click="paletteCollapsed=!paletteCollapsed"><Bars3Icon class="ui-icon" aria-hidden="true" /> {{ t('blocks') }}</button><button class="secondary" :aria-label="t('export')" :title="t('export')" @click="exportYaml"><DocumentTextIcon class="ui-icon" aria-hidden="true" /> YAML</button><button class="secondary" :aria-label="t('svg')" :title="t('svg')" @click="exportImage('svg')"><ArrowDownTrayIcon class="ui-icon" aria-hidden="true" /> SVG</button><button class="secondary" :aria-label="t('png')" :title="t('png')" @click="exportImage('png')"><ArrowDownTrayIcon class="ui-icon" aria-hidden="true" /> PNG</button><button v-if="editable" class="primary" :disabled="busy || yamlDirty" @click="saveProject">{{ t('save') }}</button></div></div><span v-else class="topbar-caption">{{ t('welcomeSub') }}</span></header>
+        <button class="brand-lockup" aria-label="Sugar" @click="page='projects'; loadBasics()"><img src="/sugar-mark.png" alt="" width="32" height="32"><span>Sugar</span></button>
+        <NewsBell v-if="page !== 'editor'" :key="user.id" :language="lang" />
+        <div v-if="page==='editor' && project" class="sugar-project-toolbar">
+          <div class="breadcrumb">
+            <button @click="page='projects'; loadBasics()">{{ t('projects') }}</button><span>/</span>
+            <strong :title="diagram.name">{{ diagram.name }}</strong><span class="revision-pill">v{{ project.revision }}</span>
+          </div>
+          <div class="header-actions">
+            <button class="secondary" :aria-expanded="!paletteCollapsed" aria-controls="block-palette" :title="t('blocks')" :aria-label="paletteCollapsed ? t('showBlocks') : t('hideBlocks')" @click="togglePalette">
+              <CubeIcon class="ui-icon" aria-hidden="true" /><span>{{ t('blocks') }}</span>
+            </button>
+            <button class="secondary" aria-controls="editor-inspector" :aria-expanded="!inspectorCollapsed" :aria-label="t(inspectorCollapsed ? 'showInspector' : 'hideInspector')" :title="t(inspectorCollapsed ? 'showInspector' : 'hideInspector')" @click="inspectorCollapsed ? showInspector() : inspectorCollapsed = true">
+              <ViewColumnsIcon class="ui-icon" aria-hidden="true" /><span>{{ t('tools') }}</span>
+            </button>
+            <button class="secondary" :aria-label="t('aiReview')" :title="t('aiReview')" :aria-expanded="!inspectorCollapsed && panel === 'ai'" @click="!inspectorCollapsed && panel === 'ai' ? closePanels() : openAi()">
+              <SparklesIcon class="ui-icon" aria-hidden="true" /><span>{{ t('ai') }}</span>
+            </button>
+            <details ref="exportMenu" class="board-exports">
+              <summary class="secondary" :aria-label="t('exportProject')" :title="t('exportProject')"><ArrowDownTrayIcon class="ui-icon" aria-hidden="true" /><span>{{ t('exportProject') }}</span></summary>
+              <div @click="closeMenus">
+                <button @click="exportYaml">{{ t('export') }}</button>
+                <button @click="exportImage('svg')">{{ t('svg') }}</button>
+                <button @click="exportImage('png')">{{ t('png') }}</button>
+              </div>
+            </details>
+            <details v-if="editable" ref="saveMenu" class="board-save">
+              <summary class="primary" :title="t('save')">{{ t('shortSave') }}</summary>
+              <form @submit.prevent="closeMenus(); saveProject()">
+                <strong>{{ diagram.name }} · v{{ project.revision }}</strong>
+                <label>{{ t('summary') }}<input v-model="changeSummary" :placeholder="t('optionalSummary')" /></label>
+                <p v-if="yamlDirty" class="dirty-indicator">{{ t('invalid') }}</p>
+                <button class="primary wide" :disabled="busy || yamlDirty">{{ t('save') }}</button>
+              </form>
+            </details>
+          </div>
+        </div>
+        <span v-else-if="page !== 'projects'" class="topbar-caption">{{ t('welcomeSub') }}</span></header>
       <div class="workspace-shell">
       <component :is="compact ? 'dialog' : 'aside'" ref="navigation" class="sidebar transition-[width] duration-200"
         :class="compact ? 'mobile-nav' : sidebarCollapsed ? 'collapsed' : 'expanded'" :aria-label="t('workspace')"
@@ -869,18 +949,25 @@ onMounted(async () => {
       </component>
       <main id="main-content" tabindex="-1" class="main-area" :class="{'editor-main': page === 'editor' && project}">
         <div v-if="errorMessage" class="floating-message error" role="alert" aria-live="assertive"><span class="notice-icon" aria-hidden="true"><ExclamationCircleIcon class="ui-icon" /></span><div><strong>{{ t('errorTitle') }}</strong><p>{{ errorMessage }}</p></div><button :aria-label="t('close')" @click="errorMessage=''"><XMarkIcon class="ui-icon" aria-hidden="true" /></button></div><div v-if="notice" class="floating-message success" role="status"><CheckCircleIcon class="ui-icon" aria-hidden="true" /> {{ notice }} <button :aria-label="t('close')" @click="notice=''"><XMarkIcon class="ui-icon" aria-hidden="true" /></button></div>
-        <template v-if="page === 'projects'"><header class="page-header"><div><div class="eyebrow">{{ t('workspace') }}</div><h1>{{ t('projects') }}</h1><p>{{ t('welcomeSub') }}</p></div><div class="header-actions"><button v-if="editable" class="secondary" @click="importInput?.click()"><ArrowUpTrayIcon class="ui-icon" aria-hidden="true" /> {{ t('import') }}</button><input ref="importInput" type="file" accept=".yaml,.yml,text/yaml" hidden @change="importProject(($event.target as HTMLInputElement).files?.[0])"><button v-if="projects.length" class="secondary" :aria-expanded="showGuide" @click="showGuide=!showGuide"><BookOpenIcon class="ui-icon" aria-hidden="true" /> {{ t('gettingStarted') }}</button><button v-if="editable" class="primary" @click="showNewProject=true"><PlusIcon class="ui-icon" aria-hidden="true" /> {{ t('newProject') }}</button></div></header>
-          <CollectionControls :language="lang" :mode="projectView" :filters="projectFilters" :busy="busy || projectsLoading" @mode="projectView=$event" @apply="applyCollectionFilters('projects', $event)" />
+        <section v-if="page === 'projects'" class="projects-page">
+          <header class="page-header"><div><div class="eyebrow">{{ t('workspace') }}</div><h1>{{ t('projects') }}</h1><p>{{ t('welcomeSub') }}</p></div><div class="header-actions"><button v-if="editable" class="secondary" @click="importInput?.click()"><ArrowUpTrayIcon class="ui-icon" aria-hidden="true" /> {{ t('import') }}</button><input ref="importInput" type="file" accept=".yaml,.yml,text/yaml" hidden @change="importProject(($event.target as HTMLInputElement).files?.[0])"><button v-if="projects.length" class="secondary" :aria-expanded="showGuide" @click="showGuide=!showGuide"><BookOpenIcon class="ui-icon" aria-hidden="true" /> {{ t('gettingStarted') }}</button><button v-if="editable" class="primary" :aria-expanded="showNewProject" @click="showNewProject=!showNewProject"><PlusIcon class="ui-icon" aria-hidden="true" /> {{ t('newProject') }}</button></div></header>
+          <div v-if="showNewProject" class="inline-form"><input ref="projectNameInput" v-model="newProjectName" :placeholder="t('name')" :aria-label="t('name')" @keyup.enter="createProject"><select v-model="newProjectTemplate" :aria-label="t('projectTemplate')"><option v-for="id in templateIds" :key="id" :value="id">{{ templateInfo(id, lang).name }}</option></select><button class="primary" :disabled="busy" @click="createProject">{{ t('create') }}</button><button class="secondary" @click="showNewProject=false">{{ t('cancel') }}</button></div>
+          <CollectionControls :search-label="t('projectSearch')" :language="lang" :mode="projectView" :filters="projectFilters" :busy="busy || projectsLoading" @mode="projectView=$event" @apply="applyCollectionFilters('projects', $event)" />
           <GettingStarted v-if="(!projects.length && !hasProjectFilters && !projectsLoading) || showGuide" :language="lang" :editable="editable" :busy="busy" @create="createFromTemplate" />
-          <div v-if="showNewProject" class="inline-form"><input v-model="newProjectName" :placeholder="t('name')" :aria-label="t('name')" @keyup.enter="createProject"><select v-model="newProjectTemplate" :aria-label="t('projectTemplate')"><option v-for="id in templateIds" :key="id" :value="id">{{ templateInfo(id, lang).name }}</option></select><button class="primary" @click="createProject">{{ t('create') }}</button><button class="secondary" @click="showNewProject=false">{{ t('cancel') }}</button></div>
+
                     <div v-if="projectView === 'grid'" class="project-grid"><article v-for="p in projects" :key="p.id" class="project-card" @click="openProject(p.id)"><div class="project-card-top">
                       <div class="project-icon"><FolderIcon class="ui-icon icon-card" aria-hidden="true" /></div>
+                      <span class="project-visibility"><GlobeAltIcon v-if="p.visibility === 'public'" class="ui-icon" aria-hidden="true" /><LockClosedIcon v-else class="ui-icon" aria-hidden="true" />{{ t(p.visibility) }}</span>
                       <button type="button" class="project-favorite" :aria-label="t('projectFavorite') + ': ' + p.name"
                         :aria-pressed="p.favorite" :title="t(p.favorite ? 'removeProjectFavorite' : 'addProjectFavorite')"
                         :aria-disabled="busy || projectsLoading" @click.stop="toggleProjectFavorite(p)">
                         <StarIcon class="ui-icon" aria-hidden="true" />
                       </button>
-                    </div><h2>{{ p.name }}</h2><p>{{ t('revision') }} {{ p.revision }} · {{ p.visibility === 'public' ? t('public') : t('private') }}</p><p>{{ t('creator') }}: {{ p.creator || t('sugarUser') }}</p><div class="card-bottom"><button class="link-button" @click.stop="openProjectWithSettings(p.id)"><Cog6ToothIcon class="ui-icon" aria-hidden="true" /> {{ t('projectSettings') }}</button><button v-if="admin || (accountEditable && p.created_by === user.id)" class="text-danger" @click.stop="deleteProject(p.id)"><TrashIcon class="ui-icon" aria-hidden="true" /> {{ t('moveToTrash') }}</button><span v-else><ArrowTopRightOnSquareIcon class="ui-icon" aria-hidden="true" /></span></div></article></div>
+                    </div>
+                    <h2><button @click.stop="openProject(p.id)">{{ p.name }}</button></h2>
+                    <p>{{ t('creator') }} · {{ p.creator || t('sugarUser') }}</p>
+                    <div class="project-meta"><span>v{{ p.revision }}</span><time :datetime="p.updated_at" :title="t('modifiedAt')">{{ collectionDate(p.updated_at) }}</time></div>
+                    <div class="card-bottom"><button class="link-button" @click.stop="openProjectWithSettings(p.id)"><Cog6ToothIcon class="ui-icon" aria-hidden="true" /> {{ t('projectSettings') }}</button><button v-if="admin || (accountEditable && p.created_by === user.id)" class="text-danger" :aria-label="t('moveToTrash') + ': ' + p.name" :title="t('moveToTrash')" @click.stop="deleteProject(p.id)"><TrashIcon class="ui-icon" aria-hidden="true" /></button><span v-else><ArrowTopRightOnSquareIcon class="ui-icon" aria-hidden="true" /></span></div></article></div>
           <div v-else class="collection-table-wrap projects-table"><table class="collection-table">
             <caption class="sr-only">{{ t('projects') }}</caption>
             <thead><tr><th scope="col">{{ t('projectFavorite') }}</th>
@@ -893,9 +980,9 @@ onMounted(async () => {
               <td><button type="button" class="project-favorite" :aria-label="t('projectFavorite') + ': ' + p.name" :aria-pressed="p.favorite"
                 :title="t(p.favorite ? 'removeProjectFavorite' : 'addProjectFavorite')" :aria-disabled="busy || projectsLoading" @click="toggleProjectFavorite(p)"><StarIcon class="ui-icon" aria-hidden="true" /></button></td>
               <td><button class="link-button collection-name" @click="openProject(p.id)">{{ p.name }}</button><small>{{ t('revision') }} {{ p.revision }} · {{ t(p.visibility === 'public' ? 'public' : 'private') }}</small></td>
-              <td><time :datetime="p.created_at">{{ collectionDate(p.created_at) }}</time></td>
-              <td><time :datetime="p.updated_at">{{ collectionDate(p.updated_at) }}</time></td>
-              <td class="collection-size">{{ formatBytes(p.size_bytes, lang) }}</td>
+              <td :data-label="t('createdAt')"><time :datetime="p.created_at">{{ collectionDate(p.created_at) }}</time></td>
+              <td :data-label="t('modifiedAt')"><time :datetime="p.updated_at">{{ collectionDate(p.updated_at) }}</time></td>
+              <td :data-label="t('size')" class="collection-size">{{ formatBytes(p.size_bytes, lang) }}</td>
               <td><div class="header-actions"><button class="link-button" @click="openProjectWithSettings(p.id)">{{ t('projectSettings') }}</button>
                 <button v-if="admin || (accountEditable && p.created_by === user.id)" class="text-danger" @click="deleteProject(p.id)">{{ t('moveToTrash') }}</button></div></td>
             </tr></tbody>
@@ -903,24 +990,16 @@ onMounted(async () => {
           <p v-if="projectsLoading" class="collection-feedback" role="status">{{ t('collectionLoading') }}</p>
           <p v-else-if="!projects.length && hasProjectFilters" class="collection-feedback" role="status">{{ t('collectionEmpty') }}</p>
 <div class="header-actions project-pagination"><p class="hint" role="status">{{ t('projectsLoaded').replace('{count}', String(projects.length)) }}</p><button v-if="projectsCursor" class="secondary" :disabled="busy || projectsLoading" @click="moreProjects">{{ t('loadMoreProjects') }}</button></div>
-        </template>
+        </section>
         <template v-else-if="page === 'editor' && project">
           <DraftNotices :language="lang" :draft="pendingDraft" :revision="project.revision" :conflict="saveConflict" :busy="busy" @recover="recoverDraft" @discard="discardDraft" @keep-mine="keepMineAfterConflict" @load-server="loadServerAfterConflict" @download-mine="downloadMineAfterConflict" />
-          <div class="editor-layout" :class="{ 'palette-hidden': paletteCollapsed, 'inspector-hidden': inspectorCollapsed }" :style="{'--yaml-panel-width': yamlPanelWidth + 'px'}"><aside class="palette"><div class="section-heading"><h3>{{ t('blocks') }}</h3><span>{{ blocks.length }}</span></div><p class="hint">{{ t('dragHint') }}</p><BlockCatalogStatus :count="blocks.length" :status="catalogStatus" :failure="catalogFailure" :language="lang" @retry="blockCatalog.load" @refresh="blockCatalog.refresh" /><BlockCatalog :items="blocks" :complete="catalogStatus === 'complete'" :categories="categories" mode="palette" :editable="editable" :language="lang" @add="addCatalogBlock" @dragstart="dragStart" /><CategoryPagesControl :cursor="categoriesCursor" :loading="busy || categoriesLoading" :count="categories.length" :language="lang" @more="moreCategories" /></aside>
-            <div class="canvas" @dragover.prevent @drop="dropBlock"><VueFlow v-model:nodes="flowNodes" v-model:edges="flowEdges" :nodes-draggable="editable" :nodes-connectable="editable" :elements-selectable="true" :delete-key-code="null" fit-view-on-init @connect="connect" @node-click="selectedNode=$event.node.id; selectedEdge=null; panel='properties'" @edge-click="selectedEdge=$event.edge.id; selectedNode=null; panel='properties'" @pane-click="selectedNode=null; selectedEdge=null" @nodes-change="changes => onCanvasSelect(changes, 'node')" @edges-change="changes => onCanvasSelect(changes, 'edge')"><Background pattern-color="#8b95a8" :gap="20" :size="1" /><CanvasControls :language="lang" /><template #edge-routed="edgeProps"><RoutedEdge v-bind="edgeProps" /></template><template #node-hardware="{ data }"><div class="hardware-node"><div class="node-header" :class="{ 'has-custom-color': !!safeHexColor(data.block.color) }" :style="headerStyle(data.block.color)"><span class="node-symbol"><BlockSymbol :block="data.block" :icons="categoryIconMap" class="icon-node" /></span><strong>{{ data.block.name }}</strong><span v-if="data.block.design_block_kicad || hasNotes(data.block) || outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)" class="node-badges"><SchematicDownload :url="data.block.design_block_kicad" :language="lang" badge /><span v-if="hasNotes(data.block)" class="node-badge notes" role="img" :aria-label="t('blockHasNotes').replace('{preview}', notePreview(data.block))" :title="t('blockHasNotes').replace('{preview}', notePreview(data.block))"><ChatBubbleLeftEllipsisIcon class="ui-icon" aria-hidden="true" /></span><span v-if="outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)" class="node-badge outdated" role="img" :aria-label="t('blockOutdated').replace('{current}', String(data.libraryVersion)).replace('{latest}', String(outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)))" :title="t('blockOutdated').replace('{current}', String(data.libraryVersion)).replace('{latest}', String(outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)))"><ArrowUpCircleIcon class="ui-icon" aria-hidden="true" /></span></span></div><div class="node-model">{{ data.block.model || data.block.function }}</div><div v-for="port in data.block.ports" :key="port.id" class="node-port"><Handle v-if="port.direction !== 'out'" :id="port.id" type="target" :position="Position.Left" :style="safePortColor(port.color) ? { backgroundColor: port.color } : undefined" /><span>{{ port.label }}</span><em>{{ port.protocol }}</em><Handle v-if="port.direction !== 'in'" :id="port.id" type="source" :position="Position.Right" :style="safePortColor(port.color) ? { backgroundColor: port.color } : undefined" /></div></div></template></VueFlow><div v-if="!diagram.nodes.length" class="canvas-hint"><CpuChipIcon class="ui-icon icon-empty" aria-hidden="true" /><p>{{ t('insertHint') }}</p></div><button class="primary ai-canvas-button" @click="openAi"><SparklesIcon class="ui-icon" aria-hidden="true" /> {{ t('aiReview') }}</button>
-              <button
-                class="inspector-toggle"
-                type="button"
-                aria-controls="editor-inspector"
-                :aria-expanded="!inspectorCollapsed"
-                @click="inspectorCollapsed = !inspectorCollapsed"
-              >
-                <svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-                  <rect x="3" y="5" width="18" height="14" rx="2" />
-                  <path d="M15 5v14" />
-                  <path :d="inspectorCollapsed ? 'm10 9-3 3 3 3' : 'm8 9 3 3-3 3'" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
-                {{ t(inspectorCollapsed ? 'showInspector' : 'hideInspector') }}
+          <div class="editor-layout" @keydown.esc="closePanels" :class="{ 'palette-hidden': paletteCollapsed, 'inspector-hidden': inspectorCollapsed }" :style="{'--yaml-panel-width': yamlPanelWidth + 'px'}"><button v-if="smallScreen && (!paletteCollapsed || !inspectorCollapsed)" class="board-scrim" :aria-label="t('close')" @click="closePanels"></button>
+            <aside id="block-palette" class="palette"><div class="section-heading"><h3>{{ t('blocks') }}</h3><span>{{ blocks.length }}</span></div><p class="hint">{{ t('dragHint') }}</p><BlockCatalogStatus :count="blocks.length" :status="catalogStatus" :failure="catalogFailure" :language="lang" @retry="blockCatalog.load" @refresh="blockCatalog.refresh" /><BlockCatalog :items="blocks" :complete="catalogStatus === 'complete'" :categories="categories" mode="palette" :editable="editable" :language="lang" @add="addCatalogBlock" @dragstart="dragStart" /><CategoryPagesControl :cursor="categoriesCursor" :loading="busy || categoriesLoading" :count="categories.length" :language="lang" @more="moreCategories" /></aside>
+            <div class="canvas" @dragover.prevent @drop="dropBlock"><VueFlow :min-zoom="0.05" v-model:nodes="flowNodes" v-model:edges="flowEdges" :nodes-draggable="editable" :nodes-connectable="editable" :elements-selectable="true" :delete-key-code="null" fit-view-on-init @connect="connect" @node-click="selectedNode=$event.node.id; selectedEdge=null; inspectSelection()" @edge-click="selectedEdge=$event.edge.id; selectedNode=null; inspectSelection()" @pane-click="selectedNode=null; selectedEdge=null" @nodes-change="changes => onCanvasSelect(changes, 'node')" @edges-change="changes => onCanvasSelect(changes, 'edge')"><Background pattern-color="#8b95a8" :gap="20" :size="1" /><CanvasControls :language="lang" /><template #edge-routed="edgeProps"><RoutedEdge v-bind="edgeProps" /></template><template #node-hardware="{ data }"><div class="hardware-node"><div class="node-header" :class="{ 'has-custom-color': !!safeHexColor(data.block.color) }" :style="headerStyle(data.block.color)"><span class="node-symbol"><BlockSymbol :block="data.block" :icons="categoryIconMap" class="icon-node" /></span><strong>{{ data.block.name }}</strong><span v-if="data.block.design_block_kicad || hasNotes(data.block) || outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)" class="node-badges"><SchematicDownload :url="data.block.design_block_kicad" :language="lang" badge /><span v-if="hasNotes(data.block)" class="node-badge notes" role="img" :aria-label="t('blockHasNotes').replace('{preview}', notePreview(data.block))" :title="t('blockHasNotes').replace('{preview}', notePreview(data.block))"><ChatBubbleLeftEllipsisIcon class="ui-icon" aria-hidden="true" /></span><span v-if="outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)" class="node-badge outdated" role="img" :aria-label="t('blockOutdated').replace('{current}', String(data.libraryVersion)).replace('{latest}', String(outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)))" :title="t('blockOutdated').replace('{current}', String(data.libraryVersion)).replace('{latest}', String(outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)))"><ArrowUpCircleIcon class="ui-icon" aria-hidden="true" /></span></span></div><div class="node-model">{{ data.block.model || data.block.function }}</div><div v-for="port in data.block.ports" :key="port.id" class="node-port"><Handle v-if="port.direction !== 'out'" :id="port.id" type="target" :position="Position.Left" :style="safePortColor(port.color) ? { backgroundColor: port.color } : undefined" /><span>{{ port.label }}</span><em>{{ port.protocol }}</em><Handle v-if="port.direction !== 'in'" :id="port.id" type="source" :position="Position.Right" :style="safePortColor(port.color) ? { backgroundColor: port.color } : undefined" /></div></div></template></VueFlow><div v-if="!diagram.nodes.length" class="canvas-hint"><CpuChipIcon class="ui-icon icon-empty" aria-hidden="true" /><p v-if="editable">{{ t('insertHint') }}</p>
+                <button v-if="editable && paletteCollapsed" class="secondary" @click="togglePalette"><PlusIcon class="ui-icon" aria-hidden="true" />{{ t('showBlocks') }}</button>
+              </div>
+              <button v-if="smallScreen && (selectedNode || selectedEdge) && inspectorCollapsed" class="secondary board-selection" @click="panel='properties'; showInspector()">
+                <WrenchScrewdriverIcon class="ui-icon" aria-hidden="true" /> {{ t('properties') }}
               </button>
             </div>
             <aside v-show="!inspectorCollapsed" id="editor-inspector" class="inspector"><div class="tabs"><button :class="{active: panel==='ai'}" @click="openAi"><SparklesIcon class="ui-icon" aria-hidden="true" /> {{ t('ai') }}</button><button :class="{active: panel==='properties'}" @click="panel='properties'"><WrenchScrewdriverIcon class="ui-icon" aria-hidden="true" /> {{ t('properties') }}</button><button :class="{active: panel==='yaml'}" @click="panel='yaml'"><CodeBracketIcon class="ui-icon" aria-hidden="true" /> YAML</button><button :class="{active: panel==='history'}" @click="panel='history'; loadRevisions()"><ClockIcon class="ui-icon" aria-hidden="true" /> {{ t('history') }}</button><button :class="{active: panel==='settings'}" @click="openProjectSettings"><Cog6ToothIcon class="ui-icon" aria-hidden="true" /> {{ t('projectSettings') }}</button><button :class="{active: panel==='help'}" @click="panel='help'"><QuestionMarkCircleIcon class="ui-icon" aria-hidden="true" /> {{ t('help') }}</button></div>
@@ -943,7 +1022,7 @@ onMounted(async () => {
                 </template>
                 <button v-if="projectOwner || project.visibility==='public'" class="secondary wide" :disabled="shareBlocked" @click="shareProject()"><ShareIcon class="ui-icon" aria-hidden="true" /> {{ t('share') }}</button><button v-if="projectOwner || project.visibility==='public'" class="secondary wide" :disabled="shareBlocked" @click="shareProject(true)"><CodeBracketIcon class="ui-icon" aria-hidden="true" /> {{ t('embedHtml') }}</button><p v-if="projectSettingsDirty" class="hint">{{ t('saveBeforeSharing') }}</p><label v-if="shareUrl">{{ t('shareLink') }}<input :value="shareUrl" readonly @focus="($event.target as HTMLInputElement).select()"></label><div v-if="embedCode && !projectSettingsDirty" class="embed-code"><label>{{ t('embedHtml') }}<textarea :value="embedCode" readonly rows="7" spellcheck="false" @focus="($event.target as HTMLTextAreaElement).select()"></textarea></label><p class="hint">{{ t('embedHint') }}</p><p v-if="project.visibility==='private'" class="hint">{{ t('embedPrivateHint') }}</p></div><button v-if="projectOwner && project.visibility==='private'" class="link-button" :disabled="busy || !shareReady" @click="revokeShare">{{ t('revokeLink') }}</button></div><div class="sync-section"><div class="section-heading"><h3>{{ t('sync') }}</h3></div><p v-if="!project.sync_repository" class="hint">{{ t('syncNotConfigured') }}</p><div v-for="job in projectSyncJobs" :key="job.created_at + job.revision" class="version-row"><span>v{{ job.revision }} · {{ job.target_repository }}</span><small >{{ job.status }}{{ job.error ? ' · ' + githubMessage(job.error, lang) : '' }}</small></div></div><div class="settings-history"><ProjectMembers v-if="projectOwner && project" :key="user?.id + ':' + user?.role + ':' + project.id" :project-id="project.id" :language="lang" /><p v-if="!editable" class="hint">{{ t('readOnlyProject') }}</p><h3>{{ t('settingsHistory') }}</h3><div v-for="item in projectSettingsHistory" :key="item.id" class="history-item"><small>{{ item.author || t('sugarUser') }} · {{ new Date(item.created_at).toLocaleString(lang) }}</small><p>{{ item.before.visibility }} → {{ item.after.visibility }} · {{ item.before.sync_repository || '—' }} → {{ item.after.sync_repository || '—' }}</p></div><button v-if="settingsHistoryCursor" class="secondary wide" :disabled="busy || settingsHistoryLoading" @click="moreSettingsHistory">{{ t('loadMoreSettingsHistory') }}</button><p class="hint" role="status">{{ t('settingsHistoryLoaded').replace('{count}', String(projectSettingsHistory.length)) }}</p></div></div>
               <div v-else-if="panel==='history'" class="inspector-content"><h2>{{ t('history') }}</h2><p v-if="!revisions.length" class="hint">{{ t('emptyHistory') }}</p><div v-for="r in revisions" :key="r.revision" class="history-item"><div><strong>v{{ r.revision }}</strong><small>{{ new Date(r.created_at).toLocaleString(lang) }}</small></div><p>{{ r.summary }}</p><small>{{ r.author || t('sugarUser') }}</small><button v-if="editable && r.revision !== project.revision" class="link-button" @click="restoreRevision(r.revision!)">{{ t('restore') }}</button></div><button v-if="revisionsCursor" class="secondary wide" :disabled="busy || revisionsLoading" @click="moreRevisions">{{ t('loadMoreRevisions') }}</button><p class="hint" role="status">{{ t('revisionsLoaded').replace('{count}', String(revisions.length)) }}</p><div class="compare-box"><h3>{{ t('compare') }}</h3><select v-model.number="compareFrom"><option :value="null">—</option><option v-for="r in revisions" :key="r.revision" :value="r.revision">v{{ r.revision }}</option></select><select v-model.number="compareTo"><option :value="null">—</option><option v-for="r in revisions" :key="r.revision" :value="r.revision">v{{ r.revision }}</option></select><button class="secondary wide" @click="compareRevisions">{{ t('compare') }}</button><DocumentLimitsHint kind="comparison" :language="lang" /><pre v-if="diffText" class="diff">{{ diffText }}</pre></div></div><EditorHelp v-if="panel==='help'" :language="lang" @privacy="openPrivacy" />
-            </aside></div><div v-if="editable && panel!=='settings'" class="save-strip"><span>{{ t('summary') }}</span><input v-model="changeSummary" :placeholder="t('summary')"><span v-if="yamlDirty" class="dirty-indicator">{{ t('invalid') }}</span></div>
+            </aside></div>
         </template>
         <LibraryPage
           v-else-if="page === 'library'"
