@@ -1,10 +1,7 @@
 name: Test, publish and deploy Sugar
 on:
   push:
-    branches: [main, 'dev/**']
-  pull_request:
     branches: [main]
-  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
@@ -125,10 +122,10 @@ jobs:
           ARTIFACT_DOCKER_TEST=1 python3 -m unittest discover -s deploy/ci -p 'test_artifacts.py'
           python3 deploy/ci/scan-vulnerabilities.py --npm --images sugar-privilege-api sugar-privilege-web sugar-privilege-database --manifest "$RUNNER_TEMP/scanned-images.json" --commit "$GITHUB_SHA"
       - name: Export verified release images
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: python3 deploy/ci/runtime-artifact.py export --directory "$RUNNER_TEMP/sugar-runtime" --source "$RUNNER_TEMP/scanned-images.json" --commit "$GITHUB_SHA"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
           name: runtime-${{ github.sha }}
           path: ${{ runner.temp }}/sugar-runtime/
@@ -136,7 +133,7 @@ jobs:
           retention-days: 1
           compression-level: 0
   publish:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [test, secrets]
     runs-on: ubuntu-24.04
     permissions:
@@ -163,7 +160,7 @@ jobs:
           COMPONENT: ${{ matrix.component }}
         run: python3 deploy/ci/runtime-artifact.py promote --directory "$RUNNER_TEMP/sugar-runtime" --commit "$GITHUB_SHA" --component "$COMPONENT" --push
   deploy:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: publish
     runs-on: ubuntu-24.04
     permissions:

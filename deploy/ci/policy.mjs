@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module'
 const require = createRequire(new URL('../../api/package.json', import.meta.url))
 export const YAML = require('yaml')
-export const releaseGuard = "github.event_name != 'pull_request' && github.ref == 'refs/heads/main'"
+export const releaseGuard = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
 
 export function validate(workflow) {
   const errors = []
@@ -9,8 +9,8 @@ export function validate(workflow) {
   if (JSON.stringify(Object.keys(jobs).sort()) !== JSON.stringify(['deploy', 'publish', 'secrets', 'test'])) errors.push('Unexpected job: review release capabilities')
   if (JSON.stringify(workflow.permissions) !== JSON.stringify({ contents: 'read' })) errors.push('Default token must be read-only')
   const triggers = workflow.on || {}
-  if (Object.keys(triggers).some(key => !['push', 'pull_request', 'workflow_dispatch'].includes(key))) errors.push('Unexpected event')
-  if (JSON.stringify(triggers.push?.branches) !== JSON.stringify(['main', 'dev/**'])) errors.push('Unexpected push branches')
+  if (Object.keys(triggers).some(key => key !== 'push')) errors.push('Unexpected event')
+  if (JSON.stringify(triggers.push) !== JSON.stringify({ branches: ['main'] })) errors.push('Unexpected push branches')
   for (const name of ['publish', 'deploy']) {
     if (jobs[name]?.if !== releaseGuard) errors.push(name + ': release restricted to main')
   }

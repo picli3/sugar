@@ -8,6 +8,10 @@ test('workflow rejects unsafe release and validation changes', () => {
   const changes = [
     w => { w.jobs.publish.if = 'true' }, w => { w.jobs.deploy.if = 'true' },
     w => { w.jobs.publish.needs = ['test'] }, w => { w.jobs.deploy.environment = 'development' },
+    w => { w.on.push.branches.push('dev/**') },
+    w => { w.on.pull_request = { branches: ['main'] } },
+    w => { w.on.workflow_dispatch = null },
+    w => { w.on.push.paths = ['web/**'] },
     w => { w.on.pull_request_target = {} }, w => { w.on.push.branches = ['**'] },
     w => { w.permissions.contents = 'write' }, w => { w.jobs.secrets.permissions = { packages: 'write' } },
     w => { w.jobs.test.env = { PASSWORD: '${{ secrets.VPS_SSH_KEY }}' } },
