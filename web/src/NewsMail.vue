@@ -1,17 +1,17 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { labels, newsApi, type NewsPost } from './news'
 const props = defineProps<{ post: NewsPost; language: 'es' | 'en' }>()
 const messages = {
   es: {
-    title: 'Envíos por correo', count: 'Destinatarios', review: 'Revisar envío', disabled: 'El envío de novedades está desactivado en este servidor.',
+    title: 'Envíos por correo', count: 'Destinatarios', review: 'Revisar envío', disabled: 'Envío desactivado. Revisa Configuración → Correo → Novedades por correo.',
     test: 'Enviarme una prueba', sent: 'Prueba aceptada por SMTP', now: 'Enviar ahora', schedule: 'Programar envío',
     when: 'Fecha y hora local opcional', stop: 'Cancelar pendientes', cancelled: 'Cancelado', history: 'Historial', text: 'Texto plano',
     pending: 'Pendientes', sending: 'En curso', accepted: 'Aceptados por SMTP', skipped: 'Omitidos', failed: 'Fallidos', uncertain: 'Inciertos',
     stale: 'La publicación cambió. Vuelve a abrirla.', confirm: '¿Confirmas el envío?', original: 'Idioma del mensaje', date: 'Revisa la fecha y hora.',
   },
   en: {
-    title: 'Email campaigns', count: 'Recipients', review: 'Review email', disabled: 'News mail is disabled on this server.',
+    title: 'Email campaigns', count: 'Recipients', review: 'Review email', disabled: 'Delivery disabled. Check Settings → Email → News by email.',
     test: 'Send a test to myself', sent: 'Test accepted by SMTP', now: 'Send now', schedule: 'Schedule',
     when: 'Optional local date and time', stop: 'Cancel pending', cancelled: 'Cancelled', history: 'History', text: 'Plain text',
     pending: 'Pending', sending: 'Sending', accepted: 'Accepted by SMTP', skipped: 'Skipped', failed: 'Failed', uncertain: 'Uncertain',
@@ -23,6 +23,9 @@ type State = 'pending' | 'sending' | 'accepted' | 'skipped' | 'failed' | 'uncert
 type Campaign = { id: string; scheduled_at: string; version: number; cancelled_at: string | null; counts: Partial<Record<State, number>> }
 type Review = { version: number; enabled: boolean; subject: string; text: string; count: number; stamp: string }
 const history = ref<Campaign[]>([]), review = ref<Review>()
+function resetReview() { review.value = undefined }
+onMounted(() => window.addEventListener('sugar:news-channel', resetReview))
+onUnmounted(() => window.removeEventListener('sugar:news-channel', resetReview))
 const path = 'admin/news/' + props.post.id
 const busy = ref(false), error = ref(''), notice = ref(''), at = ref('')
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone

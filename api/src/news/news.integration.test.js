@@ -1,3 +1,4 @@
+import { createChannel } from './channel.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
@@ -17,6 +18,7 @@ test('news visibility, conflicts, per-user read state and bounded mark-all', { s
   await q('CREATE SCHEMA ' + schema)
   t.after(async () => { await q('DROP SCHEMA ' + schema + ' CASCADE'); await pool.end() })
   await q("CREATE TABLE users(id uuid PRIMARY KEY,email text,active boolean DEFAULT true,closed_at timestamptz,created_at timestamptz DEFAULT now(),role text DEFAULT 'dev')")
+  await q('CREATE TABLE settings(key text PRIMARY KEY, value jsonb NOT NULL)')
   await initRegistrationDb(q)
   await initNews(q)
   await initNews(q)
@@ -69,7 +71,22 @@ test('news visibility, conflicts, per-user read state and bounded mark-all', { s
   await q('UPDATE users SET active=false WHERE id=$1', [other])
   await assert.rejects(approve(), { status: 409 })
   await q('UPDATE users SET active=true WHERE id=$1', [other])
+  const channel = createChannel(options)
+  const before = await channel.status()
+  assert.equal(before.enabled, true)
   await approve()
+  const paused = await channel.change({ ...before, enabled: false })
+  assert.equal(paused.pending, 2)
+  await tick()
+  assert.equal(mailbox.length, 0)
+  const preview = await campaigns.preview(user.id, item.id)
+  assert.equal(preview.enabled, false)
+  assert.ok(preview.text.includes(options.config.origin + '/#news=' + item.id))
+  await assert.rejects(approve(), { status: 403 })
+  await assert.rejects(campaigns.test(user, item.id, accept), { status: 403 })
+  await assert.rejects(channel.change(before), { status: 409 })
+  await assert.rejects(channel.change({ ...paused, enabled: true, pending: 0 }), { status: 409 })
+  await channel.change({ ...paused, enabled: true })
   await assert.rejects(approve(), { status: 409 })
   await q("UPDATE news_preferences SET choices='{}' WHERE user_id=$1", [other])
   await Promise.all([tick(), tick()])

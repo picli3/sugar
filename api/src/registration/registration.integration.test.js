@@ -55,6 +55,8 @@ test('registration with a simulated mailbox persists verification, expiry, singl
   assert.equal((await req('/mail', undefined, login.cookie)).status, 403)
   assert.equal((await req('/mail', {}, login.cookie, 'PUT')).status, 403)
   assert.equal((await req('/mail/test', {}, login.cookie)).status, 403)
+  assert.equal((await req('/admin/news/channel', undefined, login.cookie)).status, 403)
+  assert.equal((await req('/admin/news/channel', { enabled: true }, login.cookie, 'PUT')).status, 403)
   assert.equal((await req('/admin/news', undefined, login.cookie)).status, 403)
   assert.equal((await req('/admin/news', {}, login.cookie)).status, 403)
   assert.deepEqual((await req('/me/news', undefined, login.cookie)).body, { choices: news, revision: 1 })

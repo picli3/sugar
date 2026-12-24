@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NewsChannel from './NewsChannel.vue'
 import { onMounted, ref } from 'vue'
 import { messages } from './i18n'
 import { sessionRequest } from './sessionRequest'
@@ -28,6 +29,7 @@ onMounted(() => run(async () => { apply(await request('')) }))
 </script>
 
 <template>
+  <NewsChannel :language="language" />
   <section class="content-card">
     <h2>{{ t('mailSettings') }}</h2><p class="hint">{{ t('mailPurpose') }}</p>
     <p v-if="loaded && !encryptionReady" class="message error">{{ t('mailEncryptionMissing') }}</p>

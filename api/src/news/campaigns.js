@@ -1,3 +1,4 @@
+import { deliveryEnabled } from './channel.js'
 import crypto from 'node:crypto'
 import { digest } from './preferences.js'
 import { error } from '../shared/http.js'
@@ -51,7 +52,9 @@ const audience = `SELECT u.id,f.updated_at::text AS pref,u.email_verified_at::te
 const conflict = () => error(409, 'Vuelve a revisar el envío / Review the mailing again')
 
 export function createCampaigns({ q, transaction, mail, secret, config }) {
-  const enabled = () => { if (!config.enabled) error(403, 'Envíos desactivados / Mailing disabled') }
+  async function requireEnabled(tx) {
+    if (!await deliveryEnabled(tx, config)) error(403, 'Envíos desactivados / Mailing disabled')
+  }
   async function review(tx, id, actor) {
     const post = found((await tx("SELECT id,content,version FROM news_posts WHERE id=$1 AND state='published' FOR SHARE", [postId(id)])).rows[0])
     const people = (await tx(audience, [id])).rows
@@ -60,25 +63,30 @@ export function createCampaigns({ q, transaction, mail, secret, config }) {
   }
   return {
     async preview(actor, id) {
-      const { post, people, stamp } = await transaction(tx => review(tx, id, actor))
-      const { subject, text, html } = renderMail(post, config.origin || 'https://sugar.invalid', 'preview')
-      return { enabled: config.enabled, count: people.length, stamp, version: post.version, subject, text, html }
+      const { post, people, stamp, enabled } = await transaction(async tx => ({
+        enabled: await deliveryEnabled(tx, config), ...await review(tx, id, actor),
+      }))
+      const { subject, text, html } = renderMail(post, config.origin || '', 'preview')
+      return { enabled, count: people.length, stamp, version: post.version, subject, text, html }
     },
     async test(actor, id, input) {
-      enabled()
-      const { post, stamp } = await transaction(tx => review(tx, id, actor.id))
+      const { post, stamp } = await transaction(async tx => {
+        await requireEnabled(tx)
+        return review(tx, id, actor.id)
+      })
       if (input?.stamp !== stamp) conflict()
       const message = renderMail(post, config.origin, 'test')
       try { await mail.sendNews(actor.email, { ...message, subject: '[TEST] ' + message.subject }) }
       catch { error(502, 'Error SMTP / SMTP error') }
     },
     async approve(actor, id, input) {
-      enabled()
       if (input?.at !== undefined && (typeof input.at !== 'string' || !input.at.endsWith('Z'))) error(400, 'Invalid date')
       const at = input?.at ? new Date(input.at) : new Date()
       if (!Number.isFinite(at.getTime()) || (input?.at && at.getTime() <= Date.now())) error(400, 'Fecha inválida / Invalid date')
+      if (!config.enabled) error(403, 'Envíos desactivados / Mailing disabled')
       try { await mail.assertConfigured() } catch { error(503, 'SMTP no disponible / SMTP unavailable') }
       return transaction(async tx => {
+        await requireEnabled(tx)
         const { post, people, stamp } = await review(tx, id, actor)
         if (!people.length || input?.stamp !== stamp || input.confirm !== true) conflict()
         const campaign = crypto.randomUUID()
@@ -111,6 +119,7 @@ export function createCampaigns({ q, transaction, mail, secret, config }) {
 // Reserve exactly one envelope. Never retry an ambiguous SMTP outcome after a crash.
 export function createNewsWorker({ q, transaction, mail, config }) {
   async function claim(tx) {
+    if (!await deliveryEnabled(tx, config)) return
     await tx("UPDATE news_deliveries SET state='uncertain' WHERE state='sending' AND next_at < now()")
     const row = (await tx(`SELECT d.campaign,d.recipient,d.attempts,u.email,p.id,p.content,
       (c.cancelled_at IS NULL AND p.state='published' AND p.version=c.version AND ${eligible}

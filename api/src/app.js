@@ -125,7 +125,7 @@ export function createApp({ q, transaction, secret, enqueue, syncOne, callProvid
   registerOptOut(app, q)
   app.use('/api', authenticate(auth))
   registerPreferences(app, q)
-  registerNews(app, { q, transaction, mail, config: newsConfig, secret, gate: controls.credentials })
+  registerNews(app, { q, transaction, mail, config: { ...newsConfig, origin: newsConfig.origin || publicOrigin(origin) }, secret, gate: controls.credentials })
 
   app.post('/api/me/password', controls.credentials)
   app.post('/api/me/close', controls.credentials)
