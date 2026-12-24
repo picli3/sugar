@@ -8,5 +8,6 @@ export function registerUserRoutes(app, users) {
   app.get('/api/users', noStore, asyncRoute(async (req, res) => res.json(await users.list(req.user))))
   app.post('/api/users', asyncRoute(async (req, res) => res.status(201).json(await users.create(req.user, req.body))))
   app.patch('/api/users/:id', asyncRoute(async (req, res) => res.json(await users.role(req.user, req.params.id, req.body))))
+  app.post('/api/users/:id/reactivate', asyncRoute(async (req, res) => res.json(await users.reactivate(req.user, req.params.id))))
   app.delete('/api/users/:id', asyncRoute(async (req, res) => { await users.archive(req.user, req.params.id); res.json({ ok: true }) }))
 }

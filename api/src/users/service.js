@@ -46,6 +46,13 @@ export function createUserService(users, { runCredential = task => task(), passw
       if (!saved) error(404, 'Usuario no encontrado')
       return saved
     },
+    async reactivate(user, id) {
+      requireAdmin(user)
+      if (id === user.id) error(400, 'No puedes reactivar tu propia cuenta')
+      const saved = await users.reactivate(id)
+      if (!saved) error(409, 'Solo se pueden reactivar usuarios desactivados por administración')
+      return saved
+    },
     async archive(user, id) {
       requireAdmin(user)
       if (id === user.id) error(400, 'No puedes eliminar tu propia cuenta')

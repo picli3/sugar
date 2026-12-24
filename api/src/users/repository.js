@@ -29,6 +29,11 @@ export function createUserRepository(query, transaction) {
     async role(id, role) {
       return (await query('UPDATE users SET role=$2 WHERE id=$1 AND active=true RETURNING id,email,role,active', [id, role])).rows[0]
     },
+    async reactivate(id) {
+      return (await query(`UPDATE users SET active=true
+        WHERE id=$1 AND active=false AND closed_at IS NULL
+        RETURNING id,email,role,active`, [id])).rows[0]
+    },
     async archive(id) {
       await transaction(async tx => {
         await tx('UPDATE users SET active=false,auth_version=auth_version+1 WHERE id=$1', [id])

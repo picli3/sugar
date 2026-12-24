@@ -75,8 +75,16 @@ test('server sessions enforce revocation, expiry, credential version and live ac
     assert.equal((await req('/projects', one, 'POST', { name: 'Forbidden' })).status, 403)
     await req('/users/' + a.id, admin, 'DELETE')
     assert.equal((await req('/me', one)).status, 401)
-    // Even a later reactivation does not revive old identities.
-    await q('UPDATE users SET active=true WHERE id=$1', [a.id])
+    const path = '/users/' + a.id + '/reactivate'
+    assert.equal((await req(path, other, 'POST')).status, 403)
+    assert.equal((await req('/login', null, 'POST', { email: a.email, password: 'new-session-password' })).status, 401)
+    assert.equal((await req(path, admin, 'POST')).status, 200)
+    assert.equal((await req(path, admin, 'POST')).status, 409)
+    const fresh = await login(a.email, 'new-session-password')
+    assert.equal((await req('/me', fresh)).body.role, 'view')
+    assert.equal((await req('/me', one)).status, 401)
+    assert.equal((await req('/me/close', fresh, 'POST', { currentPassword: 'new-session-password', confirm: a.email })).status, 200)
+    assert.equal((await req(path, admin, 'POST')).status, 409)
     assert.equal((await req('/me', one)).status, 401)
     assert.equal((await req('/me', other)).status, 200)
   })
