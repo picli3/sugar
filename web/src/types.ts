@@ -17,3 +17,4 @@ export type ProjectItem = { permissions?: { role: 'owner' | 'editor' | 'reader';
 export type CollectionMetadata = { created_at: string; updated_at: string; size_bytes: number }
 export type ProjectListItem = ProjectItem & CollectionMetadata & { favorite: boolean }
 export type Revision = { revision?: number; version?: number; summary: string; created_at: string; author: string | null }
+export type GalleryImage = { id: string; name: string; mime: string; scope: 'personal' | 'catalog'; owner_id: string | null; url: string; creator: string; created_at: string; updated_at: string; size_bytes: number }

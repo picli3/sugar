@@ -1,27 +1,33 @@
 <script setup lang="ts">
 import { computed, reactive, watch } from 'vue'
-import { Squares2X2Icon, ListBulletIcon } from '@heroicons/vue/24/outline'
+import { Squares2X2Icon, ListBulletIcon, MagnifyingGlassIcon } from '@heroicons/vue/24/outline'
 import { messages } from './i18n'
-import { emptyCollectionFilters, type CollectionFilters } from './collectionView'
-const props = defineProps<{ language: 'es' | 'en'; mode: 'grid' | 'list'; filters: CollectionFilters; busy: boolean }>()
+import { emptyCollectionFilters, hasCollectionFilters, type CollectionFilters } from './collectionView'
+const props = defineProps<{ language: 'es' | 'en'; mode: 'grid' | 'list'; filters: CollectionFilters; busy: boolean; searchLabel?: string }>()
 const emit = defineEmits<{ mode: [value: 'grid' | 'list']; apply: [value: CollectionFilters] }>()
 const t = (key: string) => (messages[props.language] as Record<string, string>)[key] || key
 const draft = reactive({ ...props.filters })
-const advancedActive = computed(() => Object.entries(props.filters).some(([key, value]) => !['sort', 'direction'].includes(key) && value !== ''))
+const advancedActive = computed(() => hasCollectionFilters(props.filters))
 watch(() => props.filters, value => Object.assign(draft, value))
 function clear() { Object.assign(draft, emptyCollectionFilters()); emit('apply', { ...draft }) }
 </script>
 
 <template>
   <div class="collection-controls">
+    <form v-if="searchLabel" class="collection-search" role="search" @submit.prevent="emit('apply', { ...draft })">
+      <input v-model="draft.name" type="search" maxlength="200" :placeholder="searchLabel" :aria-label="searchLabel" />
+      <button class="secondary" type="submit" :aria-label="searchLabel" :disabled="busy">
+        <MagnifyingGlassIcon class="size-5" aria-hidden="true" />
+      </button>
+    </form>
     <div class="collection-view-buttons" role="group" :aria-label="t('collectionView')">
       <button type="button" class="secondary" :aria-pressed="mode === 'grid'" @click="emit('mode', 'grid')"><Squares2X2Icon class="ui-icon" aria-hidden="true" />{{ t('gridView') }}</button>
       <button type="button" class="secondary" :aria-pressed="mode === 'list'" @click="emit('mode', 'list')"><ListBulletIcon class="ui-icon" aria-hidden="true" />{{ t('listView') }}</button>
     </div>
-    <details v-if="mode === 'list'" class="collection-advanced">
+    <details v-if="searchLabel || mode === 'list'" class="collection-advanced">
       <summary>{{ t(advancedActive ? 'advancedFiltersActive' : 'advancedFilters') }}</summary>
       <form class="collection-filter-form" @submit.prevent="emit('apply', { ...draft })">
-        <label>{{ t('name') }}<input v-model="draft.name" type="search" maxlength="200"></label>
+        <label v-if="!searchLabel">{{ t('name') }}<input v-model="draft.name" type="search" maxlength="200"></label>
         <label>{{ t('sortBy') }}<select v-model="draft.sort" :aria-label="t('sortBy')">
           <option value="default">{{ t('defaultOrder') }}</option>
           <option value="name">{{ t('name') }}</option><option value="created">{{ t('createdAt') }}</option>

@@ -3,13 +3,14 @@ import type { AccountAction } from './userAccess'
 import { usePagedList } from './pagination'
 import CollectionControls from './CollectionControls.vue'
 import CollectionSortHeader from './CollectionSortHeader.vue'
-import { collectionPath, collectionViewPreference, emptyCollectionFilters, formatBytes, saveCollectionView, sortCollection, type CollectionFilters, type CollectionSortField } from './collectionView'
+import { collectionPath, collectionViewPreference, emptyCollectionFilters, hasCollectionFilters, formatBytes, saveCollectionView, sortCollection, type CollectionFilters, type CollectionSortField } from './collectionView'
 import { StarIcon } from '@heroicons/vue/24/outline'
 import { useBlockCatalog } from './blockCatalogLoader'
 import { useCategoryContext } from './categoryContext'
 import CategoryPagesControl from './CategoryPagesControl.vue'
 import DocumentLimitsHint from './DocumentLimitsHint.vue'
-import ImageStoragePanel from './ImageStoragePanel.vue'
+import GalleryPage from './GalleryPage.vue'
+import type { GalleryImage } from './types'
 import TrashPanel from './TrashPanel.vue'
 import GithubProjectTarget from './GithubProjectTarget.vue'
 import { takeGithubCallback, githubMessage, githubText } from './github'
@@ -100,7 +101,7 @@ const verificationToken = ref(takeVerificationToken(window.location, window.hist
 const accountAction = ref(takeAccountAction(window.location, window.history)), recoveryOpen = ref(false), recoveryEnabled = ref(false)
 const projectView = ref(collectionViewPreference('projects')), imageView = ref(collectionViewPreference('images'))
 const projectFilters = ref(emptyCollectionFilters()), imageFilters = ref(emptyCollectionFilters())
-const hasProjectFilters = computed(() => Object.entries(projectFilters.value).some(([key, value]) => !['sort', 'direction'].includes(key) && value !== ''))
+const hasProjectFilters = computed(() => hasCollectionFilters(projectFilters.value))
 watch(projectView, value => saveCollectionView('projects', value))
 watch(imageView, value => saveCollectionView('images', value))
 const projectPages = usePagedList<ProjectListItem>(path => api(path), () => collectionPath('projects', projectFilters.value), item => item.id)
@@ -189,11 +190,10 @@ const blockVersions = blockVersionPages.items, blockVersionsCursor = blockVersio
 const blockCompareFrom = ref<number | null>(null), blockCompareTo = ref<number | null>(null), blockDiffText = ref('')
 watch(() => blockSelection.value?.id, () => { blockVersionPages.reset(); blockDiffText.value = ''; blockCompareFrom.value = null; blockCompareTo.value = null }, { flush: 'sync' })
 const newProjectName = ref(''), showNewProject = ref(false), showNewBlock = ref(false)
-const imageScope = ref<'personal' | 'catalog'>('personal')
 const newBlockScope = ref<'personal' | 'catalog'>('personal'), newCategoryScope = ref<'personal' | 'catalog'>('personal')
 const importInput = ref<HTMLInputElement | null>(null)
-const galleryInput = ref<HTMLInputElement | null>(null), galleryStorageVersion = ref(0)
-const gallery = usePagedList<{ id: string; name: string; mime: string; scope: 'personal' | 'catalog'; owner_id: string | null; url: string; creator: string; created_at: string; updated_at: string; size_bytes: number }>(path => api(path), () => collectionPath('images', imageFilters.value), item => item.id)
+const galleryStorageVersion = ref(0)
+const gallery = usePagedList<GalleryImage>(path => api(path), () => collectionPath('images', imageFilters.value), item => item.id)
 const galleryImages = gallery.items, galleryCursor = gallery.cursor, galleryLoading = gallery.loading
 const { screenToFlowCoordinate, fitView } = useVueFlow()
 watch([sidebarCollapsed, paletteCollapsed], () => { if (page.value === 'editor') setTimeout(() => fitView({ padding: 0.1, maxZoom: 1 }), 250) })
@@ -209,7 +209,7 @@ watch(newCategoryScope, () => { newCategoryParent.value = '' })
 watch(() => user.value ? user.value.id + ':' + user.value.role : '', () => {
   newCategoryScope.value = user.value?.role === 'Admin' ? 'catalog' : 'personal'
   projectFilters.value = emptyCollectionFilters(); imageFilters.value = emptyCollectionFilters()
-  gallery.reset(); userPages.reset(); projectPages.reset(); blockCatalog.reset(); categoryContext.reset(); projectIconGeneration++; projectIcons.value = {}; blockSelectionGeneration++; settingsHistoryPages.reset(); projectSyncJobs.value = []; revisionPages.reset(); diffText.value = ''; compareFrom.value = null; compareTo.value = null; imageScope.value = 'personal'
+  gallery.reset(); userPages.reset(); projectPages.reset(); blockCatalog.reset(); categoryContext.reset(); projectIconGeneration++; projectIcons.value = {}; blockSelectionGeneration++; settingsHistoryPages.reset(); projectSyncJobs.value = []; revisionPages.reset(); diffText.value = ''; compareFrom.value = null; compareTo.value = null
   pendingSchematic.value = undefined; blockSelection.value = null; blockDraft.value = ''; blockVersionPages.reset(); blockDiffText.value = ''; showNewBlock.value = false
   newCategoryName.value = ''; newCategoryParent.value = ''; categoryEdits.value = {}; categoryIconEdits.value = {}
   if (user.value) void blockCatalog.load()
@@ -433,17 +433,15 @@ async function moreGallery() {
   errorMessage.value = ''; notice.value = ''
   try { await gallery.more() } catch (e) { if (page.value === 'gallery') errorMessage.value = errorText(e) }
 }
-async function uploadGalleryImage(file?: File) {
-  if (!file) return
+async function uploadGalleryImage(file: File, scope: GalleryImage['scope']) {
+  if (!accountEditable.value || busy.value || (scope === 'catalog' && !admin.value)) return
   await run(async () => {
     if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 1_000_000) throw new Error(t('imageLimit'))
     const data = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1] || ''); reader.onerror = () => reject(new Error(t('imageLimit'))); reader.readAsDataURL(file) })
-    await api('/images', 'POST', { name: file.name, mime: file.type, scope: imageScope.value, data })
+    await api('/images', 'POST', { name: file.name, mime: file.type, scope, data })
     await gallery.first(); galleryStorageVersion.value++; notice.value = t('imageUploaded')
   })
-  if (galleryInput.value) galleryInput.value.value = ''
 }
-async function copyImageUrl(url: string) { try { await navigator.clipboard.writeText(url); notice.value = t('imageCopied') } catch { notice.value = t('copyImageHint') } }
 async function deleteGalleryImage(id: string) { if (!accountEditable.value || !confirm(t('deleteImageConfirm'))) return; await run(async () => { await api('/images/' + id, 'DELETE'); await gallery.first(); galleryStorageVersion.value++ }) }
 function syncFromGraph() {
   if (!project.value) return
@@ -1295,27 +1293,12 @@ onMounted(async () => {
             </div>
           </template>
         </LibraryPage>
-        <template v-else-if="page==='gallery'"><header class="page-header"><div><div class="eyebrow">{{ t('imageCollection') }}</div><h1>{{ t('gallery') }}</h1><p>{{ t('galleryHint') }}</p></div><div v-if="editable" class="header-actions"><label v-if="admin">{{ t('libraryScope') }}<select v-model="imageScope"><option value="personal">{{ t('libraryPersonal') }}</option><option value="catalog">{{ t('libraryCatalog') }}</option></select></label><button class="primary" :disabled="busy" @click="galleryInput?.click()"><ArrowUpTrayIcon class="ui-icon" aria-hidden="true" /> {{ t('uploadImage') }}</button><input ref="galleryInput" type="file" accept="image/png,image/jpeg,image/webp" hidden @change="uploadGalleryImage(($event.target as HTMLInputElement).files?.[0])"></div></header><div class="gallery-content"><ImageStoragePanel :key="'image-storage:' + user.id + user.role" :language="lang" :refresh-key="galleryStorageVersion" /><p class="hint">{{ t('imageLimit') }}</p><CollectionControls :language="lang" :mode="imageView" :filters="imageFilters" :busy="busy || galleryLoading" @mode="imageView=$event" @apply="applyCollectionFilters('images', $event)" /><div v-if="!galleryImages.length && !galleryLoading" class="empty-state"><div><PhotoIcon class="ui-icon icon-empty" aria-hidden="true" /></div><h2>{{ t('collectionEmpty') }}</h2></div><div v-if="imageView === 'grid'" class="gallery-grid"><article v-for="img in galleryImages" :key="img.id" class="gallery-card"><div class="gallery-preview"><img :src="img.url" :alt="img.name"></div><div class="gallery-info"><strong :title="img.name">{{ img.name }}</strong><small>{{ img.scope === 'catalog' ? t('libraryCatalog') : t('libraryPersonal') }}</small><small>{{ img.creator || t('sugarUser') }} · {{ new Date(img.created_at).toLocaleDateString(lang) }}</small><input :value="img.url" readonly :aria-label="t('imageUrl')" @focus="($event.target as HTMLInputElement).select()"><div class="gallery-actions"><button class="secondary" @click="copyImageUrl(img.url)">{{ t('copyUrl') }}</button><button v-if="admin || (accountEditable && img.owner_id === user.id && img.scope !== 'catalog')" class="text-danger" @click="deleteGalleryImage(img.id)">{{ t('moveToTrash') }}</button></div></div></article></div>
-          <div v-else class="collection-table-wrap"><table class="collection-table">
-            <caption class="sr-only">{{ t('gallery') }}</caption>
-            <thead><tr><th scope="col">{{ t('collectionPreview') }}</th>
-              <CollectionSortHeader field="name" :label="t('name')" :filters="imageFilters" :busy="busy || galleryLoading" @sort="sortCollectionBy('images', $event)" />
-              <CollectionSortHeader field="created" :label="t('createdAt')" :filters="imageFilters" :busy="busy || galleryLoading" @sort="sortCollectionBy('images', $event)" />
-              <CollectionSortHeader field="modified" :label="t('modifiedAt')" :filters="imageFilters" :busy="busy || galleryLoading" @sort="sortCollectionBy('images', $event)" />
-              <CollectionSortHeader field="size" :label="t('size')" :filters="imageFilters" :busy="busy || galleryLoading" @sort="sortCollectionBy('images', $event)" />
-              <th scope="col">{{ t('actions') }}</th></tr></thead>
-            <tbody><tr v-for="img in galleryImages" :key="img.id">
-              <td><img class="collection-thumbnail" :src="img.url" :alt="img.name" loading="lazy"></td>
-              <td class="collection-name">{{ img.name }}<small>{{ img.scope === 'catalog' ? t('libraryCatalog') : t('libraryPersonal') }}</small></td>
-              <td><time :datetime="img.created_at">{{ collectionDate(img.created_at) }}</time></td>
-              <td><time :datetime="img.updated_at">{{ collectionDate(img.updated_at) }}</time></td>
-              <td class="collection-size">{{ formatBytes(img.size_bytes, lang) }}</td>
-              <td><div class="header-actions"><button class="secondary" @click="copyImageUrl(img.url)">{{ t('copyUrl') }}</button>
-                <button v-if="admin || (accountEditable && img.owner_id === user.id && img.scope !== 'catalog')" class="text-danger" @click="deleteGalleryImage(img.id)">{{ t('moveToTrash') }}</button></div></td>
-            </tr></tbody>
-          </table></div>
-          <p v-if="galleryLoading" class="collection-feedback" role="status">{{ t('collectionLoading') }}</p>
-<div class="header-actions gallery-pagination"><p class="hint" role="status">{{ t('galleryLoaded').replace('{count}', String(galleryImages.length)) }}</p><button v-if="galleryCursor" class="secondary" :disabled="busy || galleryLoading" @click="moreGallery">{{ t('loadMoreImages') }}</button></div></div></template>
+        <GalleryPage v-else-if="page === 'gallery'" :key="user.id + ':' + user.role" :user="user"
+          :images="galleryImages" :loading="galleryLoading" :busy="busy" :has-more="!!galleryCursor"
+          :storage-version="galleryStorageVersion" :mode="imageView" :filters="imageFilters"
+          @mode="imageView = $event" @apply="applyCollectionFilters('images', $event)"
+          @sort="sortCollectionBy('images', $event)" @more="moreGallery"
+          @upload="uploadGalleryImage" @remove="deleteGalleryImage" />
         <UserManagement v-else-if="page==='users' && admin" :actor="user" :users="users"
           :busy="busy || usersLoading" :more="!!usersCursor" @reload="manageUsers()" @more="moreUsers"
           @create="createUser" @role-change="setRole" @change="changeAccess" />

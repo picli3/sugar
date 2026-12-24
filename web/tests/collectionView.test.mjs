@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { collectionOrder, collectionPath, emptyCollectionFilters, sortCollection } from '../src/collectionView.ts'
+import { hasCollectionFilters, collectionOrder, collectionPath, emptyCollectionFilters, sortCollection } from '../src/collectionView.ts'
 import { usePagedList } from '../src/pagination.ts'
 
 test('header sorting toggles the effective default order and preserves advanced filters', () => {
@@ -43,4 +43,12 @@ test('changing collection filters resets continuation and discards a late preced
   assert.deepEqual(pages.items.value, [{ id: 'filtered' }])
   assert.equal(pages.cursor.value, null)
   assert.equal((calls[2].match(/\?/g) || []).length, 1)
+})
+
+test('empty gallery distinguishes missing images from a search without matches in either view', () => {
+  const filters = sortCollection(emptyCollectionFilters(), 'size')
+  assert.equal(hasCollectionFilters(filters), false)
+  assert.equal(hasCollectionFilters({ ...filters, name: 'Sensor' }), true)
+  assert.equal(hasCollectionFilters({ ...filters, maxBytes: '0' }), true)
+  assert.equal(hasCollectionFilters({ ...filters, modifiedFrom: '2026-01-01' }), true)
 })

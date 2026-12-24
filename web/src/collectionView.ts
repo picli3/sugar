@@ -4,6 +4,10 @@ export type CollectionFilters = {
 }
 export type CollectionSortField = 'name' | 'created' | 'modified' | 'size'
 
+export function hasCollectionFilters(filters: CollectionFilters) {
+  return Object.entries(filters).some(([key, value]) => !['sort', 'direction'].includes(key) && value !== '')
+}
+
 export function collectionOrder(filters: CollectionFilters) {
   return filters.sort === 'default' ? { sort: 'created', direction: 'desc' } : filters
 }
