@@ -18,7 +18,8 @@ class BackupTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.identity = self.root / 'identity.txt'
-        run('age-keygen', '-o', str(self.identity))
+        # Exercise the X25519 recipient format accepted by create(), including with age 1.4.
+        run('age-keygen', '-pq=false', '-o', str(self.identity))
         self.recipient = run('age-keygen', '-y', str(self.identity)).stdout.decode().strip()
 
     def decrypt(self, archive, identity=None):
@@ -73,7 +74,7 @@ class BackupTests(unittest.TestCase):
     def test_wrong_identity_tampering_and_truncation(self):
         create(self.root, 'test.age', [self.recipient], ['printf', 'synthetic payload'])
         wrong = self.root / 'wrong.txt'
-        run('age-keygen', '-o', str(wrong))
+        run('age-keygen', '-pq=false', '-o', str(wrong))
         with self.assertRaises(subprocess.CalledProcessError):
             self.decrypt(self.root / 'test.age', wrong)
         content = (self.root / 'test.age').read_bytes()
