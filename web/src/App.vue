@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { AccountAction } from './userAccess'
 import { usePagedList } from './pagination'
 import CollectionControls from './CollectionControls.vue'
 import CollectionSortHeader from './CollectionSortHeader.vue'
@@ -33,7 +34,7 @@ import EditorHelp from './EditorHelp.vue'
 import { templateDiagram, templateIds, templateInfo, type TemplateId } from './projectTemplates'
 import { selectedId, type SelectionChange } from './canvasSelection'
 import { sessionRequest } from './sessionRequest'
-import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
+import { defineAsyncComponent, computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
 import { VueFlow, Handle, Position, useVueFlow, type Connection } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import { toPng, toSvg } from 'html-to-image'
@@ -64,10 +65,30 @@ import BlockCatalogStatus from './BlockCatalogStatus.vue'
 import { headerStyle, safeHexColor } from './blockAppearance'
 import { isBidirectionalEdge as bothPortsBidirectional } from './edgeDirection'
 import { messages } from './i18n'
-import type { Block, CatalogBlockItem, Category, Diagram, DiagramNode, LibraryItem, ProjectItem, ProjectListItem, Revision, User } from './types'
+import type { Block, CatalogBlockItem, Category, Diagram, DiagramNode, LibraryItem, ProjectItem, ProjectListItem, Revision, Role, User } from './types'
 
 const user = ref<User | null>(null)
 const githubCallback = ref(takeGithubCallback(window.location, window.history))
+const UserManagement = defineAsyncComponent(() => import('./UserManagement.vue'))
+const compactScreen = window.matchMedia('(max-width: 1024px)')
+const compact = ref(compactScreen.matches)
+const navigation = ref<HTMLDialogElement>()
+function resizeNavigation() { compact.value = compactScreen.matches }
+function closeNavigation() {
+  if (navigation.value instanceof HTMLDialogElement) navigation.value.close()
+}
+function onNavigationClick(event: MouseEvent) {
+  if (compact.value && event.target instanceof Element && event.target.closest('button')) {
+    closeNavigation()
+    nextTick(focusMain)
+  }
+}
+function onBackdropClick(event: MouseEvent) {
+  const dialog = navigation.value
+  if (dialog instanceof HTMLDialogElement && event.clientX > dialog.getBoundingClientRect().right) closeNavigation()
+}
+onMounted(() => compactScreen.addEventListener('change', resizeNavigation))
+onUnmounted(() => compactScreen.removeEventListener('change', resizeNavigation))
 const sidebarCollapsed = ref(localStorage.getItem('sidebarCollapsed') !== 'false')
 const paletteCollapsed = ref(false)
 const inspectorCollapsed = ref(false)
@@ -180,7 +201,6 @@ watch(() => blockSelection.value?.id, () => { blockVersionPages.reset(); blockDi
 const newProjectName = ref(''), showNewProject = ref(false), showNewBlock = ref(false)
 const imageScope = ref<'personal' | 'catalog'>('personal')
 const newBlockScope = ref<'personal' | 'catalog'>('personal'), newCategoryScope = ref<'personal' | 'catalog'>('personal')
-const createEmail = ref(''), createPassword = ref(''), createRole = ref<'view' | 'dev' | 'Admin'>('dev')
 const currentPassword = ref(''), newPassword = ref('')
 const importInput = ref<HTMLInputElement | null>(null)
 const galleryInput = ref<HTMLInputElement | null>(null), galleryStorageVersion = ref(0)
@@ -304,7 +324,7 @@ async function signIn() {
     await acceptSignIn(result)
   })
 }
-function endSession() { mfaChallenge.value = undefined; user.value = null; project.value = null; projectPages.reset(); blockCatalog.reset(); categoryContext.reset(); gallery.reset(); userPages.reset(); page.value = 'projects'; loginPassword.value = ''; currentPassword.value = ''; newPassword.value = ''; createPassword.value = ''; createEmail.value = '' }
+function endSession() { mfaChallenge.value = undefined; user.value = null; project.value = null; projectPages.reset(); blockCatalog.reset(); categoryContext.reset(); gallery.reset(); userPages.reset(); page.value = 'projects'; loginPassword.value = ''; currentPassword.value = ''; newPassword.value = '' }
 function handleSessionExpired() { if (user.value) expireSession() }
 function expireSession() { const message = t('sessionExpiredDrafts'); window.clearTimeout(draftTimer); recordDraft(); endSession(); notice.value = message }
 // Keyboard selection (Tab + Enter) reaches the inspector the same way a click does (#28).
@@ -316,8 +336,6 @@ function onCanvasSelect(changes: SelectionChange[], kind: 'node' | 'edge') {
 }
 function focusMain() { document.getElementById('main-content')?.focus() }
 function accountClosed() { const message = t('accountClosedNotice'); clearDraftsForUser(); endSession(); notice.value = message }
-const reopenable = (closed?: string | null) => !!closed && Date.now() - new Date(closed).getTime() < 30 * 24 * 3600 * 1000
-async function reopenUser(id: string) { if (!admin.value) return; await manageUsers(async () => { await api(`/users/${id}/reopen`, 'POST') }) }
 function clearDraftsForUser() { const store = draftStore(); if (store && user.value) clearUserDrafts(store, user.value.id) }
 // Explicit sign-out and account closure remove this user's drafts; an expired session keeps them.
 async function signOut() { await run(async () => { await api('/logout', 'POST'); clearDraftsForUser(); endSession() }) }
@@ -698,13 +716,19 @@ async function moreUsers() {
   const actor = actorKey(); errorMessage.value = ''
   try { await userPages.more() } catch(e) { if (actor === actorKey()) errorMessage.value = errorText(e) }
 }
-async function createUser() { const actor = actorKey(); await manageUsers(async () => { await api('/users', 'POST', { email: createEmail.value, password: createPassword.value, role: createRole.value }); if (actor === actorKey()) { createEmail.value = ''; createPassword.value = '' } }) }
-async function setRole(id: string, role: string) { await manageUsers(async () => { await api(`/users/${id}`, 'PATCH', { role }) }) }
-async function reactivateUser(member: User) {
-  if (!admin.value || !confirm(t('reactivateConfirm').replace('{email}', member.email))) return
-  await manageUsers(async () => { await api(`/users/${member.id}/reactivate`, 'POST') })
+async function createUser(data: { email: string; password: string; role: Role }, onCreated: () => void) {
+  await manageUsers(async () => {
+    await api('/users', 'POST', data)
+    onCreated()
+  })
 }
-async function deleteUser(id: string) { if (!admin.value || !confirm(t('deleteConfirm'))) return; await manageUsers(async () => { await api(`/users/${id}`, 'DELETE') }) }
+async function setRole(id: string, role: string) { await manageUsers(async () => { await api(`/users/${id}`, 'PATCH', { role }) }) }
+async function changeAccess(id: string, action: AccountAction) {
+  await manageUsers(async () => {
+    if (action === 'deleteUser') await api(`/users/${id}`, 'DELETE')
+    else await api(`/users/${id}/${action === 'reopenAccount' ? 'reopen' : 'reactivate'}`, 'POST')
+  })
+}
 async function openAi() { inspectorCollapsed.value = false; panel.value = 'ai'; if (window.innerWidth < 1200) { await nextTick(); document.querySelector('.inspector')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) } }
 function selectAiNode(id: string) { selectedNode.value = id; selectedEdge.value = null; fitView({ nodes: [id], padding: 0.5, maxZoom: 1 }) }
 function openSettings() { page.value = 'settings' }
@@ -765,13 +789,23 @@ onMounted(async () => {
     </main>
     <template v-else>
       <a class="skip-link" href="#main-content" @click.prevent="focusMain">{{ t('skipToContent') }}</a>
-      <header class="sugar-topbar"><button class="brand-lockup" aria-label="Sugar" @click="page='projects'; loadBasics()"><img src="/sugar-mark.png" alt="" width="32" height="32"><span>Sugar</span></button><div v-if="page==='editor' && project" class="sugar-project-toolbar"><div class="breadcrumb"><button @click="page='projects'; loadBasics()">{{ t('projects') }}</button><span>/</span><strong>{{ diagram.name }}</strong><span class="revision-pill">v{{ project.revision }}</span></div><div class="header-actions"><button class="secondary" :aria-label="paletteCollapsed ? t('showBlocks') : t('hideBlocks')" @click="paletteCollapsed=!paletteCollapsed"><Bars3Icon class="ui-icon" aria-hidden="true" /> {{ t('blocks') }}</button><button class="secondary" :aria-label="t('export')" :title="t('export')" @click="exportYaml"><DocumentTextIcon class="ui-icon" aria-hidden="true" /> YAML</button><button class="secondary" :aria-label="t('svg')" :title="t('svg')" @click="exportImage('svg')"><ArrowDownTrayIcon class="ui-icon" aria-hidden="true" /> SVG</button><button class="secondary" :aria-label="t('png')" :title="t('png')" @click="exportImage('png')"><ArrowDownTrayIcon class="ui-icon" aria-hidden="true" /> PNG</button><button v-if="editable" class="primary" :disabled="busy || yamlDirty" @click="saveProject">{{ t('save') }}</button></div></div><span v-else class="topbar-caption">{{ t('welcomeSub') }}</span></header>
+      <header class="sugar-topbar">
+        <button v-if="compact" class="nav-toggle" :aria-label="t('showSidebar')" aria-haspopup="dialog" @click="navigation?.showModal()">
+          <Bars3Icon class="size-6" aria-hidden="true" />
+        </button>
+        <button class="brand-lockup" aria-label="Sugar" @click="page='projects'; loadBasics()"><img src="/sugar-mark.png" alt="" width="32" height="32"><span>Sugar</span></button><div v-if="page==='editor' && project" class="sugar-project-toolbar"><div class="breadcrumb"><button @click="page='projects'; loadBasics()">{{ t('projects') }}</button><span>/</span><strong>{{ diagram.name }}</strong><span class="revision-pill">v{{ project.revision }}</span></div><div class="header-actions"><button class="secondary" :aria-label="paletteCollapsed ? t('showBlocks') : t('hideBlocks')" @click="paletteCollapsed=!paletteCollapsed"><Bars3Icon class="ui-icon" aria-hidden="true" /> {{ t('blocks') }}</button><button class="secondary" :aria-label="t('export')" :title="t('export')" @click="exportYaml"><DocumentTextIcon class="ui-icon" aria-hidden="true" /> YAML</button><button class="secondary" :aria-label="t('svg')" :title="t('svg')" @click="exportImage('svg')"><ArrowDownTrayIcon class="ui-icon" aria-hidden="true" /> SVG</button><button class="secondary" :aria-label="t('png')" :title="t('png')" @click="exportImage('png')"><ArrowDownTrayIcon class="ui-icon" aria-hidden="true" /> PNG</button><button v-if="editable" class="primary" :disabled="busy || yamlDirty" @click="saveProject">{{ t('save') }}</button></div></div><span v-else class="topbar-caption">{{ t('welcomeSub') }}</span></header>
       <div class="workspace-shell">
-      <aside class="sidebar transition-[width] duration-200" :class="sidebarCollapsed ? 'collapsed' : 'expanded'">
-        <div class="rail-controls"><button class="sidebar-toggle" :title="sidebarCollapsed ? t('showSidebar') : t('hideSidebar')" :aria-label="sidebarCollapsed ? t('showSidebar') : t('hideSidebar')" @click="sidebarCollapsed=!sidebarCollapsed"><ChevronDoubleRightIcon v-if="sidebarCollapsed" class="ui-icon" aria-hidden="true" /><ChevronDoubleLeftIcon v-else class="ui-icon" aria-hidden="true" /></button></div>
-        <nav><button :class="{ active: page === 'projects' || page === 'editor' }" @click="page='projects'; loadBasics()"><span><RectangleGroupIcon class="ui-icon" aria-hidden="true" /></span>{{ t('projects') }}</button><button :class="{ active: page === 'library' }" @click="openLibrary"><span><CubeIcon class="ui-icon" aria-hidden="true" /></span>{{ t('library') }}</button><button :class="{ active: page === 'gallery' }" @click="openGallery"><span><PhotoIcon class="ui-icon" aria-hidden="true" /></span>{{ t('gallery') }}</button><button v-if="accountEditable" :class="{ active: page === 'trash' }" @click="page='trash'"><span><TrashIcon class="ui-icon" aria-hidden="true" /></span>{{ t('trash') }}</button><button v-if="admin" :class="{ active: page === 'users' }" @click="openUsers"><span><UsersIcon class="ui-icon" aria-hidden="true" /></span>{{ t('users') }}</button><button :class="{ active: page === 'settings' }" @click="openSettings"><span><Cog6ToothIcon class="ui-icon" aria-hidden="true" /></span>{{ t('settings') }}</button></nav>
+      <component :is="compact ? 'dialog' : 'aside'" ref="navigation" class="sidebar transition-[width] duration-200"
+        :class="compact ? 'mobile-nav' : sidebarCollapsed ? 'collapsed' : 'expanded'" :aria-label="t('workspace')"
+        @click.self="onBackdropClick">
+        <div v-if="compact" class="flex items-center justify-between px-4 py-2">
+          <strong>Sugar</strong>
+          <button class="nav-toggle" :aria-label="t('hideSidebar')" @click="closeNavigation"><XMarkIcon class="size-6" aria-hidden="true" /></button>
+        </div>
+        <div v-else class="rail-controls"><button class="sidebar-toggle" :title="sidebarCollapsed ? t('showSidebar') : t('hideSidebar')" :aria-label="sidebarCollapsed ? t('showSidebar') : t('hideSidebar')" @click="sidebarCollapsed=!sidebarCollapsed"><ChevronDoubleRightIcon v-if="sidebarCollapsed" class="ui-icon" aria-hidden="true" /><ChevronDoubleLeftIcon v-else class="ui-icon" aria-hidden="true" /></button></div>
+        <nav @click="onNavigationClick"><button :class="{ active: page === 'projects' || page === 'editor' }" @click="page='projects'; loadBasics()"><span><RectangleGroupIcon class="ui-icon" aria-hidden="true" /></span>{{ t('projects') }}</button><button :class="{ active: page === 'library' }" @click="openLibrary"><span><CubeIcon class="ui-icon" aria-hidden="true" /></span>{{ t('library') }}</button><button :class="{ active: page === 'gallery' }" @click="openGallery"><span><PhotoIcon class="ui-icon" aria-hidden="true" /></span>{{ t('gallery') }}</button><button v-if="accountEditable" :class="{ active: page === 'trash' }" @click="page='trash'"><span><TrashIcon class="ui-icon" aria-hidden="true" /></span>{{ t('trash') }}</button><button v-if="admin" :class="{ active: page === 'users' }" @click="openUsers"><span><UsersIcon class="ui-icon" aria-hidden="true" /></span>{{ t('users') }}</button><button :class="{ active: page === 'settings' }" @click="openSettings"><span><Cog6ToothIcon class="ui-icon" aria-hidden="true" /></span>{{ t('settings') }}</button></nav>
         <div class="sidebar-foot"><span class="avatar">{{ user.email[0].toUpperCase() }}</span><div><strong>{{ user.email }}</strong><small>{{ user.role }}</small></div><button class="icon-button" :title="t('signOut')" :aria-label="t('signOut')" @click="signOut"><ArrowRightStartOnRectangleIcon class="ui-icon" aria-hidden="true" /></button></div>
-      </aside>
+      </component>
       <main id="main-content" tabindex="-1" class="main-area" :class="{'editor-main': page === 'editor' && project}">
         <div v-if="errorMessage" class="floating-message error" role="alert" aria-live="assertive"><span class="notice-icon" aria-hidden="true"><ExclamationCircleIcon class="ui-icon" /></span><div><strong>{{ t('errorTitle') }}</strong><p>{{ errorMessage }}</p></div><button :aria-label="t('close')" @click="errorMessage=''"><XMarkIcon class="ui-icon" aria-hidden="true" /></button></div><div v-if="notice" class="floating-message success" role="status"><CheckCircleIcon class="ui-icon" aria-hidden="true" /> {{ notice }} <button :aria-label="t('close')" @click="notice=''"><XMarkIcon class="ui-icon" aria-hidden="true" /></button></div>
         <template v-if="page === 'projects'"><header class="page-header"><div><div class="eyebrow">{{ t('workspace') }}</div><h1>{{ t('projects') }}</h1><p>{{ t('welcomeSub') }}</p></div><div class="header-actions"><button v-if="editable" class="secondary" @click="importInput?.click()"><ArrowUpTrayIcon class="ui-icon" aria-hidden="true" /> {{ t('import') }}</button><input ref="importInput" type="file" accept=".yaml,.yml,text/yaml" hidden @change="importProject(($event.target as HTMLInputElement).files?.[0])"><button v-if="projects.length" class="secondary" :aria-expanded="showGuide" @click="showGuide=!showGuide"><BookOpenIcon class="ui-icon" aria-hidden="true" /> {{ t('gettingStarted') }}</button><button v-if="editable" class="primary" @click="showNewProject=true"><PlusIcon class="ui-icon" aria-hidden="true" /> {{ t('newProject') }}</button></div></header>
@@ -871,10 +905,9 @@ onMounted(async () => {
           </table></div>
           <p v-if="galleryLoading" class="collection-feedback" role="status">{{ t('collectionLoading') }}</p>
 <div class="header-actions gallery-pagination"><p class="hint" role="status">{{ t('galleryLoaded').replace('{count}', String(galleryImages.length)) }}</p><button v-if="galleryCursor" class="secondary" :disabled="busy || galleryLoading" @click="moreGallery">{{ t('loadMoreImages') }}</button></div></div></template>
-        <template v-else-if="page==='users'"><header class="page-header"><div><div class="eyebrow">{{ t('teamAccess') }}</div><h1>{{ t('users') }}</h1></div><button class="secondary" :disabled="busy || usersLoading" @click="manageUsers()">{{ t('reloadUsers') }}</button></header><div class="content-card"><h2>{{ t('createUser') }}</h2><div class="inline-form"><input v-model="createEmail" type="email" :placeholder="t('email')"><input v-model="createPassword" type="password" :placeholder="t('password') + ' (12+)' "><select v-model="createRole"><option>view</option><option>dev</option><option>Admin</option></select><button class="primary" :disabled="busy || usersLoading" @click="createUser">{{ t('create') }}</button></div><div v-for="member in users" :key="member.id" class="user-row"><span class="avatar">{{ member.email[0].toUpperCase() }}</span><strong>{{ member.email }}</strong><span v-if="member.closed_at" class="muted">{{ t('accountClosedOn').replace('{date}', new Date(member.closed_at).toLocaleDateString(lang)) }}</span><span v-else-if="!member.active" class="muted">{{ t('inactive') }}</span><button v-if="reopenable(member.closed_at)" class="secondary" :disabled="busy || usersLoading" @click="reopenUser(member.id)">{{ t('reopenAccount') }}</button><select :value="member.role" :disabled="busy || usersLoading || member.id===user.id || !member.active" @change="setRole(member.id,($event.target as HTMLSelectElement).value)"><option>view</option><option>dev</option><option>Admin</option></select>
-          <button v-if="member.active" class="text-danger" :disabled="busy || usersLoading || member.id===user.id" @click="deleteUser(member.id)">{{ t('deleteUser') }}</button>
-          <button v-else-if="!member.closed_at" class="secondary" :disabled="busy || usersLoading || member.id===user.id" @click="reactivateUser(member)">{{ t('reactivateUser') }}</button>
-        </div><p class="hint" role="status">{{ t('usersLoaded').replace('{count}', String(users.length)) }}</p><button v-if="usersCursor" class="secondary wide" :disabled="busy || usersLoading" @click="moreUsers">{{ t('loadMoreUsers') }}</button></div></template>
+        <UserManagement v-else-if="page==='users' && admin" :actor="user" :users="users"
+          :busy="busy || usersLoading" :more="!!usersCursor" @reload="manageUsers()" @more="moreUsers"
+          @create="createUser" @role-change="setRole" @change="changeAccess" />
         <template v-else-if="page==='trash'"><header class="page-header"><div><div class="eyebrow">{{ t('trashEyebrow') }}</div><h1>{{ t('trash') }}</h1></div></header><TrashPanel :key="'trash:' + user.id + user.role" :language="lang" :admin="admin" @changed="kind => { if (kind === 'block') void blockCatalog.refresh(); loadBasics(); galleryStorageVersion++ }" /></template>
         <template v-else-if="page==='settings'"><header class="page-header"><div><div class="eyebrow">{{ t('preferences') }}</div><h1>{{ t('settings') }}</h1></div></header><div class="settings-grid"><PublicProfileSettings :language="lang" :display-name="user.display_name" @saved="name => { if (user) user.display_name = name }" /><AccountDataSettings :language="lang" :email="user.email" :admin="admin" @closed="accountClosed" /><section class="content-card"><h2>{{ t('privacyHelp') }}</h2><p class="hint">{{ t('privacyHelpHint') }}</p><button class="secondary" type="button" @click="openPrivacy">{{ t('privacyHelp') }}</button></section><MfaSettings :key="'mfa:' + user.id + user.role" :admin="admin" :language="lang" @changed="mfaSessionEpoch++" /><GithubSettings :key="'github:' + user.id + user.role + ':' + mfaSessionEpoch" :language="lang" :callback="githubCallback" @consumed="githubCallback=null" /><SessionsPanel :key="'sessions:' + user.id + mfaSessionEpoch" :language="lang" /><AccountEmailSettings :language="lang" /><MailSettings v-if="admin" :language="lang" /><AiSettings v-if="admin" :language="lang" /><AiQuotaSettings v-if="admin" :language="lang" /><ImageStoragePanel v-if="admin" :key="'image-storage:' + user.id + user.role" admin :language="lang" /><DocumentStoragePanel :key="'document-storage:' + user.id + user.role" :admin="admin" :language="lang" /><TotalStoragePanel v-if="admin" :key="'total-storage:' + user.id" :language="lang" /><AuditPanel v-if="admin" :key="'audit:' + user.id" :language="lang" /><section class="content-card"><h2>{{ t('theme') }}</h2><div class="segmented"><button :class="{active:user.theme==='dark'}" @click="updatePreference('theme','dark')"><MoonIcon class="ui-icon" aria-hidden="true" /> {{ t('dark') }}</button><button :class="{active:user.theme==='light'}" @click="updatePreference('theme','light')"><SunIcon class="ui-icon" aria-hidden="true" /> {{ t('light') }}</button></div><h2>{{ t('language') }}</h2><div class="segmented"><button :class="{active:user.language==='es'}" @click="updatePreference('language','es')">Español</button><button :class="{active:user.language==='en'}" @click="updatePreference('language','en')">English</button></div></section><section class="content-card"><h2>{{ t('changePassword') }}</h2><label>{{ t('currentPassword') }}<input v-model="currentPassword" type="password"></label><label>{{ t('newPassword') }}<input v-model="newPassword" type="password" minlength="12"></label><button class="secondary" @click="changeOwnPassword">{{ t('save') }}</button></section></div></template>
       </main>
