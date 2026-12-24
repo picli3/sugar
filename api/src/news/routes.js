@@ -1,3 +1,4 @@
+import { registerFeed } from './feed.js'
 import { asyncRoute, noStore } from '../shared/http.js'
 import { requireAdmin } from '../auth/policies.js'
 import { newsRepository } from './repository.js'
@@ -5,6 +6,7 @@ import { newsService } from './service.js'
 
 export function registerNews(app, { q, transaction }) {
   const repo = newsRepository(q, transaction)
+  registerFeed(app, q, repo)
   const editor = newsService(repo)
   app.use('/api/admin/news', noStore, (req, res, next) => { requireAdmin(req.user); next() })
   app.get('/api/admin/news', asyncRoute(async (req, res) => res.json(await editor.list(req.query.page))))

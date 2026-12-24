@@ -1,9 +1,11 @@
+import { initFeed } from './feed.js'
 export async function initNews(q) {
   await q(`CREATE TABLE IF NOT EXISTS news_posts (
     id uuid PRIMARY KEY, author uuid REFERENCES users(id) ON DELETE SET NULL,
     content jsonb NOT NULL, state text NOT NULL CHECK(state IN ('draft','published','withdrawn')),
     version integer NOT NULL DEFAULT 1, published_at timestamptz, updated_at timestamptz NOT NULL DEFAULT now()
   )`)
+  await initFeed(q)
   await q('CREATE INDEX IF NOT EXISTS news_latest ON news_posts(published_at DESC,id DESC) WHERE state=\'published\'')
   await q(`CREATE TABLE IF NOT EXISTS news_changes (
     post_id uuid REFERENCES news_posts(id), version integer, actor uuid REFERENCES users(id) ON DELETE SET NULL,
