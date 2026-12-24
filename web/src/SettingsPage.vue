@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NewsPreferences from './NewsPreferences.vue'
 import PublicProfileSettings from './PublicProfileSettings.vue'
 import AccountDataSettings from './AccountDataSettings.vue'
 import AccountEmailSettings from './AccountEmailSettings.vue'
@@ -17,7 +18,7 @@ import UButton from '@nuxt/ui/components/Button.vue'
 import UInput from '@nuxt/ui/components/Input.vue'
 import USelect from '@nuxt/ui/components/Select.vue'
 import {
-  UserCircleIcon, ShieldCheckIcon, CodeBracketIcon, LockClosedIcon, EnvelopeIcon,
+  BellIcon, UserCircleIcon, ShieldCheckIcon, CodeBracketIcon, LockClosedIcon, EnvelopeIcon,
   SparklesIcon, CircleStackIcon, ClipboardDocumentListIcon, MoonIcon, SunIcon,
 } from '@heroicons/vue/24/outline'
 import { messages, settingsLabels } from './i18n'
@@ -40,7 +41,7 @@ const admin = computed(() => props.user.role === 'Admin')
 const labels = computed(() => settingsLabels[lang.value])
 const text = computed(() => messages[lang.value])
 const icons = {
-  profile: UserCircleIcon, security: ShieldCheckIcon, github: CodeBracketIcon, privacy: LockClosedIcon,
+  notifications: BellIcon, profile: UserCircleIcon, security: ShieldCheckIcon, github: CodeBracketIcon, privacy: LockClosedIcon,
   mail: EnvelopeIcon, ai: SparklesIcon, storage: CircleStackIcon, audit: ClipboardDocumentListIcon,
 }
 const groups = computed(() => settingsGroups(admin.value))
@@ -156,6 +157,9 @@ function selectSection(value: string) {
             <button class="secondary" type="button" @click="emit('privacy')">{{ text.privacyHelp }}</button>
           </section>
           <AccountDataSettings :language="lang" :email="user.email" :admin="admin" @closed="emit('closed')" />
+        </div>
+        <div v-if="visited.has('notifications')" v-show="active === 'notifications'" class="settings-block">
+          <NewsPreferences :language="lang" />
         </div>
         <div v-if="visited.has('storage')" v-show="active === 'storage'" class="settings-block storage-settings">
           <TotalStoragePanel v-if="admin" :language="lang" />

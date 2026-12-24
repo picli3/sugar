@@ -41,7 +41,9 @@ test('registration with a simulated mailbox persists verification, expiry, singl
   assert.equal((await req('/login', { email: 'new@example.invalid', password })).status, 401)
   await req('/registration/request', { email: 'new@example.invalid' }); assert.equal(emails.length, 1)
   assert.equal((await req('/registration/verify', { token: first, password, role: 'Admin' })).status, 400)
-  const results = await Promise.all([req('/registration/verify', { token: first, password }), req('/registration/verify', { token: first, password })])
+  const news = { features: false, updates: true, tutorials: false }
+  const results = await Promise.all([req('/registration/verify', { token: first, password, news }), req('/registration/verify', { token: first, password, news })])
+  assert.deepEqual((await q('SELECT choices FROM news_preferences')).rows, [{ choices: news }])
   assert.deepEqual(results.map(r => r.status).sort(), [200, 400])
   const user = (await q('SELECT * FROM users')).rows[0]
   assert.equal(user.role, 'dev'); assert.equal(user.language, 'en'); assert.equal(user.theme, 'light'); assert.ok(user.email_verified_at)

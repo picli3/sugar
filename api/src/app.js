@@ -7,6 +7,7 @@ import { createMfaRepository } from './mfa/repository.js'
 import { createMfaService } from './mfa/service.js'
 import { registerMfaRoutes } from './mfa/routes.js'
 import { createSecretBox } from './mfa/secrets.js'
+import { registerOptOut, registerPreferences } from './news/preferences.js'
 import express from 'express'
 import cookieParser from 'cookie-parser'
 import { asyncRoute, errorHandler, noStore } from './shared/http.js'
@@ -120,7 +121,9 @@ export function createApp({ q, transaction, secret, enqueue, syncOne, callProvid
     gate: controls.registration,
   })
   registerRecoveryRoutes(app, { recovery, gate: controls.recovery })
+  registerOptOut(app, q)
   app.use('/api', authenticate(auth))
+  registerPreferences(app, q)
 
   app.post('/api/me/password', controls.credentials)
   app.post('/api/me/close', controls.credentials)

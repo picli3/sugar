@@ -9,6 +9,7 @@ import { useBlockCatalog } from './blockCatalogLoader'
 import { useCategoryContext } from './categoryContext'
 import CategoryPagesControl from './CategoryPagesControl.vue'
 import DocumentLimitsHint from './DocumentLimitsHint.vue'
+import NewsPreferences from './NewsPreferences.vue'
 import GalleryPage from './GalleryPage.vue'
 import type { GalleryImage } from './types'
 import TrashPanel from './TrashPanel.vue'
@@ -97,6 +98,8 @@ function openPrivacy() { history.pushState(null, '', '/?privacy'); privacyOpen.v
 function closePrivacy() { history.pushState(null, '', '/'); privacyOpen.value = false }
 window.addEventListener('popstate', () => { privacyOpen.value = new URLSearchParams(window.location.search).has('privacy') })
 const publicLanguage = ref<'es' | 'en'>('es'), registrationEnabled = ref(false), registrationOpen = ref(false)
+const unsubscribeToken = /^#unsubscribe=([a-f0-9]{64})$/.exec(location.hash)?.[1]
+if (unsubscribeToken) window.history.replaceState(null, '', location.pathname)
 const verificationToken = ref(takeVerificationToken(window.location, window.history))
 const accountAction = ref(takeAccountAction(window.location, window.history)), recoveryOpen = ref(false), recoveryEnabled = ref(false)
 const projectView = ref(collectionViewPreference('projects')), imageView = ref(collectionViewPreference('images'))
@@ -754,6 +757,7 @@ onUnmounted(() => { blockCatalog.reset(); window.removeEventListener('sugar:sess
 function closeRegistration(complete = false) { verificationToken.value = ''; registrationOpen.value = false; notice.value = complete ? t('registrationComplete') : ''; errorMessage.value = '' }
 function closeRecovery(kind?: 'reset' | 'email_change') { accountAction.value = null; recoveryOpen.value = false; notice.value = kind ? t(kind === 'reset' ? 'recoveryComplete' : 'emailChangeComplete') : ''; errorMessage.value = '' }
 onMounted(async () => {
+  if (unsubscribeToken) return
   { const store = draftStore(); if (store) purgeExpiredDrafts(store) }
   window.addEventListener('sugar:session-expired', handleSessionExpired)
   try { registrationEnabled.value = (await api('/registration')).enabled } catch { registrationEnabled.value = false }
@@ -767,7 +771,10 @@ onMounted(async () => {
 
 <template>
   <div class="app-shell" :class="user?.theme || 'light'">
-    <PrivacyHelp v-if="privacyOpen" :language="lang" @close="closePrivacy" />
+    <main v-if="unsubscribeToken" class="login-screen">
+      <div class="login-card"><NewsPreferences :language="publicLanguage" :token="unsubscribeToken" /></div>
+    </main>
+    <PrivacyHelp v-else-if="privacyOpen" :language="lang" @close="closePrivacy" />
     <div v-else-if="sharedProject || shareError" class="shared-screen">
       <header class="shared-header"><div><div class="brand-lockup shared-brand"><img src="/sugar-mark.png" alt="" width="32" height="32"><span>Sugar</span></div><div class="eyebrow">{{ t('sharedProject') }}</div><h1>{{ sharedProject?.name || t('linkUnavailable') }}</h1><p v-if="sharedProject">{{ t('creator') }}: {{ sharedProject.creator || t('sugarUser') }} · {{ t('revision') }} {{ sharedProject.revision }} · {{ sharedProject.visibility === 'public' ? t('public') : t('private') }}</p><p v-else>{{ shareError }}</p></div><div class="header-actions"><button v-if="sharedProject" class="secondary" @click="download(`${sharedProject.name}.yaml`, sharedProject.yaml || '', 'text/yaml')">↓ YAML</button><a class="secondary" href="/">{{ t('openApp') }}</a></div></header>
       <div v-if="sharedProject" class="shared-canvas"><VueFlow :nodes="sharedNodes" :edges="sharedEdges" :nodes-draggable="false" :nodes-connectable="false" :elements-selectable="false" fit-view-on-init><Background pattern-color="#8b95a8" :gap="20" :size="1" /><CanvasControls :language="lang" /><template #edge-routed="edgeProps"><RoutedEdge v-bind="edgeProps" /></template><template #node-hardware="{ data }"><div class="hardware-node"><div class="node-header" :class="{ 'has-custom-color': !!safeHexColor(data.block.color) }" :style="headerStyle(data.block.color)"><span class="node-symbol"><BlockSymbol :block="data.block" :icons="sharedProject.category_icons || {}" class="icon-node" /></span><strong>{{ data.block.name }}</strong><span v-if="data.block.design_block_kicad || hasNotes(data.block) || outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)" class="node-badges"><SchematicDownload :url="data.block.design_block_kicad" :language="lang" :share-token="sharedSchematicToken" badge /><span v-if="hasNotes(data.block)" class="node-badge notes" role="img" :aria-label="t('blockHasNotes').replace('{preview}', notePreview(data.block))" :title="t('blockHasNotes').replace('{preview}', notePreview(data.block))"><ChatBubbleLeftEllipsisIcon class="ui-icon" aria-hidden="true" /></span><span v-if="outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)" class="node-badge outdated" role="img" :aria-label="t('blockOutdated').replace('{current}', String(data.libraryVersion)).replace('{latest}', String(outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)))" :title="t('blockOutdated').replace('{current}', String(data.libraryVersion)).replace('{latest}', String(outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)))"><ArrowUpCircleIcon class="ui-icon" aria-hidden="true" /></span></span></div><div class="node-model">{{ data.block.model || data.block.function }}</div><div v-for="port in data.block.ports" :key="port.id" class="node-port"><Handle v-if="port.direction !== 'out'" :id="port.id" type="target" :position="Position.Left" :style="safePortColor(port.color) ? { backgroundColor: port.color } : undefined" /><span>{{ port.label }}</span><em>{{ port.protocol }}</em><Handle v-if="port.direction !== 'in'" :id="port.id" type="source" :position="Position.Right" :style="safePortColor(port.color) ? { backgroundColor: port.color } : undefined" /></div></div></template></VueFlow><div v-if="!sharedNodes.length" class="canvas-hint"><CpuChipIcon class="ui-icon icon-empty" aria-hidden="true" /><p>{{ t('noBlocks') }}</p></div></div>

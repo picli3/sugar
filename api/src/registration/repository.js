@@ -1,9 +1,12 @@
+import { initPreferences } from '../news/preferences.js'
+
 export async function initRegistrationDb(q) {
   await q(`CREATE TABLE IF NOT EXISTS pending_registrations (
     email text PRIMARY KEY, token_hash text UNIQUE NOT NULL, language text NOT NULL CHECK(language IN ('es','en')),
     created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL
   )`)
   await q('CREATE INDEX IF NOT EXISTS pending_registrations_expiry ON pending_registrations(expires_at)')
+  await initPreferences(q)
   // Legacy and administrator-created accounts retain their existing access policy.
   await q('ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at timestamptz')
 }
@@ -29,14 +32,16 @@ export function createRegistrationRepository(q, transaction) {
     },
     async valid(tokenHash) { return (await q('SELECT 1 FROM pending_registrations WHERE token_hash=$1 AND expires_at>now()', [tokenHash])).rowCount > 0 },
     async discard(tokenHash) { await q('DELETE FROM pending_registrations WHERE token_hash=$1', [tokenHash]) },
-    async consume(tokenHash, id, hash) {
+    async consume(tokenHash, id, hash, choices) {
       return transaction(async tx => {
         const pending = (await tx('DELETE FROM pending_registrations WHERE token_hash=$1 AND expires_at>now() RETURNING email,language', [tokenHash])).rows[0]
         if (!pending) return null
         // Never reactivate an account, replace credentials, or grant global privileges.
-        return (await tx(`INSERT INTO users(id,email,password_hash,role,language,email_verified_at)
+        const created = (await tx(`INSERT INTO users(id,email,password_hash,role,language,email_verified_at)
           SELECT $1,$2,$3,'dev',$4,now() WHERE NOT EXISTS(SELECT 1 FROM users WHERE lower(email)=$2)
           ON CONFLICT(email) DO NOTHING RETURNING id`, [id, pending.email, hash, pending.language])).rows[0]?.id || null
+        if (created && choices) await tx("INSERT INTO news_preferences(user_id,choices,source) VALUES($1,$2,'registration')", [id, choices])
+        return created
       })
     },
   }

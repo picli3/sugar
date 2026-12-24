@@ -21,6 +21,7 @@ export const privacyContent: Record<'es' | 'en', PrivacyContent> = {
         `Para informar de una vulnerabilidad de seguridad usa el reporte privado de GitHub (${vulnerabilityUrl}); no publiques detalles en issues ni hagas pruebas destructivas contra la instalación pública.`,
       ] },
       { id: 'data', heading: 'Qué datos guarda Sugar', paragraphs: ['Sólo lo necesario para que la aplicación funcione:'], items: [
+        'Guardamos tus preferencias de novedades y el estado de lectura. Puedes cambiar los correos en Configuración → Notificaciones o darte de baja desde cada mensaje.',
         'Cuenta: correo, contraseña almacenada sólo como hash, rol, idioma, tema y un nombre público opcional.',
         'Contenido: tus proyectos, bloques, categorías e imágenes, con su historial de revisiones y versiones, y los análisis de IA que solicites.',
         'Seguridad: sesiones con sus fechas de inicio y caducidad, y un registro de operaciones sensibles con el identificador de la cuenta, la operación y su resultado (sin dirección IP ni correo), que se conserva 180 días.',
@@ -74,6 +75,7 @@ export const privacyContent: Record<'es' | 'en', PrivacyContent> = {
         `To report a security vulnerability, use GitHub private reporting (${vulnerabilityUrl}); do not publish details in issues or run destructive tests against the public installation.`,
       ] },
       { id: 'data', heading: 'What data Sugar keeps', paragraphs: ['Only what the application needs to work:'], items: [
+        'We store news preferences and read status. Change emails in Settings → Notifications or unsubscribe from a message.',
         'Account: email, password stored only as a hash, role, language, theme and an optional public name.',
         'Content: your projects, blocks, categories and images, with their revision and version history, and the AI analyses you request.',
         'Security: sessions with their start and expiry times, and a log of sensitive operations with the account identifier, the operation and its result (no IP address or email), kept for 180 days.',

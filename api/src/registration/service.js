@@ -1,3 +1,4 @@
+import { preferences } from '../news/preferences.js'
 import crypto from 'node:crypto'
 import bcrypt from 'bcryptjs'
 import { error } from '../shared/http.js'
@@ -38,14 +39,15 @@ export function createRegistrationService({ repository, config, sendVerification
       } finally { sending-- }
     },
     async verify(input) {
-      available(); fields(input, ['token', 'password'])
+      available(); fields(input, ['token', 'password', 'news'])
       const { token, password } = input
+      const choices = input.news === undefined ? null : preferences(input.news)
       if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) error(400, 'Enlace inválido o caducado / Invalid or expired link')
       if (typeof password !== 'string' || password.length < 12 || Buffer.byteLength(password) > 72) error(400, 'Contraseña: mínimo 12 caracteres y máximo 72 bytes / Password: 12 characters minimum, 72 bytes maximum')
       const tokenHash = digest(token)
       if (!(await repository.valid(tokenHash))) error(400, 'Enlace inválido o caducado / Invalid or expired link')
       return runCredential(async () => {
-        const id = await repository.consume(tokenHash, crypto.randomUUID(), await bcrypt.hash(password, 12))
+        const id = await repository.consume(tokenHash, crypto.randomUUID(), await bcrypt.hash(password, 12), choices)
         if (!id) error(400, 'Enlace inválido o caducado / Invalid or expired link')
         return id
       })
