@@ -48,6 +48,7 @@ import AccountRecoveryForm from './AccountRecoveryForm.vue'
 import { takeAccountAction } from './accountRecovery'
 import { takeVerificationToken } from './registration'
 import RoutedEdge from './RoutedEdge.vue'
+import LibraryPage from './LibraryPage.vue'
 import BlockCatalog from './BlockCatalog.vue'
 import BlockCatalogStatus from './BlockCatalogStatus.vue'
 import { headerStyle, safeHexColor } from './blockAppearance'
@@ -650,6 +651,7 @@ async function moreBlockVersions() {
 }
 async function selectBlock(id: string) {
   const generation = ++blockSelectionGeneration
+  blockSummary.value = ''
   pendingSchematic.value = undefined
   showNewBlock.value = false; pendingBlockRestore.value = null; blockSelection.value = null; blockDraft.value = ''; errorMessage.value = ''
   try {
@@ -660,12 +662,23 @@ async function selectBlock(id: string) {
     blockSelection.value = item; blockDraft.value = item.yaml; await loadBlockVersions()
   } catch (e) { if (generation === blockSelectionGeneration && page.value === 'library') errorMessage.value = errorText(e) }
 }
+const blockFields = ['name', 'model', 'function'] as const
+const draftBlock = computed(() => {
+  try {
+    const block = parseHardwareYaml(blockDraft.value)
+    return block && typeof block === 'object' && !Array.isArray(block) ? block as Block : null
+  } catch { return null }
+})
+function editBlockField(field: typeof blockFields[number], value: string) {
+  if (!libraryEditable.value || !draftBlock.value) return
+  blockDraft.value = YAML.stringify({ ...draftBlock.value, [field]: value }, { lineWidth: 0 })
+}
 function blockDraftCategory() { try { return (parseHardwareYaml(blockDraft.value) as Block)?.category || '' } catch { return '' } }
 function blockDraftSubcategory() { try { return (parseHardwareYaml(blockDraft.value) as Block)?.subcategory || '' } catch { return '' } }
 function setBlockCategory(category: string, subcategory = '') { const block = parseHardwareYaml(blockDraft.value) as Block; if (!block || typeof block !== 'object') throw new Error(t('invalid')); if (category) block.category = category; else delete block.category; if (subcategory) block.subcategory = subcategory; else delete block.subcategory; blockDraft.value = YAML.stringify(block, { lineWidth: 0 }) }
 async function applyBlockCategory(category: string, subcategory = '') { await run(async () => setBlockCategory(category, subcategory)) }
 function copyLibraryBlock() { if (!editable.value || !blockSelection.value) return; const yaml = blockDraft.value; newBlock(); newBlockScope.value = 'personal'; blockDraft.value = yaml }
-function newBlock() { blockSelectionGeneration++; pendingSchematic.value = undefined; newBlockScope.value = admin.value ? 'catalog' : 'personal'; blockSelection.value = null; showNewBlock.value = true; blockDraft.value = YAML.stringify({ name: lang.value === 'es' ? 'Nuevo bloque' : 'New block', function: '', model: '', properties: {}, ports: [{ id: 'i2c', label: 'I²C', protocol: 'I2C', direction: 'bidirectional', maxConnections: 1 }] }); blockVersionPages.reset() }
+function newBlock() { blockSelectionGeneration++; pendingBlockRestore.value = null; blockSummary.value = ''; pendingSchematic.value = undefined; newBlockScope.value = admin.value ? 'catalog' : 'personal'; blockSelection.value = null; showNewBlock.value = true; blockDraft.value = YAML.stringify({ name: lang.value === 'es' ? 'Nuevo bloque' : 'New block', function: '', model: '', properties: {}, ports: [{ id: 'i2c', label: 'I²C', protocol: 'I2C', direction: 'bidirectional', maxConnections: 1 }] }); blockVersionPages.reset() }
 async function saveBlock() {
   if (!libraryEditable.value || busy.value) return
   const selection = blockSelection.value, generation = blockSelectionGeneration, scope = newBlockScope.value
@@ -692,7 +705,18 @@ async function createCatalogCategory() { await run(async () => { const made = aw
 async function renameCatalogCategory(category: Category) { await run(async () => { await api(`/categories/${category.id}`, 'PATCH', { name: categoryEdits.value[category.id], icon: categoryIconEdits.value[category.id] }); await loadBasics(); notice.value = t('saved') }) }
 async function deleteCatalogCategory(category: Category) { if (!confirm(t('deleteConfirm'))) return; await run(async () => { await api(`/categories/${category.id}`, 'DELETE'); await loadBasics(); notice.value = t('saved') }) }
 async function deleteBlock() { if (!libraryEditable.value || !blockSelection.value || !confirm(t('moveToTrashConfirm'))) return; await run(async () => { await api(`/blocks/${blockSelection.value!.id}`, 'DELETE'); void blockCatalog.refresh(); blockSelection.value = null; blockDraft.value = ''; await loadBasics() }) }
-async function viewBlockVersion(version: number) { if (!blockSelection.value) return; await run(async () => { blockDraft.value = await api(`/blocks/${blockSelection.value!.id}/versions/${version}`, 'GET', undefined, true); pendingSchematic.value = undefined; await categoryContext.ensure(blockCategorySlugs(blockDraft.value)) }) }
+async function viewBlockVersion(version: number, preview: () => void) {
+  if (!blockSelection.value) return
+  await run(async () => {
+    const generation = blockSelectionGeneration
+    const yaml = await api(`/blocks/${blockSelection.value!.id}/versions/${version}`, 'GET', undefined, true)
+    await categoryContext.ensure(blockCategorySlugs(yaml))
+    if (generation !== blockSelectionGeneration) return
+    blockDraft.value = yaml
+    pendingSchematic.value = undefined
+    preview()
+  })
+}
 async function compareBlockVersions() { if (!blockSelection.value || blockCompareFrom.value == null || blockCompareTo.value == null) return; await run(async () => { blockDiffText.value = await api(`/blocks/${blockSelection.value!.id}/diff?from=${blockCompareFrom.value}&to=${blockCompareTo.value}`, 'GET', undefined, true) }) }
 async function restoreBlockVersion(version: number) { if (!blockSelection.value || !editable.value) return; await run(async () => { const yaml = await api(`/blocks/${blockSelection.value!.id}/versions/${version}`, 'GET', undefined, true); const old = parseHardwareYaml(yaml) as Block; await categoryContext.ensure(blockCategorySlugs(yaml)); const root = rootCategories.value.find(category => category.slug === old.category); const child = old.subcategory ? childCategories(old.category || '').find(category => category.slug === old.subcategory) : null; if (old.category && (!root || (old.subcategory && !child))) { pendingBlockRestore.value = version; restoreCategory.value = root?.slug || ''; restoreSubcategory.value = ''; return } await commitBlockRestore(version) }) }
 async function commitBlockRestore(version: number, remap = false) { if (!blockSelection.value) return; const id = blockSelection.value.id; await api(`/blocks/${id}/restore`, 'POST', { version, expectedVersion: blockSelection.value.latest_version, ...(remap ? { category: restoreCategory.value, subcategory: restoreSubcategory.value } : {}) }); pendingBlockRestore.value = null; void blockCatalog.refresh(); await loadBasics(); await selectBlock(id); notice.value = t('saved') }
@@ -866,19 +890,411 @@ onMounted(async () => {
               <div v-else-if="panel==='history'" class="inspector-content"><h2>{{ t('history') }}</h2><p v-if="!revisions.length" class="hint">{{ t('emptyHistory') }}</p><div v-for="r in revisions" :key="r.revision" class="history-item"><div><strong>v{{ r.revision }}</strong><small>{{ new Date(r.created_at).toLocaleString(lang) }}</small></div><p>{{ r.summary }}</p><small>{{ r.author || t('sugarUser') }}</small><button v-if="editable && r.revision !== project.revision" class="link-button" @click="restoreRevision(r.revision!)">{{ t('restore') }}</button></div><button v-if="revisionsCursor" class="secondary wide" :disabled="busy || revisionsLoading" @click="moreRevisions">{{ t('loadMoreRevisions') }}</button><p class="hint" role="status">{{ t('revisionsLoaded').replace('{count}', String(revisions.length)) }}</p><div class="compare-box"><h3>{{ t('compare') }}</h3><select v-model.number="compareFrom"><option :value="null">—</option><option v-for="r in revisions" :key="r.revision" :value="r.revision">v{{ r.revision }}</option></select><select v-model.number="compareTo"><option :value="null">—</option><option v-for="r in revisions" :key="r.revision" :value="r.revision">v{{ r.revision }}</option></select><button class="secondary wide" @click="compareRevisions">{{ t('compare') }}</button><DocumentLimitsHint kind="comparison" :language="lang" /><pre v-if="diffText" class="diff">{{ diffText }}</pre></div></div><EditorHelp v-if="panel==='help'" :language="lang" @privacy="openPrivacy" />
             </aside></div><div v-if="editable && panel!=='settings'" class="save-strip"><span>{{ t('summary') }}</span><input v-model="changeSummary" :placeholder="t('summary')"><span v-if="yamlDirty" class="dirty-indicator">{{ t('invalid') }}</span></div>
         </template>
-        <template v-else-if="page==='library'"><header class="page-header"><div><div class="eyebrow">{{ t('reusable') }}</div><h1>{{ t('library') }}</h1><p>{{ t('blocks') }} · {{ blocks.length }}</p></div><button v-if="editable" class="primary" @click="newBlock"><PlusIcon class="ui-icon" aria-hidden="true" /> {{ t('newBlock') }}</button></header><details v-if="editable" class="category-admin"><summary>{{ t('manageCategories') }}</summary><div class="category-admin-content"><p class="hint">{{ t('libraryScopeHint') }}</p><label v-if="admin">{{ t('libraryScope') }}<select v-model="newCategoryScope"><option value="personal">{{ t('libraryPersonal') }}</option><option value="catalog">{{ t('libraryCatalog') }}</option></select></label><CategoryPagesControl :cursor="categoriesCursor" :loading="busy || categoriesLoading" :count="categories.length" :language="lang" @more="moreCategories" /><div class="category-create"><input v-model="newCategoryName" :aria-label="t('categoryName')" :placeholder="t('categoryName')"><select v-model="newCategoryParent" :aria-label="t('parentCategory')"><option value="">{{ t('mainCategory') }}</option><option v-for="root in categoryCreationRoots" :key="root.id" :value="root.id">{{ root.name }} · {{ root.owner_id ? t('libraryPersonal') : t('libraryCatalog') }}</option></select><IconPicker v-model="newCategoryIcon" :language="lang" :inheritable="!!newCategoryParent" :inherited-icon="categories.find(c => c.id===newCategoryParent)?.icon" /><button class="primary" :disabled="busy || !newCategoryName.trim() || (!newCategoryParent && !newCategoryIcon)" @click="createCatalogCategory">{{ t('create') }}</button></div><div v-for="category in activeCategories.filter(c => c.permissions?.canEdit)" :key="category.id" class="category-admin-row"><CategorySymbol :icon="categoryIconEdits[category.id] || categories.find(c => c.id===category.parent_id)?.icon" /><input v-model="categoryEdits[category.id]" :aria-label="t('categoryName')"><small>{{ category.slug }}</small><IconPicker v-model="categoryIconEdits[category.id]" :language="lang" :inheritable="!!category.parent_id" :inherited-icon="categories.find(c => c.id===category.parent_id)?.icon" /><button class="secondary" :disabled="busy || (categoryEdits[category.id] === category.name && categoryIconEdits[category.id] === category.icon)" @click="renameCatalogCategory(category)">{{ t('saveSettings') }}</button><button class="text-danger" :disabled="busy" @click="deleteCatalogCategory(category)">{{ t('delete') }}</button></div></div></details><div class="library-layout" :class="{'library-wide':libraryWide}"><div class="library-list"><BlockCatalogStatus :count="blocks.length" :status="catalogStatus" :failure="catalogFailure" :language="lang" @retry="blockCatalog.load" @refresh="blockCatalog.refresh" /><BlockCatalog :items="blocks" :complete="catalogStatus === 'complete'" :categories="categories" mode="library" :selected-id="blockSelection?.id" :editable="editable" :language="lang" @select="selectBlock" /><CategoryPagesControl :cursor="categoriesCursor" :loading="busy || categoriesLoading" :count="categories.length" :language="lang" @more="moreCategories" /></div><div class="library-detail" v-if="blockSelection || showNewBlock"><div class="detail-title"><h2>{{ blockSelection?.name || t('newBlock') }}</h2><p v-if="blockSelection" class="hint">{{ blockSelection.permissions?.scope === 'personal' ? t('libraryPersonal') : t('libraryCatalog') }}</p><button v-if="blockSelection && editable" class="secondary" @click="copyLibraryBlock">{{ t('copyToPersonal') }}</button><label v-if="showNewBlock && admin">{{ t('libraryScope') }}<select v-model="newBlockScope"><option value="personal">{{ t('libraryPersonal') }}</option><option value="catalog">{{ t('libraryCatalog') }}</option></select></label><span v-if="blockSelection" class="revision-pill">v{{ blockSelection.latest_version }}</span></div><div class="block-classification"><label>{{ t('category') }}<select :value="blockDraftCategory()" :disabled="!libraryEditable" @change="applyBlockCategory(($event.target as HTMLSelectElement).value)"><option value="">{{ t('selectCategory') }}</option><option v-for="root in blockCategoryRoots" :key="root.id" :value="root.slug">{{ root.name }} · {{ root.owner_id ? t('libraryPersonal') : t('libraryCatalog') }}</option></select></label><label>{{ t('subcategory') }}<select :value="blockDraftSubcategory()" :disabled="!libraryEditable || !blockDraftCategory()" @change="applyBlockCategory(blockDraftCategory(), ($event.target as HTMLSelectElement).value)"><option value="">{{ t('noSubcategory') }}</option><option v-for="child in childCategories(blockDraftCategory())" :key="child.id" :value="child.slug">{{ child.name }}</option></select></label></div><CategoryPagesControl :cursor="categoriesCursor" :loading="busy || categoriesLoading" :count="categories.length" :language="lang" @more="moreCategories" /><p v-if="!rootCategories.some(category => category.slug === blockDraftCategory())" class="hint">{{ t('categoryRequired') }}</p><div class="block-extra-fields"><label>{{ t('blockHeaderColor') }}<div class="block-color-inputs"><input type="color" :value="libraryColor(blockDraft) || '#64748b'" :disabled="!libraryEditable" :aria-label="t('blockHeaderColor')" @change="setBlockColor(($event.target as HTMLInputElement).value)"><input type="text" :value="libraryColor(blockDraft) || ''" placeholder="#RRGGBB" :disabled="!libraryEditable" :aria-label="t('blockHeaderColorHex')" @change="setBlockColor(($event.target as HTMLInputElement).value)"><button v-if="libraryEditable && libraryColor(blockDraft)" class="secondary" @click="setBlockColor('')">{{ t('clearColor') }}</button></div></label><label>{{ t('notes') }}<textarea :value="typeof libraryProperties(blockDraft).notes === 'string' ? libraryProperties(blockDraft).notes as string : ''" :disabled="!libraryEditable" rows="4" @change="setBlockNotes(($event.target as HTMLTextAreaElement).value)"></textarea></label></div><section class="schematic-field" v-if="libraryEditable || blockSchematic">
-          <h3>{{ t('schematic') }}</h3>
-          <SchematicDownload :url="blockSchematic" :language="lang" />
-          <template v-if="libraryEditable">
-            <label>{{ t('schematic') }}<input type="file" accept=".kicad_sch" :disabled="busy" @change="selectSchematic"></label>
-            <p class="hint">{{ t('schematicLimit') }}</p>
-            <p v-if="pendingSchematic" class="hint" role="status">
-              {{ t('schematicPending') }} · {{ pendingSchematic.name }}
-              <button type="button" class="link-button" :disabled="busy" @click="pendingSchematic=undefined">{{ t('cancel') }}</button>
-            </p>
-            <button v-if="blockSchematic" type="button" class="secondary" :disabled="busy" @click="removeSchematic">{{ t('removeSchematic') }}</button>
+        <LibraryPage
+          v-else-if="page === 'library'"
+          :language="lang"
+          :editable="editable"
+          :selected="blockSelection?.id"
+          :creating="showNewBlock"
+          :wide="libraryWide"
+          @create="newBlock"
+        >
+          <template #categories>
+            <section class="content-card">
+              <h2>{{ t('manageCategories') }}</h2>
+              <div class="category-admin-content">
+                <p class="hint">{{ t('libraryScopeHint') }}</p>
+                <label v-if="admin">
+                  {{ t('libraryScope') }}
+                  <select v-model="newCategoryScope">
+                    <option value="personal">{{ t('libraryPersonal') }}</option>
+                    <option value="catalog">{{ t('libraryCatalog') }}</option>
+                  </select>
+                </label>
+                <CategoryPagesControl
+                  :cursor="categoriesCursor"
+                  :loading="busy || categoriesLoading"
+                  :count="categories.length"
+                  :language="lang"
+                  @more="moreCategories"
+                />
+                <div class="category-create">
+                  <input v-model="newCategoryName" :aria-label="t('categoryName')" :placeholder="t('categoryName')" />
+                  <select v-model="newCategoryParent" :aria-label="t('parentCategory')">
+                    <option value="">{{ t('mainCategory') }}</option>
+                    <option v-for="root in categoryCreationRoots" :key="root.id" :value="root.id">
+                      {{ root.name }} · {{ root.owner_id ? t('libraryPersonal') : t('libraryCatalog') }}
+                    </option>
+                  </select>
+                  <IconPicker
+                    v-model="newCategoryIcon"
+                    :language="lang"
+                    :inheritable="!!newCategoryParent"
+                    :inherited-icon="categories.find((c) => c.id === newCategoryParent)?.icon"
+                  />
+                  <button
+                    class="primary"
+                    :disabled="busy || !newCategoryName.trim() || (!newCategoryParent && !newCategoryIcon)"
+                    @click="createCatalogCategory"
+                  >
+                    {{ t('create') }}
+                  </button>
+                </div>
+                <div
+                  v-for="category in activeCategories.filter((c) => c.permissions?.canEdit)"
+                  :key="category.id"
+                  class="category-admin-row"
+                >
+                  <CategorySymbol
+                    :icon="categoryIconEdits[category.id] || categories.find((c) => c.id === category.parent_id)?.icon"
+                  />
+                  <input v-model="categoryEdits[category.id]" :aria-label="t('categoryName')" />
+                  <small>{{ category.slug }}</small>
+                  <IconPicker
+                    v-model="categoryIconEdits[category.id]"
+                    :language="lang"
+                    :inheritable="!!category.parent_id"
+                    :inherited-icon="categories.find((c) => c.id === category.parent_id)?.icon"
+                  />
+                  <button
+                    class="secondary"
+                    :disabled="
+                      busy ||
+                      (categoryEdits[category.id] === category.name && categoryIconEdits[category.id] === category.icon)
+                    "
+                    @click="renameCatalogCategory(category)"
+                  >
+                    {{ t('saveSettings') }}
+                  </button>
+                  <button class="text-danger" :disabled="busy" @click="deleteCatalogCategory(category)">
+                    {{ t('delete') }}
+                  </button>
+                </div>
+              </div>
+            </section>
           </template>
-        </section><div class="image-field my-5 rounded-xl border border-[var(--border)] p-4"><div class="mb-2 text-sm font-bold">{{ t('image') }}</div><img v-if="imageFromYaml(blockDraft)" :src="imageFromYaml(blockDraft)" :alt="blockSelection?.name || t('newBlock')" class="mb-3 h-24 w-24 rounded-lg object-cover"><label>{{ t('imageUrl') }}<input :value="imageFromYaml(blockDraft)" type="text" :placeholder="t('imageUrlPlaceholder')" :disabled="!libraryEditable" @change="setBlockImage(($event.target as HTMLInputElement).value)"></label><p class="hint">{{ t('copyFromGallery') }}</p></div><div class="section-heading"><h3>{{ t('links') }}</h3></div><div v-for="link in propertyLinks(libraryProperties(blockDraft))" :key="link.index" class="property-link-row"><input :aria-label="t('linkName')" :value="link.label" :disabled="!libraryEditable" @change="applyBlockLink(link.index, ($event.target as HTMLInputElement).value, link.url)"><input :aria-label="t('linkUrl')" type="url" :value="link.url" :disabled="!libraryEditable" @change="applyBlockLink(link.index, link.label, ($event.target as HTMLInputElement).value)"><div class="property-link-actions"><a v-if="safeExternalUrl(link.url)" class="datasheet-link" :href="safeExternalUrl(link.url)" target="_blank" rel="noopener noreferrer"><LinkIcon class="ui-icon" aria-hidden="true" /> {{ t('openLink') }}</a><button v-if="libraryEditable" class="link-button" :aria-label="t('removeLink')" @click="applyBlockLink(link.index, link.label, link.url, true)">{{ t('removeLink') }}</button></div></div><div v-if="libraryEditable" class="property-link-add"><input v-model="libraryLinkLabel" :aria-label="t('linkName')" :placeholder="t('linkName')"><input v-model="libraryLinkUrl" :aria-label="t('linkUrl')" type="url" placeholder="https://..."><button class="secondary" @click="applyBlockLink(Number.MAX_SAFE_INTEGER, libraryLinkLabel, libraryLinkUrl)">{{ t('addLink') }}</button></div><div class="yaml-editor-heading"><p class="hint">{{ t('blockYaml') }}</p><button class="secondary" :aria-pressed="libraryWide" @click="libraryWide=!libraryWide">{{ libraryWide ? t('normalWidth') : t('wideEditor') }}</button></div><DocumentLimitsHint kind="block" :language="lang" /><textarea v-model="blockDraft" class="block-editor" spellcheck="false" :readonly="!libraryEditable"></textarea><div v-if="errorMessage" class="message error inline-error" role="alert">{{ errorMessage }}</div><div class="inline-form" v-if="libraryEditable"><input v-model="blockSummary" :placeholder="t('summary')"><button class="primary" :disabled="busy" @click="saveBlock">{{ t('save') }}</button><button v-if="blockSelection && libraryEditable" class="danger" @click="deleteBlock">{{ t('moveToTrash') }}</button></div><div v-if="pendingBlockRestore !== null" class="restore-category"><p class="hint">{{ t('restoreCategoryHint') }}</p><select v-model="restoreCategory" :aria-label="t('category')" @change="restoreSubcategory=''"><option value="">{{ t('selectCategory') }}</option><option v-for="root in blockCategoryRoots" :key="root.id" :value="root.slug">{{ root.name }} · {{ root.owner_id ? t('libraryPersonal') : t('libraryCatalog') }}</option></select><select v-model="restoreSubcategory" :aria-label="t('subcategory')" :disabled="!restoreCategory"><option value="">{{ t('noSubcategory') }}</option><option v-for="child in childCategories(restoreCategory)" :key="child.id" :value="child.slug">{{ child.name }}</option></select><button class="secondary" :disabled="!restoreCategory || busy" @click="confirmBlockRestore">{{ t('restore') }}</button><button class="link-button" @click="pendingBlockRestore=null">{{ t('cancel') }}</button></div><div v-if="blockSelection"><h3>{{ t('blockVersions') }}</h3><div v-for="v in blockVersions" :key="v.version" class="version-row"><span>v{{ v.version }} · {{ v.summary }}</span><small>{{ v.author || t('sugarUser') }}</small><button class="link-button" @click="viewBlockVersion(v.version!)">{{ t('view') }}</button><button v-if="libraryEditable && v.version !== blockSelection.latest_version" class="link-button" @click="restoreBlockVersion(v.version!)">{{ t('restore') }}</button></div><div class="pagination-controls"><button v-if="blockVersionsCursor" class="secondary" :disabled="busy || blockVersionsLoading" @click="moreBlockVersions">{{ t('loadMoreVersions') }}</button><p class="hint" role="status">{{ t('versionsLoaded').replace('{count}', String(blockVersions.length)) }}</p></div><div class="compare-box"><h3>{{ t('compare') }}</h3><select v-model.number="blockCompareFrom"><option :value="null">—</option><option v-for="v in blockVersions" :key="v.version" :value="v.version">v{{ v.version }}</option></select><select v-model.number="blockCompareTo"><option :value="null">—</option><option v-for="v in blockVersions" :key="v.version" :value="v.version">v{{ v.version }}</option></select><button class="secondary" @click="compareBlockVersions">{{ t('compare') }}</button><DocumentLimitsHint kind="comparison" :language="lang" /><pre v-if="blockDiffText" class="diff">{{ blockDiffText }}</pre></div></div></div><div v-else class="empty-state"><CubeIcon class="ui-icon icon-empty" aria-hidden="true" /><p>{{ t('select') }}</p></div></div></template>
+          <template #catalog="{ close }">
+            <BlockCatalogStatus
+              :count="blocks.length"
+              :status="catalogStatus"
+              :failure="catalogFailure"
+              :language="lang"
+              @retry="blockCatalog.load"
+              @refresh="blockCatalog.refresh"
+            />
+            <BlockCatalog
+              :items="blocks"
+              :complete="catalogStatus === 'complete'"
+              :categories="categories"
+              mode="library"
+              :selected-id="blockSelection?.id"
+              :editable="editable"
+              :language="lang"
+              @select="id => { close(); if (blockSelection?.id !== id) selectBlock(id) }"
+            />
+            <CategoryPagesControl
+              :cursor="categoriesCursor"
+              :loading="busy || categoriesLoading"
+              :count="categories.length"
+              :language="lang"
+              @more="moreCategories"
+            />
+          </template>
+          <template #title>
+            <div class="detail-title">
+              <h2>{{ blockSelection?.name || t('newBlock') }}</h2>
+              <p v-if="blockSelection" class="hint">
+                {{ blockSelection.permissions?.scope === 'personal' ? t('libraryPersonal') : t('libraryCatalog') }}
+              </p>
+              <button v-if="blockSelection && editable" class="secondary" @click="copyLibraryBlock">
+                {{ t('copyToPersonal') }}
+              </button>
+              <label v-if="showNewBlock && admin">
+                {{ t('libraryScope') }}
+                <select v-model="newBlockScope">
+                  <option value="personal">{{ t('libraryPersonal') }}</option>
+                  <option value="catalog">{{ t('libraryCatalog') }}</option>
+                </select>
+              </label>
+              <span v-if="blockSelection" class="revision-pill">v{{ blockSelection.latest_version }}</span>
+            </div>
+          </template>
+          <template #overview>
+            <section class="content-card">
+              <h2>{{ t('blockDetails') }}</h2>
+              <div class="library-fields">
+                <label v-for="field in blockFields" :key="field">
+                  {{ t(field) }}
+                  <input
+                    :value="draftBlock?.[field] || ''"
+                    :disabled="!libraryEditable || !draftBlock"
+                    @change="editBlockField(field, ($event.target as HTMLInputElement).value)"
+                  />
+                </label>
+              </div>
+              <div class="block-classification">
+                <label>
+                  {{ t('category') }}
+                  <select
+                    :value="blockDraftCategory()"
+                    :disabled="!libraryEditable"
+                    @change="applyBlockCategory(($event.target as HTMLSelectElement).value)"
+                  >
+                    <option value="">{{ t('selectCategory') }}</option>
+                    <option v-for="root in blockCategoryRoots" :key="root.id" :value="root.slug">
+                      {{ root.name }} · {{ root.owner_id ? t('libraryPersonal') : t('libraryCatalog') }}
+                    </option>
+                  </select>
+                </label>
+                <label>
+                  {{ t('subcategory') }}
+                  <select
+                    :value="blockDraftSubcategory()"
+                    :disabled="!libraryEditable || !blockDraftCategory()"
+                    @change="applyBlockCategory(blockDraftCategory(), ($event.target as HTMLSelectElement).value)"
+                  >
+                    <option value="">{{ t('noSubcategory') }}</option>
+                    <option v-for="child in childCategories(blockDraftCategory())" :key="child.id" :value="child.slug">
+                      {{ child.name }}
+                    </option>
+                  </select>
+                </label>
+              </div>
+              <CategoryPagesControl
+                :cursor="categoriesCursor"
+                :loading="busy || categoriesLoading"
+                :count="categories.length"
+                :language="lang"
+                @more="moreCategories"
+              />
+              <p v-if="!rootCategories.some((category) => category.slug === blockDraftCategory())" class="hint">
+                {{ t('categoryRequired') }}
+              </p>
+              <div class="block-extra-fields">
+                <label>
+                  {{ t('blockHeaderColor') }}
+                  <div class="block-color-inputs">
+                    <input
+                      type="color"
+                      :value="libraryColor(blockDraft) || '#64748b'"
+                      :disabled="!libraryEditable"
+                      :aria-label="t('blockHeaderColor')"
+                      @change="setBlockColor(($event.target as HTMLInputElement).value)"
+                    />
+                    <input
+                      type="text"
+                      :value="libraryColor(blockDraft) || ''"
+                      placeholder="#RRGGBB"
+                      :disabled="!libraryEditable"
+                      :aria-label="t('blockHeaderColorHex')"
+                      @change="setBlockColor(($event.target as HTMLInputElement).value)"
+                    />
+                    <button v-if="libraryEditable && libraryColor(blockDraft)" class="secondary" @click="setBlockColor('')">
+                      {{ t('clearColor') }}
+                    </button>
+                  </div>
+                </label>
+                <label>
+                  {{ t('notes') }}
+                  <textarea
+                    :value="typeof libraryProperties(blockDraft).notes === 'string' ? libraryProperties(blockDraft).notes as string : ''"
+                    :disabled="!libraryEditable"
+                    rows="4"
+                    @change="setBlockNotes(($event.target as HTMLTextAreaElement).value)"
+                  ></textarea>
+                </label>
+              </div>
+            </section>
+          </template>
+          <template #files>
+            <div class="library-pair">
+              <section class="content-card" v-if="libraryEditable || blockSchematic">
+                <h2>{{ t('schematic') }}</h2>
+                <SchematicDownload :url="blockSchematic" :language="lang" />
+                <template v-if="libraryEditable">
+                  <label>
+                    {{ t('schematic') }}
+                    <input type="file" accept=".kicad_sch" :disabled="busy" @change="selectSchematic" />
+                  </label>
+                  <p class="hint">{{ t('schematicLimit') }}</p>
+                  <p v-if="pendingSchematic" class="hint" role="status">
+                    {{ t('schematicPending') }} · {{ pendingSchematic.name }}
+                    <button type="button" class="link-button" :disabled="busy" @click="pendingSchematic = undefined">
+                      {{ t('cancel') }}
+                    </button>
+                  </p>
+                  <button v-if="blockSchematic" type="button" class="secondary" :disabled="busy" @click="removeSchematic">
+                    {{ t('removeSchematic') }}
+                  </button>
+                </template>
+              </section>
+              <section class="content-card">
+                <h2>{{ t('image') }}</h2>
+                <img
+                  v-if="imageFromYaml(blockDraft)"
+                  :src="imageFromYaml(blockDraft)"
+                  :alt="blockSelection?.name || t('newBlock')"
+                  class="mb-3 h-24 w-24 rounded-lg object-cover"
+                />
+                <label>
+                  {{ t('imageUrl') }}
+                  <input
+                    :value="imageFromYaml(blockDraft)"
+                    type="text"
+                    :placeholder="t('imageUrlPlaceholder')"
+                    :disabled="!libraryEditable"
+                    @change="setBlockImage(($event.target as HTMLInputElement).value)"
+                  />
+                </label>
+                <p class="hint">{{ t('copyFromGallery') }}</p>
+              </section>
+            </div>
+            <section class="content-card">
+              <h2>{{ t('links') }}</h2>
+              <div v-for="link in propertyLinks(libraryProperties(blockDraft))" :key="link.index" class="property-link-row">
+                <input
+                  :aria-label="t('linkName')"
+                  :value="link.label"
+                  :disabled="!libraryEditable"
+                  @change="applyBlockLink(link.index, ($event.target as HTMLInputElement).value, link.url)"
+                />
+                <input
+                  :aria-label="t('linkUrl')"
+                  type="url"
+                  :value="link.url"
+                  :disabled="!libraryEditable"
+                  @change="applyBlockLink(link.index, link.label, ($event.target as HTMLInputElement).value)"
+                />
+                <div class="property-link-actions">
+                  <a
+                    v-if="safeExternalUrl(link.url)"
+                    class="datasheet-link"
+                    :href="safeExternalUrl(link.url)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <LinkIcon class="ui-icon" aria-hidden="true" />
+                    {{ t('openLink') }}
+                  </a>
+                  <button
+                    v-if="libraryEditable"
+                    class="link-button"
+                    :aria-label="t('removeLink')"
+                    @click="applyBlockLink(link.index, link.label, link.url, true)"
+                  >
+                    {{ t('removeLink') }}
+                  </button>
+                </div>
+              </div>
+              <div v-if="libraryEditable" class="property-link-add">
+                <input v-model="libraryLinkLabel" :aria-label="t('linkName')" :placeholder="t('linkName')" />
+                <input v-model="libraryLinkUrl" :aria-label="t('linkUrl')" type="url" placeholder="https://..." />
+                <button
+                  class="secondary"
+                  @click="applyBlockLink(Number.MAX_SAFE_INTEGER, libraryLinkLabel, libraryLinkUrl)"
+                >
+                  {{ t('addLink') }}
+                </button>
+              </div>
+              <p v-else-if="!propertyLinks(libraryProperties(blockDraft)).length" class="hint">
+                {{ t('collectionEmpty') }}
+              </p>
+            </section>
+          </template>
+          <template #yaml>
+            <section class="content-card">
+              <div class="yaml-editor-heading">
+                <h2>{{ t('blockYaml') }}</h2>
+                <button class="secondary" :aria-pressed="libraryWide" @click="libraryWide = !libraryWide">
+                  {{ libraryWide ? t('normalWidth') : t('wideEditor') }}
+                </button>
+              </div>
+              <DocumentLimitsHint kind="block" :language="lang" />
+              <textarea
+                v-model="blockDraft"
+                class="block-editor"
+                :aria-label="t('blockYaml')"
+                spellcheck="false"
+                :readonly="!libraryEditable"
+              ></textarea>
+            </section>
+          </template>
+          <template #history="{ preview }">
+            <template v-if="blockSelection">
+              <div v-if="pendingBlockRestore !== null" class="restore-category">
+                <p class="hint">{{ t('restoreCategoryHint') }}</p>
+                <select v-model="restoreCategory" :aria-label="t('category')" @change="restoreSubcategory = ''">
+                  <option value="">{{ t('selectCategory') }}</option>
+                  <option v-for="root in blockCategoryRoots" :key="root.id" :value="root.slug">
+                    {{ root.name }} · {{ root.owner_id ? t('libraryPersonal') : t('libraryCatalog') }}
+                  </option>
+                </select>
+                <select v-model="restoreSubcategory" :aria-label="t('subcategory')" :disabled="!restoreCategory">
+                  <option value="">{{ t('noSubcategory') }}</option>
+                  <option v-for="child in childCategories(restoreCategory)" :key="child.id" :value="child.slug">
+                    {{ child.name }}
+                  </option>
+                </select>
+                <button class="secondary" :disabled="!restoreCategory || busy" @click="confirmBlockRestore">
+                  {{ t('restore') }}
+                </button>
+                <button class="link-button" @click="pendingBlockRestore = null">{{ t('cancel') }}</button>
+              </div>
+              <section class="content-card">
+                <h2>{{ t('blockVersions') }}</h2>
+                <div v-for="v in blockVersions" :key="v.version" class="version-row">
+                  <span>v{{ v.version }} · {{ v.summary }}</span>
+                  <small>{{ v.author || t('sugarUser') }}</small>
+                  <button class="link-button" @click="viewBlockVersion(v.version!, preview)">{{ t('view') }}</button>
+                  <button
+                    v-if="libraryEditable && v.version !== blockSelection.latest_version"
+                    class="link-button"
+                    @click="restoreBlockVersion(v.version!)"
+                  >
+                    {{ t('restore') }}
+                  </button>
+                </div>
+                <div class="pagination-controls">
+                  <button
+                    v-if="blockVersionsCursor"
+                    class="secondary"
+                    :disabled="busy || blockVersionsLoading"
+                    @click="moreBlockVersions"
+                  >
+                    {{ t('loadMoreVersions') }}
+                  </button>
+                  <p class="hint" role="status">
+                    {{ t('versionsLoaded').replace('{count}', String(blockVersions.length)) }}
+                  </p>
+                </div>
+              </section>
+              <div class="content-card compare-box">
+                <h2>{{ t('compare') }}</h2>
+                <select :aria-label="t('compareStart')" v-model.number="blockCompareFrom">
+                  <option :value="null">—</option>
+                  <option v-for="v in blockVersions" :key="v.version" :value="v.version">v{{ v.version }}</option>
+                </select>
+                <select :aria-label="t('compareEnd')" v-model.number="blockCompareTo">
+                  <option :value="null">—</option>
+                  <option v-for="v in blockVersions" :key="v.version" :value="v.version">v{{ v.version }}</option>
+                </select>
+                <button class="secondary" @click="compareBlockVersions">{{ t('compare') }}</button>
+                <DocumentLimitsHint kind="comparison" :language="lang" />
+                <pre v-if="blockDiffText" class="diff">{{ blockDiffText }}</pre>
+              </div>
+            </template>
+          </template>
+          <template #save>
+            <div v-if="errorMessage" class="message error inline-error" role="alert">{{ errorMessage }}</div>
+            <div class="content-card inline-form" v-if="libraryEditable">
+              <input v-model="blockSummary" :aria-label="t('summary')" :placeholder="t('summary')" />
+              <button class="primary" :disabled="busy" @click="saveBlock">{{ t('save') }}</button>
+              <button v-if="blockSelection && libraryEditable" class="danger" @click="deleteBlock">
+                {{ t('moveToTrash') }}
+              </button>
+            </div>
+          </template>
+        </LibraryPage>
         <template v-else-if="page==='gallery'"><header class="page-header"><div><div class="eyebrow">{{ t('imageCollection') }}</div><h1>{{ t('gallery') }}</h1><p>{{ t('galleryHint') }}</p></div><div v-if="editable" class="header-actions"><label v-if="admin">{{ t('libraryScope') }}<select v-model="imageScope"><option value="personal">{{ t('libraryPersonal') }}</option><option value="catalog">{{ t('libraryCatalog') }}</option></select></label><button class="primary" :disabled="busy" @click="galleryInput?.click()"><ArrowUpTrayIcon class="ui-icon" aria-hidden="true" /> {{ t('uploadImage') }}</button><input ref="galleryInput" type="file" accept="image/png,image/jpeg,image/webp" hidden @change="uploadGalleryImage(($event.target as HTMLInputElement).files?.[0])"></div></header><div class="gallery-content"><ImageStoragePanel :key="'image-storage:' + user.id + user.role" :language="lang" :refresh-key="galleryStorageVersion" /><p class="hint">{{ t('imageLimit') }}</p><CollectionControls :language="lang" :mode="imageView" :filters="imageFilters" :busy="busy || galleryLoading" @mode="imageView=$event" @apply="applyCollectionFilters('images', $event)" /><div v-if="!galleryImages.length && !galleryLoading" class="empty-state"><div><PhotoIcon class="ui-icon icon-empty" aria-hidden="true" /></div><h2>{{ t('collectionEmpty') }}</h2></div><div v-if="imageView === 'grid'" class="gallery-grid"><article v-for="img in galleryImages" :key="img.id" class="gallery-card"><div class="gallery-preview"><img :src="img.url" :alt="img.name"></div><div class="gallery-info"><strong :title="img.name">{{ img.name }}</strong><small>{{ img.scope === 'catalog' ? t('libraryCatalog') : t('libraryPersonal') }}</small><small>{{ img.creator || t('sugarUser') }} · {{ new Date(img.created_at).toLocaleDateString(lang) }}</small><input :value="img.url" readonly :aria-label="t('imageUrl')" @focus="($event.target as HTMLInputElement).select()"><div class="gallery-actions"><button class="secondary" @click="copyImageUrl(img.url)">{{ t('copyUrl') }}</button><button v-if="admin || (accountEditable && img.owner_id === user.id && img.scope !== 'catalog')" class="text-danger" @click="deleteGalleryImage(img.id)">{{ t('moveToTrash') }}</button></div></div></article></div>
           <div v-else class="collection-table-wrap"><table class="collection-table">
             <caption class="sr-only">{{ t('gallery') }}</caption>
