@@ -53,9 +53,9 @@ onUnmounted(() => { generation++ })
       <table class="audit-table">
         <thead><tr><th scope="col">{{ t('when') }}</th><th scope="col">{{ t('account') }}</th><th scope="col">{{ t('op') }}</th><th scope="col">{{ t('result') }}</th><th scope="col">{{ t('request') }}</th></tr></thead>
         <tbody><tr v-for="event in events" :key="event.id">
-          <td>{{ when(event.at) }}</td><td>{{ event.actor_email || (event.actor ? event.actor.slice(0, 8) : t('anonymous')) }}</td>
-          <td><code>{{ event.operation }}</code></td><td :class="'audit-' + event.result">{{ label(event.result) }}{{ event.status ? ' · ' + event.status : '' }}</td>
-          <td><code v-if="event.request_id" :title="event.request_id">{{ event.request_id.slice(0, 8) }}</code></td>
+          <td :data-label="t('when')">{{ when(event.at) }}</td><td :data-label="t('account')">{{ event.actor_email || (event.actor ? event.actor.slice(0, 8) : t('anonymous')) }}</td>
+          <td :data-label="t('op')"><code>{{ event.operation }}</code></td><td :data-label="t('result')" :class="'audit-' + event.result">{{ label(event.result) }}{{ event.status ? ' · ' + event.status : '' }}</td>
+          <td :data-label="t('request')"><code v-if="event.request_id" :title="event.request_id">{{ event.request_id.slice(0, 8) }}</code></td>
         </tr></tbody>
       </table>
     </div>
@@ -71,4 +71,11 @@ onUnmounted(() => { generation++ })
 .audit-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .audit-table th, .audit-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border, #d0d7de); white-space: nowrap; }
 .audit-error, .audit-aborted { font-weight: 600; }
+@container panels (max-width: 780px) {
+  .audit-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .audit-table, .audit-table tbody, .audit-table tr { display: block; }
+  .audit-table tr { padding-block: 12px; border-top: 1px solid var(--border); }
+  .audit-table td { display: grid; grid-template-columns: 34% minmax(0, 1fr); gap: 10px; border: 0; padding: 4px 0; white-space: normal; overflow-wrap: anywhere; }
+  .audit-table td::before { content: attr(data-label); color: var(--muted); font-weight: 600; }
+}
 </style>
