@@ -15,6 +15,7 @@ const rules = [
   ['POST', '/me/password', 'auth.password_change'],
   ['POST', '/me/sessions/revoke-others', 'auth.sessions_revoke'],
   ['DELETE', `/me/sessions/(${uuid})`, 'auth.session_revoke'],
+  ['POST', `/users/(${uuid})/reactivate`, 'user.reactivate'],
   ['POST', '/users', 'user.create'], ['PATCH', `/users/(${uuid})`, 'user.update'], ['DELETE', `/users/(${uuid})`, 'user.archive'],
   ['PUT', '/ai', 'ai.configure'], ['PUT', '/ai/quotas', 'ai.quota_configure'], ['POST', '/ai/test', 'ai.connection_test'],
   ['PATCH', `/projects/(${uuid})/settings`, 'project.settings'],
