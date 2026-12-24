@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NewsMail from './NewsMail.vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { labels, newsApi, newsLabels, topics, type NewsPost } from './news'
 import NewsArticle from './NewsArticle.vue'
@@ -12,6 +13,13 @@ const original = ref('')
 const dirty = computed(() => !!post.value && JSON.stringify(post.value.content) !== original.value)
 function guard(e: BeforeUnloadEvent) {
   if (dirty.value) { e.preventDefault(); e.returnValue = true }
+}
+function guardNavigation(event: MouseEvent) {
+  if (!dirty.value || !(event.target instanceof Element)) return
+  if (!event.target.closest('.sidebar nav button:not(.active), .sidebar-foot button, .sugar-topbar .brand-lockup')) return
+  if (confirm(t.value.discard)) return
+  event.preventDefault()
+  event.stopPropagation()
 }
 async function run(task: () => Promise<void>) {
   if (busy.value) return
@@ -72,8 +80,15 @@ function cover(event: Event) {
     if (post.value) post.value.content.image = data
   })
 }
-onMounted(() => { window.addEventListener('beforeunload', guard); void list() })
-onUnmounted(() => window.removeEventListener('beforeunload', guard))
+onMounted(() => {
+  window.addEventListener('beforeunload', guard)
+  document.addEventListener('click', guardNavigation, true)
+  void list()
+})
+onUnmounted(() => {
+  window.removeEventListener('beforeunload', guard)
+  document.removeEventListener('click', guardNavigation, true)
+})
 </script>
 <template>
   <section class="content-card news-editor">
@@ -123,6 +138,7 @@ onUnmounted(() => window.removeEventListener('beforeunload', guard))
         <button v-if="post.state === 'published'" class="danger" :disabled="busy || dirty" @click="save('withdrawn')">{{ t.withdraw }}</button>
       </div>
     </template>
+    <NewsMail v-if="post?.id && !dirty" :key="post.id + post.version" :post="post" :language="language" />
     <p v-if="error" role="alert" class="message error">{{ error }}</p>
   </section>
 </template>

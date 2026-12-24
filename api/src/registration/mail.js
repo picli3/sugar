@@ -54,3 +54,13 @@ export function createAccountMailer(env = process.env, createTransport = nodemai
     await withTransport(options, createTransport, transport => transport.sendMail({ from: { name: 'Sugar', address: from }, to: email, subject: template[0], text }), timeoutMs)
   }
 }
+
+export function createNewsMailer(env, createTransport = nodemailer.createTransport) {
+  const { from, options } = smtpOptions(env)
+  return async (address, message) => {
+    if (!/^[^\s@,;<>]+@[^\s@,;<>]+$/.test(address)) throw Error('Invalid recipient')
+    await withTransport(options, createTransport, transport => transport.sendMail({
+      ...message, from: { name: 'Sugar', address: from }, to: { address },
+    }), 15000)
+  }
+}

@@ -1,4 +1,5 @@
 import './config/load-env.js'
+import { createNewsWorker } from './news/campaigns.js'
 import { reportFailure } from './shared/logging.js'
 import { createApp } from './app.js'
 import { createAuditStore } from './monitoring/audit-store.js'
@@ -21,16 +22,25 @@ async function start() {
   }
   const secret = await signingSecret()
   const registration = registrationConfig()
+  const newsConfig = emailFeatureConfig(process.env, 'NEWS_MAIL_ENABLED')
   const recovery = emailFeatureConfig(process.env, 'ACCOUNT_RECOVERY_ENABLED')
   if (registration.enabled && !(await registrationSchemaReady(q))) throw Object.assign(Error('Registration requires database migration'), { code: 'DATABASE_CONFIG' })
   if (recovery.enabled && !(await recoverySchemaReady(q))) throw Object.assign(Error('Account recovery requires database migration'), { code: 'DATABASE_CONFIG' })
   const mail = createMailService({ q })
-  if (registration.enabled || recovery.enabled) await mail.assertConfigured()
+  if (registration.enabled || recovery.enabled || newsConfig.enabled) await mail.assertConfigured()
   // Audit events go to stdout (container log) and the durable table; a failed insert never alters the response.
   const auditStore = createAuditStore({ q })
   const auditWriter = event => { console.log(JSON.stringify(event)); return auditStore.write(event) }
-  const app = createApp({ q, transaction, secret, enqueue, syncOne, auditWriter, registrationConfig: registration, recoveryConfig: recovery, mailService: mail })
+  const app = createApp({ q, transaction, secret, enqueue, syncOne, auditWriter, newsConfig, registrationConfig: registration, recoveryConfig: recovery, mailService: mail })
   startSync()
+  if (newsConfig.enabled) {
+    const tick = createNewsWorker({ q, transaction, mail, config: newsConfig })
+    async function deliver() {
+      try { await tick() } catch { reportFailure('News queue unavailable', {}) }
+      setTimeout(deliver, 10000).unref()
+    }
+    void deliver()
+  }
   const listener = app.listen(Number(process.env.PORT || 3000), '0.0.0.0', () => console.log('API ready', listener.address().port))
 }
 await start().catch(async error => { reportFailure('API startup failed', error); await pool.end(); process.exitCode = 1 })

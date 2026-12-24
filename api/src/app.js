@@ -67,7 +67,7 @@ import { createAccountClosure } from './account/closure.js'
 
 // Composition only: no DB initialization, listener, timers or background workers.
 // Query, transaction, session secret and GitHub operations belong to the caller.
-export function createApp({ q, transaction, secret, enqueue, syncOne, callProvider, auditWriter, sendVerification, mailService, githubEnv = process.env, githubClient, mfaKey = process.env.MFA_ENCRYPTION_KEY, mfaEnrollmentEnabled = process.env.MFA_ENROLLMENT_ENABLED === 'true', registrationConfig = loadRegistrationConfig(), recoveryConfig = emailFeatureConfig(process.env, 'ACCOUNT_RECOVERY_ENABLED'), sessionSecure = process.env.SESSION_SECURE === 'true', accessConfig = limitsConfig(), trustedProxies = process.env.TRUSTED_PROXIES || '', origin = process.env.PUBLIC_ORIGIN || '' }) {
+export function createApp({ q, transaction, secret, enqueue, syncOne, callProvider, auditWriter, sendVerification, mailService, githubEnv = process.env, githubClient, mfaKey = process.env.MFA_ENCRYPTION_KEY, mfaEnrollmentEnabled = process.env.MFA_ENROLLMENT_ENABLED === 'true', newsConfig = { enabled: false }, registrationConfig = loadRegistrationConfig(), recoveryConfig = emailFeatureConfig(process.env, 'ACCOUNT_RECOVERY_ENABLED'), sessionSecure = process.env.SESSION_SECURE === 'true', accessConfig = limitsConfig(), trustedProxies = process.env.TRUSTED_PROXIES || '', origin = process.env.PUBLIC_ORIGIN || '' }) {
   const app = express()
   app.set('trust proxy', proxyList(trustedProxies))
   app.disable('x-powered-by')
@@ -125,7 +125,7 @@ export function createApp({ q, transaction, secret, enqueue, syncOne, callProvid
   registerOptOut(app, q)
   app.use('/api', authenticate(auth))
   registerPreferences(app, q)
-  registerNews(app, { q, transaction })
+  registerNews(app, { q, transaction, mail, config: newsConfig, secret, gate: controls.credentials })
 
   app.post('/api/me/password', controls.credentials)
   app.post('/api/me/close', controls.credentials)

@@ -1,5 +1,5 @@
 import crypto from 'node:crypto'
-import { smtpOptions, createVerificationMailer, createAccountMailer, verifySmtp } from '../registration/mail.js'
+import { createNewsMailer, smtpOptions, createVerificationMailer, createAccountMailer, verifySmtp } from '../registration/mail.js'
 import { configError } from '../config/secrets.js'
 import { error } from '../shared/http.js'
 
@@ -62,6 +62,7 @@ export function createMailService({ q, env = process.env, transportFactory }) {
       return this.read()
     },
     async assertConfigured() { smtpOptions(asEnv(await privateConfig())) },
+    async sendNews(address, message) { return createNewsMailer(asEnv(await privateConfig()), transportFactory)(address, message) },
     async sendVerification(message) { return send(async () => createVerificationMailer(asEnv(await privateConfig()), transportFactory)(message)) },
     async sendAccountMessage(message) { return send(async () => createAccountMailer(asEnv(await privateConfig()), transportFactory)(message)) },
     async test() {

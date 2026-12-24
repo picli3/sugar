@@ -35,12 +35,16 @@ export const digest = token => crypto.createHash('sha256').update(token).digest(
 export function registerOptOut(app, q) {
   app.post('/api/news/unsubscribe', noStore, asyncRoute(async (req, res) => {
     const { token, all } = req.body || {}
-    if (!/^[a-f0-9]{64}$/.test(String(token)) || typeof token !== 'string' || typeof all !== 'boolean') error(400, 'Invalid link')
-    const result = await q(`UPDATE news_preferences p SET
-      choices=CASE WHEN $2 THEN $3::jsonb ELSE choices || jsonb_build_object(o.topic,false) END,
-      updated_at=clock_timestamp(),source='unsubscribe',revision=revision+1
-      FROM news_opt_out o WHERE o.digest=$1 AND p.user_id=o.user_id RETURNING o.topic`,
-    [digest(token), all, disabled])
+    if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token) || typeof all !== 'boolean') error(400, 'Invalid link')
+    const result = await q(`WITH token AS (
+      SELECT user_id,topic FROM news_opt_out WHERE digest=$1
+    ), changed AS (
+      UPDATE news_preferences p SET
+        choices=CASE WHEN $2 THEN $3::jsonb ELSE choices || jsonb_build_object(o.topic,false) END,
+        updated_at=clock_timestamp(),source='unsubscribe',revision=revision+1
+      FROM token o WHERE p.user_id=o.user_id
+        AND (CASE WHEN $2 THEN choices<>$3::jsonb ELSE choices->>o.topic='true' END)
+    ) SELECT topic FROM token`, [digest(token), all, disabled])
     if (!result.rowCount) error(400, 'Invalid link')
     res.json({ ok: true })
   }))
