@@ -4,7 +4,7 @@ COPY package*.json ./
 RUN npm ci --omit=dev
 
 FROM alpine:3.24
-RUN apk add --no-cache libstdc++ \
+RUN apk upgrade --no-cache busybox busybox-binsh ssl_client libcrypto3 libssl3 && apk add --no-cache libstdc++ \
     && addgroup -g 1000 node \
     && adduser -D -u 1000 -G node node
 WORKDIR /app
