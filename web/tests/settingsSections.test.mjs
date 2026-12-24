@@ -11,5 +11,5 @@ test('personal settings include storage usage without exposing administration', 
 test('administrators see storage once and retain personal and system settings', () => {
   const groups = settingsGroups(true)
   assert.deepEqual(groups.personal, ['profile', 'security', 'github', 'privacy', 'notifications'])
-  assert.deepEqual(groups.administration, ['mail', 'ai', 'storage', 'audit'])
+  assert.deepEqual(groups.administration, ['mail', 'ai', 'storage', 'audit', 'news'])
 })

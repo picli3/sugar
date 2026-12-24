@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NewsEditor from './NewsEditor.vue'
 import NewsPreferences from './NewsPreferences.vue'
 import PublicProfileSettings from './PublicProfileSettings.vue'
 import AccountDataSettings from './AccountDataSettings.vue'
@@ -18,7 +19,7 @@ import UButton from '@nuxt/ui/components/Button.vue'
 import UInput from '@nuxt/ui/components/Input.vue'
 import USelect from '@nuxt/ui/components/Select.vue'
 import {
-  BellIcon, UserCircleIcon, ShieldCheckIcon, CodeBracketIcon, LockClosedIcon, EnvelopeIcon,
+  NewspaperIcon, BellIcon, UserCircleIcon, ShieldCheckIcon, CodeBracketIcon, LockClosedIcon, EnvelopeIcon,
   SparklesIcon, CircleStackIcon, ClipboardDocumentListIcon, MoonIcon, SunIcon,
 } from '@heroicons/vue/24/outline'
 import { messages, settingsLabels } from './i18n'
@@ -41,7 +42,7 @@ const admin = computed(() => props.user.role === 'Admin')
 const labels = computed(() => settingsLabels[lang.value])
 const text = computed(() => messages[lang.value])
 const icons = {
-  notifications: BellIcon, profile: UserCircleIcon, security: ShieldCheckIcon, github: CodeBracketIcon, privacy: LockClosedIcon,
+  news: NewspaperIcon, notifications: BellIcon, profile: UserCircleIcon, security: ShieldCheckIcon, github: CodeBracketIcon, privacy: LockClosedIcon,
   mail: EnvelopeIcon, ai: SparklesIcon, storage: CircleStackIcon, audit: ClipboardDocumentListIcon,
 }
 const groups = computed(() => settingsGroups(admin.value))
@@ -167,6 +168,7 @@ function selectSection(value: string) {
           <ImageStoragePanel :admin="admin" :language="lang" />
         </div>
         <template v-if="admin">
+          <div v-if="visited.has('news')" v-show="active === 'news'" class="settings-block"><NewsEditor :language="lang" /></div>
           <div v-if="visited.has('mail')" v-show="active === 'mail'" class="settings-block mail-settings">
             <MailSettings :language="lang" />
           </div>

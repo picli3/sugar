@@ -1,3 +1,4 @@
+import { registerNews } from './news/routes.js'
 import { createSchematicRepository } from './schematics/repository.js'
 import { createSchematicService } from './schematics/service.js'
 import { registerSchematicRoutes } from './schematics/routes.js'
@@ -124,6 +125,7 @@ export function createApp({ q, transaction, secret, enqueue, syncOne, callProvid
   registerOptOut(app, q)
   app.use('/api', authenticate(auth))
   registerPreferences(app, q)
+  registerNews(app, { q, transaction })
 
   app.post('/api/me/password', controls.credentials)
   app.post('/api/me/close', controls.credentials)

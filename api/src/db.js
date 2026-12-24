@@ -1,3 +1,4 @@
+import { initNews } from './news/repository.js'
 import { migrateBlockCatalog } from './blocks/catalog.js'
 import { initCollectionMetadata } from './shared/collection-metadata.js'
 import { initSchematicsDb } from './schematics/repository.js'
@@ -149,6 +150,7 @@ export async function initDb() {
   await initTrashDb(q)
   await initProfileDb(q)
   await initAccountClosureDb(q)
+  await initNews(q)
   await initGithubLinkDb(q)
   await initGithubTargetsDb(q)
   await initSchematicsDb(q)
