@@ -53,6 +53,7 @@ const options = computed(() => {
 })
 const currentPassword = ref('')
 const newPassword = ref('')
+const aiQuotas = ref<InstanceType<typeof AiQuotaSettings>>()
 const active = ref<SettingsSection>(props.callback ? 'github' : 'profile')
 // Mount each group on first visit. Keep drafts and one-time MFA codes when switching groups.
 const visited = ref(new Set([active.value]))
@@ -166,8 +167,8 @@ function selectSection(value: string) {
             <MailSettings :language="lang" />
           </div>
           <div v-if="visited.has('ai')" v-show="active === 'ai'" class="settings-block">
-            <AiSettings :language="lang" />
-            <AiQuotaSettings :language="lang" />
+            <AiSettings :language="lang" @tested="aiQuotas?.refreshUsage()" />
+            <AiQuotaSettings ref="aiQuotas" :language="lang" />
           </div>
           <div v-if="visited.has('audit')" v-show="active === 'audit'" class="settings-block">
             <AuditPanel :language="lang" />

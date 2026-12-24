@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { aiApi, aiMessages, type AiConfig } from './ai'
+const emit = defineEmits<{ tested: [] }>()
 const props = defineProps<{ language: 'es' | 'en' }>()
 const t = (key: string) => (aiMessages[props.language] as Record<string,string>)[key] || key
 const config = ref<AiConfig>({ provider: 'deepseek', model: 'deepseek-flash', enabled: false, tokenConfigured: false, encryptionReady: false })
@@ -14,7 +15,14 @@ const providerChanged = computed(() => loaded.value && config.value.provider !==
 function chooseProvider(id: string) { config.value = { ...config.value, provider: id, model: config.value.providers?.find(p => p.id === id)?.defaultModel || '' } }
 onMounted(() => run(async () => accept(await aiApi('/ai'))))
 async function save(removeToken = false) { await run(async () => { accept(await aiApi('/ai', 'PUT', { provider: config.value.provider, model: config.value.model, enabled: removeToken ? false : config.value.enabled, token: removeToken ? '' : token.value, removeToken })); message.value = t('aiSave') + ' ✓' }) }
-async function test() { await run(async () => { await aiApi('/ai/test', 'POST', { requestId: crypto.randomUUID() }); message.value = t('aiTestOk') }) }
+async function test() {
+  await run(async () => {
+    await aiApi('/ai/test', 'POST', { requestId: crypto.randomUUID() })
+    message.value = t('aiTestOk')
+  })
+  // Failed probes can also retain a reservation.
+  emit('tested')
+}
 </script>
 <template>
   <section class="content-card ai-settings">

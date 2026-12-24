@@ -2,13 +2,13 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { usePagedList } from './pagination'
 import type { Diagram } from './types'
-import { aiApi, aiMessages, stableSnapshot, type Analysis } from './ai'
+import AiUsagePanel from './AiUsage.vue'
+import { aiApi, type AiUsage, aiMessages, stableSnapshot, type Analysis } from './ai'
 const props = defineProps<{ projectId: string; revision: number; snapshot: Diagram; yamlDirty: boolean; editable: boolean; language: 'es' | 'en' }>()
 const emit = defineEmits<{ select: [id: string] }>()
 const t = (key: string) => (aiMessages[props.language] as Record<string,string>)[key] || key
 const focus = ref(''), busy = ref(false), detailLoading = ref(false), error = ref(''), available = ref(false), ready = ref(false)
-const budget = ref<any>(null)
-const remaining = (scope: 'user' | 'platform', kind: 'requests' | 'tokens') => budget.value ? Math.max(0, budget.value.limits[(scope === 'user' ? 'user' : 'global') + (kind === 'requests' ? 'Requests' : 'Tokens')] - budget.value[scope][kind]) : 0
+const budget = ref<AiUsage | null>(null)
 let active = true, selection = 0
 async function quota() { if (props.editable) { const result = await aiApi('/ai/usage'); if (active) budget.value = result } }
 const current = ref<Analysis | null>(null)
@@ -46,7 +46,10 @@ async function more() { error.value = ''; try { await pages.more() } catch(e) { 
     <h2>{{ t('aiReview') }}</h2>
     <template v-if="editable">
       <p class="hint">{{ t('aiDisclosure') }}</p>
-      <div v-if="budget" class="hint" aria-live="polite"><strong>{{ t('aiQuotaTitle') }}</strong><p>{{ t('aiOwnRemaining') }}: {{ remaining('user','requests') }} {{ t('aiRequests') }} · {{ remaining('user','tokens') }} {{ t('aiTokens') }}</p><p>{{ t('aiPlatformRemaining') }}: {{ remaining('platform','requests') }} {{ t('aiRequests') }} · {{ remaining('platform','tokens') }} {{ t('aiTokens') }}</p><p>{{ t('aiQuotaReset') }}: {{ new Date(budget.resetsAt).toLocaleString(language) }}</p><p>{{ t('aiQuotaHint') }}</p></div>
+      <section v-if="budget">
+        <strong>{{ t('aiQuotaTitle') }}</strong>
+        <AiUsagePanel :budget="budget" :language="language" />
+      </section>
       <p v-if="ready && !available" class="message error">{{ t('aiUnavailable') }}</p>
       <label>{{ t('aiFocus') }}<textarea v-model="focus" maxlength="2000" rows="3" :placeholder="t('aiFocusHint')" :disabled="busy"></textarea></label>
       <p class="hint">{{ focus.length }}/2000 · {{ t('aiSnapshotHint') }}</p>
