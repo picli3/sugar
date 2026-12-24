@@ -10,6 +10,16 @@ Las plantillas están inactivas. Un push, una compilación o una actualización 
 - Permitir al emisor crear y leer los objetos correspondientes. Conceder borrado solo si se activa la caducidad remota, únicamente en los prefijos de datos y configuración. En el host de recuperación usar credenciales independientes de lectura y listado. Evitar varios escritores por prefijo.
 - Las unidades requieren acceso privilegiado al Docker local. Instalar código revisado, configuración y directorios padre bajo control de root. Mantener los archivos privados fuera de Git, de las imágenes y de los logs. No pasar secretos por argumentos. Evitar que variables de entorno externas cambien el proyecto de Compose.
 
+## Google Drive para la base de datos
+
+El ejemplo apunta a `GDrive:Sugar-Backups/database` para el dump cifrado. Mantener el paquete de configuración y el catálogo bajo controles de acceso independientes. No subir identidades privadas ni archivos de configuración de rclone a esas carpetas.
+
+1. Preparar la carpeta privada y comprobar su propietario y permisos. Copiar el identificador de la carpeta final (database) desde su URL al campo `drive_folder_id` del JSON privado. No guardar el identificador real en Git.
+2. Autorizar el remoto GDrive en el archivo indicado por `rclone`. Para renovar una autorización previa, usar `rclone config reconnect GDrive: --config RUTA_PRIVADA` con la cuenta correcta. La conexión de ChatGPT y la de rclone son independientes. Provisionar un acceso específico para el servicio, sin trasladar el archivo personal de rclone al VPS.
+3. Ejecutar `python3 schedule.py check-drive --config RUTA_JSON_PRIVADA`. Solo necesita los campos `rclone`, `dump` y `drive_folder_id`. Lista directorios del padre y consulta la cuota. No escribe en Drive. Comprobar que el espacio libre cubre el histórico, los incrementos previstos y la papelera. La lectura correcta no demuestra permisos de escritura.
+4. Con `drive_folder_id` configurado, la tarea verifica la carpeta antes de generar el dump, vuelve a validar su identidad y el espacio necesario antes de transferir y comprueba el destino antes de la caducidad remota. Si hay varios directorios del mismo nombre, la cuota no está disponible o la autorización falla, se detiene. Los otros destinos se verifican por separado al transferir. La comprobación de la ruta no impide cambios concurrentes, por lo que se mantiene un solo escritor.
+5. Antes de activar producción, realizar un ensayo autorizado con datos ficticios desde la cuenta de servicio y comprobar la recuperación desde la cuenta de lectura. La verificación por descarga implica tráfico adicional. No programar un vaciado global de la papelera de Drive.
+
 ## Preparación y primer ciclo autorizado
 
 En ambos equipos, crear `/etc/sugar-backup` con modo 0700 y copiar los archivos necesarios a `/opt/sugar-backup` (root, sin escritura por terceros). Instalar las unidades seleccionadas de `systemd/` en `/etc/systemd/system/`. Los ejemplos JSON contienen marcadores y no funcionan sin configuración. Para rclone usar archivos de modo 0600 con credenciales específicas. Prever espacio para copias pendientes y temporales. Para OAuth, rclone puede tener que actualizar su configuración.

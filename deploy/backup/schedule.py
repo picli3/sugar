@@ -124,6 +124,8 @@ def publish(cfg, key):
     pending = state / (key + '.pending.json')
     parts = json.loads(private(pending).read_text())
     check_parts(cfg, key, parts, False)
+    if 'drive_folder_id' in cfg:
+        check_drive(cfg, parts['dump']['bytes'])
     receipts = {}
     for kind in PARTS:
         part = parts[kind]
@@ -215,6 +217,8 @@ def retention(cfg, apply=False):
                     raise ValueError('local mismatch')
                 local.unlink()
     if cfg.get('expire_remote') is True:
+        if 'drive_folder_id' in cfg:
+            check_drive(cfg)
         for key in candidates:
             for part in records[key].values():
                 verify_remote(part['remote'], part['sha256'], cfg['rclone'], 900)
@@ -228,7 +232,30 @@ def retention(cfg, apply=False):
     return plan
 
 
+def check_drive(cfg, required_bytes=0):
+    # Drive permits duplicate names. Match exactly one folder and pin its ID.
+    config, remote = cfg['rclone'], cfg['dump']
+    validate_remote(config, remote)
+    parent, name = remote.rsplit('/', 1)
+    expected = cfg['drive_folder_id']
+    if not isinstance(expected, str) or not expected:
+        raise ValueError('missing folder ID')
+    items = json.loads(remote_command(config, 90, 'lsjson', parent, '--dirs-only',
+                                      '--max-depth', '1', capture=True))
+    matches = [item.get('ID') for item in items if item['Name'] == name and item['IsDir']]
+    if matches != [expected]:
+        raise ValueError('unexpected Drive folder')
+    quota = json.loads(remote_command(config, 90, 'about', remote.split(':')[0] + ':',
+                                      '--json', capture=True))
+    free = quota.get('free')
+    if type(free) is not int or free <= required_bytes:
+        raise ValueError('Drive quota unavailable or insufficient')
+    return {'free_bytes': free}
+
+
 def run(cfg, action, retry=None):
+    if action == 'check-drive':
+        return check_drive(cfg)
     validate(cfg)
     state = Path(cfg['state'])
     if action == 'check':
@@ -244,6 +271,8 @@ def run(cfg, action, retry=None):
             return
         if action != 'backup':
             raise ValueError('invalid action')
+        if 'drive_folder_id' in cfg:
+            check_drive(cfg)
         root = Path(cfg['deployment'])
         command = ['docker', 'compose', '--env-file', str(root / '.env'), '--env-file',
                    str(root / 'release.env'), '-f', str(root / 'compose.yaml'), 'exec', '-T',
@@ -258,7 +287,7 @@ def run(cfg, action, retry=None):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['backup', 'check', 'plan', 'retry'])
+    parser.add_argument('action', choices=['backup', 'check', 'plan', 'retry', 'check-drive'])
     parser.add_argument('--config', type=Path, required=True)
     parser.add_argument('--id')
     args = parser.parse_args()

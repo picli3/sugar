@@ -1,7 +1,7 @@
 {
   "scratch": "/run/sugar-drill",
   "rclone": "/etc/sugar-backup/read-only.conf",
-  "dump": "archives:sugar/database",
+  "dump": "GDrive:Sugar-Backups/database",
   "config": "vault:sugar/recovery",
   "catalog": "records:sugar/receipts",
   "dump_identity": "/etc/sugar-backup/database.key",

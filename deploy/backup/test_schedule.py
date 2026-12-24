@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from unittest.mock import patch
 
 from drill import download
-from schedule import (DEFAULT_RETENTION, STAMP, UTC, exclusive, expired, inventory,
+from schedule import (DEFAULT_RETENTION, STAMP, UTC, check_drive, exclusive, expired, inventory,
                       publish, retention, run, snapshot, validate)
 
 
@@ -151,3 +151,19 @@ class ScheduleTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'expiry needs review'):
             retention(cfg, True)
         self.assertIn(ids[0], inventory(cfg, datetime.now(UTC)))
+
+    def test_drive_preflight_is_read_only_and_rejects_wrong_or_duplicate_folders(self):
+        cfg = dict(self.cfg, dump='GDrive:Sugar-Backups/database', drive_folder_id='expected')
+        folder = dict(Name='database', ID='expected', IsDir=True)
+        with patch('schedule.remote_command', side_effect=[json.dumps([folder]), '{"free":5000}']) as cmd:
+            self.assertEqual(run(cfg, 'check-drive'), {'free_bytes': 5000})
+            self.assertEqual([call.args[2] for call in cmd.call_args_list], ['lsjson', 'about'])
+        for listing in ([], [dict(folder, ID='other')], [folder, folder]):
+            with patch('schedule.remote_command', return_value=json.dumps(listing)), patch('schedule.snapshot') as dump:
+                with self.assertRaises(ValueError):
+                    run(cfg, 'backup')
+                dump.assert_not_called()
+        for quota in ('{}', '{"free":100}', '{"free":-1}'):
+            with patch('schedule.remote_command', side_effect=[json.dumps([folder]), quota]):
+                with self.assertRaises(ValueError):
+                    check_drive(cfg, 120)
