@@ -2,7 +2,7 @@
 
 ## Implementado en desarrollo
 
-El workflow se ejecuta al subir `dev/**`, en PR hacia main y por despacho manual. Las ramas de desarrollo solo validan. Publicación exige `test` y `Secret scan` correctos, además del guard explícito de main; despliegue depende de publicación y utiliza el entorno production. Los tokens de validación son de lectura y no reciben secretos de despliegue. Checkout no conserva credenciales Git. Las acciones permanecen fijadas por SHA.
+El workflow solo se ejecuta al subir cambios a `main`. Durante el desarrollo, ejecutar las pruebas pertinentes localmente. Los pushes a ramas de desarrollo y los PR no consumen minutos de este workflow. Publicación exige `test` y `Secret scan` correctos, además del guard explícito de main; despliegue depende de publicación y utiliza el entorno production. Los tokens de validación son de lectura y no reciben secretos de despliegue. Checkout no conserva credenciales Git. Las acciones permanecen fijadas por SHA.
 
 `scan-secrets.py` usa Gitleaks v8.30.1 fijado por digest. Clona mediante Git local sin hardlinks ni checkout y escanea su historial alcanzable (HEAD y refs clonadas). Nunca monta el árbol de trabajo original, `.env` sin seguimiento ni otros archivos personales. En CI checkout trae historia completa; ejecutar localmente en un clon superficial limita la historia disponible. No es un análisis de todos los repositorios/submódulos del usuario.
 
@@ -28,7 +28,7 @@ Lectura del estado el 3 de noviembre: no se obtuvo una protección clásica de m
 
 Antes de liberar esta entrega, revisar y aprobar:
 
-1. Proteger main exigiendo PR, ramas actualizadas y los checks únicos `test` y `Secret scan`; impedir force-push/borrado y aplicar también a administradores. La plantilla `main-protection.example.json` es una propuesta, nunca se aplica desde CI.
+1. Proteger main contra force-push y borrado. No aplicar la plantilla `main-protection.example.json` con este flujo. Exige checks de PR que solo se generan después de integrar en main.
 2. Si trabaja una sola persona, no exigir aprobaciones de un revisor inexistente: la plantilla requiere PR pero cero aprobaciones ajenas. La aprobación explícita de liberación puede hacerse en el entorno production por el propietario. Si se añade un segundo responsable real, revisar las exigencias de aprobación.
 3. Restringir production exclusivamente a la rama main y elegir un revisor autorizado. Para que el único propietario pueda aprobar su propia ejecución, no activar prevent self-review en ese caso. Revisar la política de bypass y las funciones disponibles según visibilidad/plan; no contratar planes automáticamente.
 4. Comprobar ubicación de secretos de despliegue y, si corresponde, migrarlos al entorno protegido en una intervención autorizada. No borrar los existentes antes de verificar recuperación y acceso. Exigir una nueva orden humana de liberación para cada despliegue; subir una rama dev no la concede.
