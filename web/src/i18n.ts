@@ -217,3 +217,36 @@ export const messages = {
     copyToPersonal: 'Create personal copy', libraryScope: 'Destination library', libraryPersonal: 'Personal library', libraryCatalog: 'Shared catalog', libraryScopeHint: 'Your categories are personal. Only administrators maintain the shared catalog.', app: 'Sugar', category: 'Category', subcategory: 'Subcategory', manageCategories: 'Manage categories', categoryName: 'Category name', parentCategory: 'Parent category', mainCategory: 'Top-level category', selectCategory: 'Select a category', noSubcategory: 'No subcategory', uncategorized: 'Uncategorized', categoryRequired: 'Select a category before saving this block.', restoreCategoryHint: 'This version uses an inactive category. Choose an active category to restore it.', searchBlocks: 'Search blocks', clearSearch: 'Clear search', searchResults: 'results', noSearchResults: 'No blocks found.', gallery: 'Image gallery', imageCollection: 'VISUAL ASSETS', galleryHint: 'Your images are personal. Readers of a block or project using them can view them. Only Admin publishes shared catalog images.', noImages: 'No images yet', copyUrl: 'Copy URL', imageUploaded: 'Image saved to gallery', imageCopied: 'Image URL copied', copyImageHint: 'Select the URL to copy it', copyFromGallery: 'Copy a URL from the image gallery.', imageUrlPlaceholder: '/api/images/.../content or https://...', deleteImageConfirm: 'Move the image to the trash? Blocks and projects already using it will keep showing it. You can restore it from Trash.', projects: 'Projects', library: 'Library', comparisonLimitsHint: 'Comparison: up to {yamlBytes} UTF-8 bytes and {diffLines} lines per version, {diffEdits} edits and {diffTimeoutMs} ms of algorithm time. If exceeded, download the versions to compare outside Sugar.', users: 'Users', loadMoreUsers: 'Load more users', reloadUsers: 'Refresh users', usersLoaded: '{count} users loaded', settings: 'Settings', signOut: 'Sign out', signIn: 'Sign in', email: 'Email', password: 'Password', welcome: 'Design systems clearly', welcomeSub: 'Hardware architecture with reusable blocks.', newProject: 'New project', newBlock: 'New block', name: 'Name', create: 'Create', cancel: 'Cancel', save: 'Save revision', saved: 'Saved', import: 'Import YAML', export: 'Export YAML', svg: 'Download SVG', png: 'Download PNG', back: 'Back', blocks: 'Blocks', properties: 'Properties', blockProperties: 'Block properties', blockHeaderColor: 'Header color', blockHeaderColorHex: 'Hexadecimal header color', clearColor: 'Clear color', invalidBlockColor: 'The header color must be RGB hexadecimal, for example #FF0000.', notes: 'Notes', links: 'Links', linkName: 'Link name', linkUrl: 'Link URL', addLink: 'Add link', removeLink: 'Remove link', invalidPropertyLink: 'Enter a name and a valid HTTP or HTTPS URL.', openLink: 'Open link', noBlockProperties: 'No additional properties', yaml: 'YAML', history: 'History', add: 'Add', edit: 'Edit', delete: 'Delete', deleteConfirm: 'Delete this item?', revision: 'Revision', compare: 'Compare', restore: 'Restore', view: 'View', summary: 'Change summary', apply: 'Apply YAML', invalid: 'Fix the YAML before applying or saving.', noProjects: 'No projects yet', noBlocks: 'No blocks yet', select: 'Select a block', model: 'Model', function: 'Function', ports: 'Ports', theme: 'Theme', language: 'Language', dark: 'Dark', light: 'Light', english: 'English', spanish: 'Spanish', role: 'Role', admin: 'Administrator', createUser: 'Create user', branch: 'Branch', sync: 'Sync', retry: 'Retry', insertHint: 'Drag a block here or click Add', connections: 'Connections', routeHint: 'Select the line and drag its segment handles. Both vertical legs move independently; the handle near the target lets you separate the line from the block.', resetRoute: 'Reset route', removeNode: 'Remove from diagram', removeEdge: 'Remove connection', changePassword: 'Change password', currentPassword: 'Current password', newPassword: 'New password', conflict: 'Someone changed this content. Reload before saving.', version: 'Version', updated: 'Updated', use: 'Use on canvas', blockYaml: 'YAML definition', blockVersions: 'Versions', deleteUser: 'Deactivate user', reactivateUser: 'Reactivate user', reactivateConfirm: 'Reactivate access for {email}?', emptyHistory: 'No revisions', diagram: 'Diagram', dragHint: 'Drag a block from the library', syncPending: 'Pending', syncDone: 'Synced', source: 'Source', target: 'Target', workspace: 'WORKSPACE', reusable: 'REUSABLE COMPONENTS', teamAccess: 'TEAM ACCESS', preferences: 'PREFERENCES', inactive: 'inactive', hideSidebar: 'Hide navigation', showSidebar: 'Show navigation', hideBlocks: 'Hide blocks', showBlocks: 'Show blocks', image: 'Block image', imageUrl: 'Image URL (optional)', uploadImage: 'Upload image', imageLimit: 'Static PNG, JPEG or WebP: up to 1 MB, 4096 per side and 4 million pixels. Images are normalized and metadata removed.', errorTitle: 'Could not save', close: 'Close', editorWidth: 'YAML editor width', wideEditor: 'Expand editor', normalWidth: 'Show library', projectSettings: 'Settings', creator: 'Created by', createdAt: 'Created on', unknownCreator: 'Unknown', visibility: 'Visibility', public: 'Public', private: 'Private', publicHint: 'Anyone with the link can view the diagram without signing in.', privateHint: 'The creator, admins and authorized collaborators can open this project. An active private link grants read-only access.', projectRepository: 'GitHub repository', projectRepoHint: 'Use owner/repo. The GitHub App must have access to this repository.', saveSettings: 'Save settings', share: 'Share', shareLink: 'Read-only link', linkCopied: 'Link copied', copyLink: 'Copy the displayed link', revokeLink: 'Revoke private link', linkRevoked: 'Link revoked', settingsHistory: 'Settings changes', syncNotConfigured: 'Set a repository to sync revisions.', sharedProject: 'SHARED PROJECT', linkUnavailable: 'Link unavailable', openApp: 'Open app', saveBeforeSharing: 'Save settings before sharing.', privateRepoHint: 'The YAML will be sent to that repository. Use a private repository to keep the design private.'
   }
 } as const
+
+export const settingsLabels = {
+  es: {
+    personal: 'Mi cuenta',
+    administration: 'Administración',
+    profile: 'Perfil y preferencias',
+    security: 'Seguridad y sesiones',
+    privacy: 'Datos y privacidad',
+    storage: 'Almacenamiento',
+    mail: 'Correo SMTP',
+    ai: 'Inteligencia artificial',
+    audit: 'Auditoría',
+    appearance: 'Apariencia e idioma',
+    section: 'Sección de configuración',
+    savePassword: 'Guardar contraseña',
+    github: 'GitHub',
+  },
+  en: {
+    personal: 'My account',
+    administration: 'Administration',
+    profile: 'Profile and preferences',
+    security: 'Security and sessions',
+    privacy: 'Data and privacy',
+    storage: 'Storage',
+    mail: 'SMTP email',
+    ai: 'Artificial intelligence',
+    audit: 'Audit log',
+    appearance: 'Appearance and language',
+    section: 'Settings section',
+    savePassword: 'Save password',
+    github: 'GitHub',
+  },
+}

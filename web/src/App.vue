@@ -10,18 +10,11 @@ import { useCategoryContext } from './categoryContext'
 import CategoryPagesControl from './CategoryPagesControl.vue'
 import DocumentLimitsHint from './DocumentLimitsHint.vue'
 import ImageStoragePanel from './ImageStoragePanel.vue'
-import DocumentStoragePanel from './DocumentStoragePanel.vue'
-import TotalStoragePanel from './TotalStoragePanel.vue'
-import AuditPanel from './AuditPanel.vue'
 import TrashPanel from './TrashPanel.vue'
-import GithubSettings from './GithubSettings.vue'
 import GithubProjectTarget from './GithubProjectTarget.vue'
 import { takeGithubCallback, githubMessage, githubText } from './github'
-import MfaSettings from './MfaSettings.vue'
 import MfaLoginForm from './MfaLoginForm.vue'
 import type { MfaChallenge } from './mfa'
-import PublicProfileSettings from './PublicProfileSettings.vue'
-import AccountDataSettings from './AccountDataSettings.vue'
 import PrivacyHelp from './PrivacyHelp.vue'
 import CanvasControls from './CanvasControls.vue'
 import GettingStarted from './GettingStarted.vue'
@@ -42,21 +35,16 @@ import { createExportFrame } from './exportFrame'
 import YAML from 'yaml'
 import { parseHardwareYaml } from './hardwareYaml'
 import { embedMarkup } from './embed'
-import { ArrowDownTrayIcon, ArrowPathIcon, QuestionMarkCircleIcon, BookOpenIcon, ChatBubbleLeftEllipsisIcon, ArrowUpCircleIcon, ArrowRightStartOnRectangleIcon, ArrowTopRightOnSquareIcon, ArrowUpTrayIcon, Bars3Icon, ChevronDoubleLeftIcon, ChevronDoubleRightIcon, CheckCircleIcon, ClockIcon, CodeBracketIcon, Cog6ToothIcon, CpuChipIcon, CubeIcon, DocumentTextIcon, ExclamationCircleIcon, FolderIcon, LinkIcon, MoonIcon, PhotoIcon, PlusIcon, RectangleGroupIcon, ShareIcon, SparklesIcon, SunIcon, TrashIcon, UsersIcon, WrenchScrewdriverIcon, XMarkIcon } from '@heroicons/vue/24/outline'
+import { ArrowDownTrayIcon, ArrowPathIcon, QuestionMarkCircleIcon, BookOpenIcon, ChatBubbleLeftEllipsisIcon, ArrowUpCircleIcon, ArrowRightStartOnRectangleIcon, ArrowTopRightOnSquareIcon, ArrowUpTrayIcon, Bars3Icon, ChevronDoubleLeftIcon, ChevronDoubleRightIcon, CheckCircleIcon, ClockIcon, CodeBracketIcon, Cog6ToothIcon, CpuChipIcon, CubeIcon, DocumentTextIcon, ExclamationCircleIcon, FolderIcon, LinkIcon, PhotoIcon, PlusIcon, RectangleGroupIcon, ShareIcon, SparklesIcon, TrashIcon, UsersIcon, WrenchScrewdriverIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import BlockSymbol from './BlockSymbol.vue'
 import { sharedImageUrl } from './imageAccess'
 import CategorySymbol from './CategorySymbol.vue'
 import IconPicker from './IconPicker.vue'
 import type { CategoryIconMap, CategoryIconKey } from './categoryIcons'
-import AiSettings from './AiSettings.vue'
-import AiQuotaSettings from './AiQuotaSettings.vue'
 import AiPanel from './AiPanel.vue'
 import ProjectMembers from './ProjectMembers.vue'
-import SessionsPanel from './SessionsPanel.vue'
 import RegistrationForm from './RegistrationForm.vue'
-import MailSettings from './MailSettings.vue'
 import AccountRecoveryForm from './AccountRecoveryForm.vue'
-import AccountEmailSettings from './AccountEmailSettings.vue'
 import { takeAccountAction } from './accountRecovery'
 import { takeVerificationToken } from './registration'
 import RoutedEdge from './RoutedEdge.vue'
@@ -69,6 +57,7 @@ import type { Block, CatalogBlockItem, Category, Diagram, DiagramNode, LibraryIt
 
 const user = ref<User | null>(null)
 const githubCallback = ref(takeGithubCallback(window.location, window.history))
+const SettingsPage = defineAsyncComponent(() => import('./SettingsPage.vue'))
 const UserManagement = defineAsyncComponent(() => import('./UserManagement.vue'))
 const compactScreen = window.matchMedia('(max-width: 1024px)')
 const compact = ref(compactScreen.matches)
@@ -201,7 +190,6 @@ watch(() => blockSelection.value?.id, () => { blockVersionPages.reset(); blockDi
 const newProjectName = ref(''), showNewProject = ref(false), showNewBlock = ref(false)
 const imageScope = ref<'personal' | 'catalog'>('personal')
 const newBlockScope = ref<'personal' | 'catalog'>('personal'), newCategoryScope = ref<'personal' | 'catalog'>('personal')
-const currentPassword = ref(''), newPassword = ref('')
 const importInput = ref<HTMLInputElement | null>(null)
 const galleryInput = ref<HTMLInputElement | null>(null), galleryStorageVersion = ref(0)
 const gallery = usePagedList<{ id: string; name: string; mime: string; scope: 'personal' | 'catalog'; owner_id: string | null; url: string; creator: string; created_at: string; updated_at: string; size_bytes: number }>(path => api(path), () => collectionPath('images', imageFilters.value), item => item.id)
@@ -324,7 +312,7 @@ async function signIn() {
     await acceptSignIn(result)
   })
 }
-function endSession() { mfaChallenge.value = undefined; user.value = null; project.value = null; projectPages.reset(); blockCatalog.reset(); categoryContext.reset(); gallery.reset(); userPages.reset(); page.value = 'projects'; loginPassword.value = ''; currentPassword.value = ''; newPassword.value = '' }
+function endSession() { mfaChallenge.value = undefined; user.value = null; project.value = null; projectPages.reset(); blockCatalog.reset(); categoryContext.reset(); gallery.reset(); userPages.reset(); page.value = 'projects'; loginPassword.value = '' }
 function handleSessionExpired() { if (user.value) expireSession() }
 function expireSession() { const message = t('sessionExpiredDrafts'); window.clearTimeout(draftTimer); recordDraft(); endSession(); notice.value = message }
 // Keyboard selection (Tab + Enter) reaches the inspector the same way a click does (#28).
@@ -340,7 +328,14 @@ function clearDraftsForUser() { const store = draftStore(); if (store && user.va
 // Explicit sign-out and account closure remove this user's drafts; an expired session keeps them.
 async function signOut() { await run(async () => { await api('/logout', 'POST'); clearDraftsForUser(); endSession() }) }
 async function updatePreference(field: 'language' | 'theme', value: string) { if (!user.value) return; await run(async () => { await api('/me', 'PATCH', { [field]: value }); if (user.value) user.value = { ...user.value, [field]: value } as User }) }
-async function changeOwnPassword() { await run(async () => { await api('/me/password', 'POST', { currentPassword: currentPassword.value, newPassword: newPassword.value }); const message = t('passwordChangedSignIn'); currentPassword.value = ''; newPassword.value = ''; endSession(); notice.value = message }) }
+async function changeOwnPassword(currentPassword: string, newPassword: string) {
+  await run(async () => {
+    await api('/me/password', 'POST', { currentPassword, newPassword })
+    const message = t('passwordChangedSignIn')
+    endSession()
+    notice.value = message
+  })
+}
 
 // Current library versions of the blocks in the open project (#33); unreadable blocks are omitted.
 const latestVersions = ref<Record<string, number>>({})
@@ -909,7 +904,11 @@ onMounted(async () => {
           :busy="busy || usersLoading" :more="!!usersCursor" @reload="manageUsers()" @more="moreUsers"
           @create="createUser" @role-change="setRole" @change="changeAccess" />
         <template v-else-if="page==='trash'"><header class="page-header"><div><div class="eyebrow">{{ t('trashEyebrow') }}</div><h1>{{ t('trash') }}</h1></div></header><TrashPanel :key="'trash:' + user.id + user.role" :language="lang" :admin="admin" @changed="kind => { if (kind === 'block') void blockCatalog.refresh(); loadBasics(); galleryStorageVersion++ }" /></template>
-        <template v-else-if="page==='settings'"><header class="page-header"><div><div class="eyebrow">{{ t('preferences') }}</div><h1>{{ t('settings') }}</h1></div></header><div class="settings-grid"><PublicProfileSettings :language="lang" :display-name="user.display_name" @saved="name => { if (user) user.display_name = name }" /><AccountDataSettings :language="lang" :email="user.email" :admin="admin" @closed="accountClosed" /><section class="content-card"><h2>{{ t('privacyHelp') }}</h2><p class="hint">{{ t('privacyHelpHint') }}</p><button class="secondary" type="button" @click="openPrivacy">{{ t('privacyHelp') }}</button></section><MfaSettings :key="'mfa:' + user.id + user.role" :admin="admin" :language="lang" @changed="mfaSessionEpoch++" /><GithubSettings :key="'github:' + user.id + user.role + ':' + mfaSessionEpoch" :language="lang" :callback="githubCallback" @consumed="githubCallback=null" /><SessionsPanel :key="'sessions:' + user.id + mfaSessionEpoch" :language="lang" /><AccountEmailSettings :language="lang" /><MailSettings v-if="admin" :language="lang" /><AiSettings v-if="admin" :language="lang" /><AiQuotaSettings v-if="admin" :language="lang" /><ImageStoragePanel v-if="admin" :key="'image-storage:' + user.id + user.role" admin :language="lang" /><DocumentStoragePanel :key="'document-storage:' + user.id + user.role" :admin="admin" :language="lang" /><TotalStoragePanel v-if="admin" :key="'total-storage:' + user.id" :language="lang" /><AuditPanel v-if="admin" :key="'audit:' + user.id" :language="lang" /><section class="content-card"><h2>{{ t('theme') }}</h2><div class="segmented"><button :class="{active:user.theme==='dark'}" @click="updatePreference('theme','dark')"><MoonIcon class="ui-icon" aria-hidden="true" /> {{ t('dark') }}</button><button :class="{active:user.theme==='light'}" @click="updatePreference('theme','light')"><SunIcon class="ui-icon" aria-hidden="true" /> {{ t('light') }}</button></div><h2>{{ t('language') }}</h2><div class="segmented"><button :class="{active:user.language==='es'}" @click="updatePreference('language','es')">Español</button><button :class="{active:user.language==='en'}" @click="updatePreference('language','en')">English</button></div></section><section class="content-card"><h2>{{ t('changePassword') }}</h2><label>{{ t('currentPassword') }}<input v-model="currentPassword" type="password"></label><label>{{ t('newPassword') }}<input v-model="newPassword" type="password" minlength="12"></label><button class="secondary" @click="changeOwnPassword">{{ t('save') }}</button></section></div></template>
+        <SettingsPage v-else-if="page==='settings'" :key="user.id + ':' + user.role"
+          :user="user" :busy="busy" :callback="githubCallback" :session-epoch="mfaSessionEpoch"
+          @saved="name => { if (user) user.display_name = name }" @closed="accountClosed" @privacy="openPrivacy"
+          @mfa="mfaSessionEpoch++" @consumed="githubCallback=null" @preference="updatePreference"
+          @password="changeOwnPassword" />
       </main>
       </div>
     </template>
