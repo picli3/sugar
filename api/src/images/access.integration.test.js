@@ -64,7 +64,18 @@ test('image access follows ownership, resource membership, publication and expir
   let token
   await t.test('share grants only current image bytes from its own project and never other assets', async () => {
     const shared = await req(p + '/share', a.cookie, 'POST')
-    assert.equal(shared.status, 200); assert.ok(new Date(shared.body.expiresAt) > new Date())
+    assert.equal(shared.status, 200); assert.equal(shared.body.expiresAt, null)
+    const expiresAt = new Date(Date.now() + 86400000).toISOString()
+    for (const invalid of [true, '', 'invalid', new Date(0).toISOString()]) {
+      assert.equal((await req(p + '/share', a.cookie, 'POST', { expiresAt: invalid })).status, 400)
+    }
+    const dated = await req(p + '/share', a.cookie, 'POST', { expiresAt })
+    assert.equal(dated.body.path, shared.body.path)
+    assert.equal(dated.body.expiresAt, expiresAt)
+    assert.deepEqual((await req(p + '/share', a.cookie)).body, { active: true, expiresAt })
+    assert.equal((await req(p + '/share', b.cookie)).status, 403)
+    assert.deepEqual((await req(p + '/share', a.cookie, 'POST')).body, dated.body)
+    assert.deepEqual((await req(p + '/share', a.cookie, 'POST', { expiresAt: null })).body, shared.body)
     token = new URL('http://test' + shared.body.path).searchParams.get('share')
     const sharedPath = `/shared/${token}/images/${own.id}/content`
     assert.equal((await req(path)).status, 404)
@@ -76,7 +87,7 @@ test('image access follows ownership, resource membership, publication and expir
     assert.equal((await req('/shared/' + token)).headers.get('cache-control'), 'private, no-store')
     assert.equal((await req(p + '/share', a.cookie, 'DELETE')).status, 200)
     assert.equal((await req(sharedPath)).status, 404); assert.equal((await req('/shared/' + token)).status, 404)
-    const renewed = await req(p + '/share', a.cookie, 'POST'); token = new URL('http://test' + renewed.body.path).searchParams.get('share')
+    const renewed = await req(p + '/share', a.cookie, 'POST', { expiresAt }); token = new URL('http://test' + renewed.body.path).searchParams.get('share')
     await pool.query("UPDATE projects SET share_expires_at=now()-interval '1 second' WHERE id=$1", [project.id])
     assert.equal((await req(`/shared/${token}/images/${own.id}/content`)).status, 404); assert.equal((await req('/shared/' + token)).status, 404)
     const fresh = await req(p + '/share', a.cookie, 'POST'); assert.notEqual(new URL('http://test' + fresh.body.path).searchParams.get('share'), token)

@@ -59,7 +59,7 @@ export const editorHelp: Record<Language, { title: string; sections: HelpSection
         'En «Historial» puedes ver, comparar y restaurar revisiones anteriores.',
       ] },
       { id: 'share', heading: 'Publicar y compartir', items: [
-        'Los proyectos nacen privados. En «Configuración» puedes hacerlo público, invitar colaboradores o crear un enlace privado de solo lectura que caduca a los 7 días.',
+        'Los proyectos nacen privados. En «Configuración» puedes hacerlo público, invitar colaboradores o crear un enlace privado de solo lectura sin caducidad por defecto. Puedes fijar una fecha y hora de caducidad para el enlace y el código embebido.',
       ] },
       { id: 'export', heading: 'Exportar e importar', items: [
         'Usa los botones YAML, SVG y PNG de la barra superior para descargar el diagrama.',
@@ -91,7 +91,7 @@ export const editorHelp: Record<Language, { title: string; sections: HelpSection
         'Under “History” you can view, compare and restore earlier revisions.',
       ] },
       { id: 'share', heading: 'Publishing and sharing', items: [
-        'Projects start private. Under “Settings” you can make them public, invite collaborators or create a private read-only link that expires after 7 days.',
+        'Projects start private. Under “Settings” you can make them public, invite collaborators or create a private read-only link with no expiration by default. You can set an expiration date and time for the link and embed code.',
       ] },
       { id: 'export', heading: 'Export and import', items: [
         'Use the YAML, SVG and PNG buttons in the top bar to download the diagram.',

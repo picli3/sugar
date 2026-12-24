@@ -132,10 +132,20 @@ export function createProjectService({ projects, transaction, storage, enqueue, 
       const page = await projects.settingsHistoryPage(id, input)
       return identifierPageResult(page.rows, input.limit, item => person(item, user, 'author'), page.more)
     },
-    async share(id, user) {
+    async shareStatus(id, user) {
+      await get(id, user, { ownerOnly: true })
+      return projects.shareStatus(id)
+    },
+    async share(id, user, input) {
       const project = await get(id, user, { ownerOnly: true })
       if (project.visibility === 'public') return { path: `/?public=${project.id}` }
-      const link = await projects.share(project.id, crypto.randomBytes(32).toString('base64url'))
+      const expiresAt = input?.expiresAt
+      if (expiresAt != null && (typeof expiresAt !== 'string' || !(Date.parse(expiresAt) > Date.now()) ||
+          new Date(expiresAt).toISOString() !== expiresAt)) {
+        error(400, 'Selecciona una fecha futura / Select a future date')
+      }
+      const link = await projects.share(project.id, crypto.randomBytes(32).toString('base64url'), expiresAt)
+      if (!link) error(409, 'Vuelve a abrir el proyecto / Reopen the project')
       return { path: `/?share=${link.share_token}`, expiresAt: link.share_expires_at }
     },
     async revokeShare(id, user) { await get(id, user, { ownerOnly: true }); await projects.revokeShare(id) },

@@ -48,7 +48,7 @@ export function createSchematicRepository(query) {
       return (await query(`SELECT s.name,s.data FROM schematics s WHERE s.id=$1 AND EXISTS(
         SELECT 1 FROM schematic_references r JOIN projects p ON p.id=r.resource_id
         WHERE r.schematic_id=s.id AND r.resource_kind='project' AND r.current AND p.deleted_at IS NULL
-          AND p.share_token=$2 AND p.share_expires_at>now())`, [id, token])).rows[0]
+          AND p.share_token=$2 AND (p.share_expires_at IS NULL OR p.share_expires_at>now()))`, [id, token])).rows[0]
     },
     async attach(tx, kind, resourceId, ids, user, createdId) {
       if (ids.length) {

@@ -18,7 +18,7 @@ export function createImageRepository(query) {
       return (await execute(`SELECT i.mime,i.data FROM images i WHERE i.id=$1 AND ${readable}`, [id, user?.id || null, user?.role || null])).rows[0]
     },
     async shared(id, token) {
-      return (await query(`SELECT i.mime,i.data FROM images i WHERE i.id=$1 AND EXISTS(SELECT 1 FROM image_references r JOIN projects p ON p.id=r.resource_id WHERE r.image_id=i.id AND r.resource_kind='project' AND r.current AND p.deleted_at IS NULL AND p.share_token=$2 AND p.share_expires_at>now())`, [id, token])).rows[0]
+      return (await query(`SELECT i.mime,i.data FROM images i WHERE i.id=$1 AND EXISTS(SELECT 1 FROM image_references r JOIN projects p ON p.id=r.resource_id WHERE r.image_id=i.id AND r.resource_kind='project' AND r.current AND p.deleted_at IS NULL AND p.share_token=$2 AND (p.share_expires_at IS NULL OR p.share_expires_at>now()))`, [id, token])).rows[0]
     },
     async list(user) {
       return boundedLegacyList(query, `SELECT i.id,i.name,i.mime,i.scope,i.owner_id,i.created_at,${personColumns('u', 'i.created_by', 'creator')} FROM images i LEFT JOIN users u ON u.id=i.created_by WHERE i.deleted_at IS NULL AND (i.scope='catalog' OR i.owner_id=$1 OR $2='Admin') ORDER BY i.created_at DESC,i.id DESC`, [user.id, user.role], { order: 'r.created_at DESC,r.id DESC', textFields: ['name','mime','scope',...personTextFields('creator')] })

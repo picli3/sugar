@@ -14,7 +14,7 @@ export function createProjectRepository(query) {
       return (await execute(`SELECT ${fields},m.role AS member_role ${join} LEFT JOIN project_members m ON m.project_id=p.id AND m.user_id=$2 WHERE p.id=$1 AND p.deleted_at IS NULL`, [id, userId])).rows[0]
     },
     async public(id) { return (await query(`SELECT ${fields} ${join} WHERE p.id=$1 AND p.visibility='public' AND p.deleted_at IS NULL`, [id])).rows[0] },
-    async shared(token) { return (await query(`SELECT ${fields} ${join} WHERE p.share_token=$1 AND p.share_expires_at>now() AND p.deleted_at IS NULL`, [token])).rows[0] },
+    async shared(token) { return (await query(`SELECT ${fields} ${join} WHERE p.share_token=$1 AND (p.share_expires_at IS NULL OR p.share_expires_at>now()) AND p.deleted_at IS NULL`, [token])).rows[0] },
     async list(user) {
       return boundedLegacyList(query, `SELECT p.id,p.name,p.revision,p.created_at,p.visibility,p.created_by,p.sync_repository,p.sync_branch,p.settings_version,${personColumns('u', 'p.created_by', 'creator')} ${join} LEFT JOIN project_members m ON m.project_id=p.id AND m.user_id=$1 WHERE p.deleted_at IS NULL AND (p.visibility='public' OR p.created_by=$1 OR $2='Admin' OR m.user_id IS NOT NULL) ORDER BY p.name,p.id`, [user.id, user.role], { order: 'r.name,r.id', textFields: ['name','visibility','sync_repository','sync_branch',...personTextFields('creator')] })
     },
@@ -100,8 +100,19 @@ export function createProjectRepository(query) {
       return boundedMetadataPage(query, `SELECT h.id::text AS id,h.before,h.after,h.created_at,${personColumns('u', 'h.author_id', 'author')} FROM project_settings_history h
         LEFT JOIN users u ON u.id=h.author_id WHERE h.project_id=$1 ${boundary} ORDER BY h.id DESC LIMIT $${args.length}`, args, { order: 'r.id::bigint DESC', textFields: ['before', 'after', ...personTextFields('author')], limit })
     },
-    async share(id, token) {
-      return (await query(`UPDATE projects SET share_token=CASE WHEN share_expires_at>now() AND share_token IS NOT NULL THEN share_token ELSE $2 END,share_expires_at=CASE WHEN share_expires_at>now() AND share_token IS NOT NULL THEN share_expires_at ELSE now()+interval '7 days' END WHERE id=$1 AND deleted_at IS NULL RETURNING share_token,share_expires_at`, [id, token])).rows[0]
+    async shareStatus(id) {
+      const row = (await query(`SELECT share_expires_at FROM projects WHERE id=$1 AND deleted_at IS NULL
+        AND share_token IS NOT NULL AND (share_expires_at IS NULL OR share_expires_at>now())`, [id])).rows[0]
+      return { active: !!row, expiresAt: row?.share_expires_at ?? null }
+    },
+    async share(id, token, expiresAt) {
+      // Recopying a live link preserves its deadline unless explicitly edited.
+      const active = 'share_token IS NOT NULL AND (share_expires_at IS NULL OR share_expires_at>now())'
+      return (await query(`UPDATE projects SET
+        share_token=CASE WHEN ${active} THEN share_token ELSE $2 END,
+        share_expires_at=CASE WHEN ${active} AND NOT $3::boolean THEN share_expires_at ELSE $4::timestamptz END
+        WHERE id=$1 AND deleted_at IS NULL AND visibility='private'
+        RETURNING share_token,share_expires_at`, [id, token, expiresAt !== undefined, expiresAt ?? null])).rows[0]
     },
     async revokeShare(id) { await query('UPDATE projects SET share_token=NULL,share_expires_at=NULL WHERE id=$1', [id]) },
     async revisions(id) {

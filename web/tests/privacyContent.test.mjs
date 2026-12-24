@@ -23,7 +23,8 @@ test('stated retention periods match the running code', () => {
   assert.match(source('auth/service.js'), new RegExp(`sessionLifetime = ${retention.sessionDays} \\* 24 \\* 60 \\* 60`))
   assert.match(source('recovery/repository.js'), new RegExp(`interval '${retention.recoveryMinutes} minutes'`))
   assert.match(source('registration/repository.js'), new RegExp(`interval '${retention.registrationMinutes} minutes'`))
-  assert.match(source('projects/repository.js'), new RegExp(`interval '${retention.shareLinkDays} days'`))
+  assert.match(JSON.stringify(privacyContent.es), /no caducan por defecto/)
+  assert.match(JSON.stringify(privacyContent.en), /do not expire by default/)
 })
 test('AI disclosure names every selectable provider and the omitted fields', async () => {
   const { providers } = await import('../../api/src/ai/providers.js')

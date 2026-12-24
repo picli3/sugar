@@ -6,7 +6,7 @@ export type PrivacyContent = { title: string; status: string; updated: string; b
 
 export const supportEmail = 'maykolrey@gmail.com'
 export const vulnerabilityUrl = 'https://github.com/picli3/sugar/security/advisories/new'
-export const retention = { draftDays: 7, trashDays: 30, reopenDays: 30, sessionDays: 7, shareLinkDays: 7, recoveryMinutes: 15, registrationMinutes: 30 }
+export const retention = { draftDays: 7, trashDays: 30, reopenDays: 30, sessionDays: 7, recoveryMinutes: 15, registrationMinutes: 30 }
 
 export const privacyContent: Record<'es' | 'en', PrivacyContent> = {
   es: {
@@ -30,7 +30,7 @@ export const privacyContent: Record<'es' | 'en', PrivacyContent> = {
       { id: 'visibility', heading: 'Visibilidad, enlaces e identidad', paragraphs: [], items: [
         'Los proyectos son privados al crearse. Sólo los ven su creador, los colaboradores que invites y los administradores.',
         'Un proyecto público lo puede ver cualquiera que tenga el enlace, sin iniciar sesión.',
-        `Los enlaces privados de sólo lectura caducan a los ${retention.shareLinkDays} días y puedes revocarlos en cualquier momento.`,
+        `Los enlaces privados de solo lectura y sus códigos embebidos no caducan por defecto. Puedes fijar una fecha de caducidad o revocarlos en cualquier momento. Las copias descargadas se conservan.`,
         'Otras personas te ven por tu nombre público o como «Usuario de Sugar». Tu correo sólo lo ves tú y los administradores; quien gestiona un proyecto ve el correo de los colaboradores que invitó.',
       ] },
       { id: 'ai', heading: 'Análisis con IA', paragraphs: [
@@ -84,7 +84,7 @@ export const privacyContent: Record<'es' | 'en', PrivacyContent> = {
       { id: 'visibility', heading: 'Visibility, links and identity', paragraphs: [], items: [
         'Projects are private when created. Only their creator, the collaborators you invite and administrators can see them.',
         'Anyone with the link can view a public project without signing in.',
-        `Private read-only links expire after ${retention.shareLinkDays} days and you can revoke them at any time.`,
+        `Private read-only links and embeds do not expire by default. You can set an expiration date or revoke them at any time. Downloaded copies remain.`,
         'Other people see you by your public name or as “Sugar user”. Only you and administrators see your email; whoever manages a project sees the email of the collaborators they invited.',
       ] },
       { id: 'ai', heading: 'AI analysis', paragraphs: [
