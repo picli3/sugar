@@ -86,10 +86,18 @@
 .board-exports { position: relative; }
 .board-exports summary::-webkit-details-marker { display: none; }
 .board-exports div {
+  width: max-content;
+  min-width: 168px;
+  max-width: min(65vw, 320px);
+  grid-template-columns: minmax(0, 1fr);
   position: absolute; top: calc(100% + 9px); right: 0; display: grid; padding: 6px;
   background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 24px #0002;
 }
-.board-header .board-exports div button { background: transparent; border: 0; color: var(--text); white-space: nowrap; justify-content: flex-start; }
+.board-header .board-exports div button {
+  width: 100%; height: auto; min-height: 44px; padding: 8px 12px;
+  background: transparent; border: 0; border-radius: 8px; color: var(--text);
+  white-space: normal; overflow-wrap: anywhere; text-align: left; justify-content: flex-start;
+}
 .board-header .board-exports div button:hover { background: var(--surface2); }
 .editor-main .editor-layout { position: relative; }
 .editor-main .inspector .tabs { position: sticky; top: 0; z-index: 4; background: var(--surface); }
