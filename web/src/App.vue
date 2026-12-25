@@ -29,6 +29,8 @@ import SchematicDownload from './SchematicDownload.vue'
 import { schematicDownloadUrl, schematicMaxBytes } from './schematics'
 import { hasNotes, notePreview, outdatedVersion, uniqueLibraryIds } from './nodeBadges'
 import { clearUserDrafts, loadDraft, purgeExpiredDrafts, removeDraft, saveDraft, type Draft } from './drafts'
+import ShortcutDialog from './ShortcutDialog.vue'
+import { createDiagramHistory, editorCommand, copyFragment, pasteFragment, type DiagramFragment } from './editorCommands'
 import EditorHelp from './EditorHelp.vue'
 import { templateDiagram, templateIds, templateInfo, type TemplateId } from './projectTemplates'
 import { canvasShortcut, copyDiagramNode } from './canvasShortcuts'
@@ -166,6 +168,9 @@ function recordDraft() {
 const scheduleDraft = () => { window.clearTimeout(draftTimer); draftTimer = window.setTimeout(recordDraft, 800) }
 function restoreDraftState() {
   const store = draftStore(), owner = user.value, current = project.value
+  resetEditing()
+  syncFromGraph()
+  editHistory.record(diagram.value)
   draftBaseline.value = graphSnapshot(); saveConflict.value = null; expectedRevisionOverride.value = null; pendingDraft.value = null
   if (!store || !owner || !current || !editable.value) return
   const draft = loadDraft(store, owner.id, current.id)
@@ -204,7 +209,7 @@ const importInput = ref<HTMLInputElement | null>(null)
 const galleryStorageVersion = ref(0)
 const gallery = usePagedList<GalleryImage>(path => api(path), () => collectionPath('images', imageFilters.value), item => item.id)
 const galleryImages = gallery.items, galleryCursor = gallery.cursor, galleryLoading = gallery.loading
-const { screenToFlowCoordinate, fitView, removeSelectedElements, addSelectedEdges, findEdge } = useVueFlow()
+const { screenToFlowCoordinate, fitView, removeSelectedElements, addSelectedEdges, findEdge, getSelectedNodes, getSelectedEdges, getNodes, getEdges, addSelectedElements } = useVueFlow()
 const saveMenu = ref<HTMLDetailsElement>()
 const exportMenu = ref<HTMLDetailsElement>()
 function closeMenus() {
@@ -286,6 +291,7 @@ watch([page, () => project.value?.id, actorKey], () => {
   editorContext++
   closePanels()
   addingBlocks.clear()
+  resetEditing()
 }, { flush: 'sync' })
 
 function catalogCategorySlugs(row: CatalogBlockItem) {
@@ -390,10 +396,10 @@ async function loadLatestVersions() {
   if (!current || !ids.length) return
   try { const result = await api('/blocks/latest-versions', 'POST', { ids }); if (project.value?.id === current) latestVersions.value = result.versions || {} } catch { /* badges are advisory */ }
 }
-function graphFromDiagram() {
-  flowNodes.value = diagram.value.nodes.map(n => ({ id: n.id, type: 'hardware', position: { ...n.position }, data: { block: n.block, libraryId: n.libraryId, libraryVersion: n.libraryVersion } }))
-  flowEdges.value = diagram.value.edges.map(e => ({ id: e.id, source: e.source, target: e.target, sourceHandle: e.sourcePort, targetHandle: e.targetPort, type: 'routed', domAttributes: { tabindex: 0 }, animated: false, label: findProtocol(e), data: { route: e.route, editable: editable.value, labelColor: edgeLabelColor(), color: findEdgeColor(e), bidirectional: isBidirectionalEdge(e) } }))
-  setTimeout(() => fitView({ padding: 0.1, maxZoom: 1 }), 50)
+function graphFromDiagram(fit = true, selection = new Set<string>()) {
+  flowNodes.value = diagram.value.nodes.map(n => ({ id: n.id, selected: selection.has(n.id), type: 'hardware', position: { ...n.position }, data: { block: n.block, libraryId: n.libraryId, libraryVersion: n.libraryVersion } }))
+  flowEdges.value = diagram.value.edges.map(e => ({ id: e.id, selected: false, source: e.source, target: e.target, sourceHandle: e.sourcePort, targetHandle: e.targetPort, type: 'routed', domAttributes: { tabindex: 0 }, animated: false, label: findProtocol(e), data: { route: e.route, editable: editable.value, labelColor: edgeLabelColor(), color: findEdgeColor(e), bidirectional: isBidirectionalEdge(e) } }))
+  if (fit) setTimeout(() => fitView({ padding: 0.1, maxZoom: 1 }), 50)
 }
 function edgeLabelColor() { return (user.value?.theme || 'light') === 'light' ? '#28241f' : '#f2ece5' }
 function safePortColor(value?: string) { return safeHexColor(value) }
@@ -619,6 +625,7 @@ async function applyYaml() { await run(async () => {
   await api('/validate', 'POST', { kind: 'project', yaml: yamlDraft.value })
   const next = parseHardwareYaml(yamlDraft.value) as Diagram
   await categoryContext.ensure(next.nodes.flatMap(node => [node.block.category, node.block.subcategory].filter((slug): slug is string => !!slug)))
+  clearSelection()
   diagram.value = next
   yamlDirty.value = false; yamlError.value = ''; graphFromDiagram()
 }) }
@@ -695,7 +702,7 @@ function focusBoardSelection(event: MouseEvent) {
   event.target.closest<HTMLElement | SVGElement>('.vue-flow__node,.vue-flow__edge')?.focus({ preventScroll: true })
 }
 function onBoardKey(event: KeyboardEvent) {
-  if (!editable.value || busy.value || yamlDirty.value || !(event.target instanceof Element)) return
+  if (!editable.value || busy.value || yamlDirty.value || saveConflict.value || pendingDraft.value || !(event.target instanceof Element)) return
   if (event.target.closest('a,button,input,textarea,select,[contenteditable],[role="textbox"]')) return
   const target = event.target.closest('.vue-flow__node,.vue-flow__edge')
   if (!target) return
@@ -711,7 +718,7 @@ function onBoardKey(event: KeyboardEvent) {
     }
     return
   }
-  if (!target.classList.contains('selected')) return
+  if (event.defaultPrevented || !target.classList.contains('selected') || getSelectedNodes.value.length + getSelectedEdges.value.length > 1) return
   const kind = target.classList.contains('vue-flow__node') ? 'node' : 'edge'
   if (!id || id !== (kind === 'node' ? selectedNode.value : selectedEdge.value)) return
   const action = canvasShortcut(event, kind)
@@ -722,6 +729,132 @@ function onBoardKey(event: KeyboardEvent) {
   else if (kind === 'node') removeNode()
   else removeEdge()
 }
+const shortcuts = ref<InstanceType<typeof ShortcutDialog>>()
+const editHistory = createDiagramHistory()
+let clipboard: DiagramFragment | null = null
+let gesture: object = {}
+function startGesture() { gesture = {} }
+function resetEditing() {
+  editHistory.reset()
+  clipboard = null
+  pendingNodeFocus = null
+  startGesture()
+}
+watch(diagram, () => {
+  if (page.value === 'editor' && editable.value) editHistory.record(diagram.value, gesture)
+}, { deep: true, flush: 'post' })
+
+function clearSelection() {
+  removeSelectedElements()
+  selectedNode.value = selectedEdge.value = null
+}
+function replaceBoard(doc: Diagram, pasted: DiagramNode[] = []) {
+  selectedNode.value = pasted.length === 1 ? pasted[0].id : null
+  selectedEdge.value = null
+  pendingNodeFocus = selectedNode.value
+  diagram.value = doc
+  graphFromDiagram(false, new Set(pasted.map(n => n.id)))
+  syncFromGraph()
+  board.value?.focus({ preventScroll: true })
+}
+function removeSelection(ids: Set<string>) {
+  const edges = new Set(getSelectedEdges.value.map(edge => edge.id))
+  const doc = diagram.value
+  replaceBoard({
+    ...doc,
+    nodes: doc.nodes.filter(n => !ids.has(n.id)),
+    edges: doc.edges.filter(e => !ids.has(e.source) && !ids.has(e.target) && !edges.has(e.id)),
+  })
+}
+function pasteBlocks(fragment: DiagramFragment) {
+  const doc = diagram.value
+  if (doc.nodes.length + fragment.nodes.length > 500 || doc.edges.length + fragment.edges.length > 2000) {
+    errorMessage.value = t('pasteLimit')
+    return
+  }
+  const part = pasteFragment(doc, fragment)
+  replaceBoard({ ...doc, nodes: [...doc.nodes, ...part.nodes], edges: [...doc.edges, ...part.edges] }, part.nodes)
+  if (smallScreen.value) closePanels()
+  nextTick(() => fitView({ padding: 0.1, maxZoom: 1 }))
+}
+function showShortcuts() {
+  closeMenus()
+  shortcuts.value?.open()
+}
+function onEditorKey(event: KeyboardEvent) {
+  if (!board.value || page.value !== 'editor' || !project.value || document.querySelector('dialog[open]') ||
+      event.defaultPrevented || event.isComposing || !(event.target instanceof Element)) return
+  const command = editorCommand(event)
+  const field = event.target.closest('input,textarea,select,[contenteditable],[role="textbox"],[role="combobox"]')
+  if (field && command !== 'save') return
+  if (!event.repeat) startGesture()
+  if (command === 'help') {
+    event.preventDefault()
+    if (!event.repeat) showShortcuts()
+    return
+  }
+  if (event.key === 'Escape') {
+    closeMenus()
+    clearSelection()
+    return
+  }
+  if (!editable.value) return
+  if (command === 'save') {
+    event.preventDefault()
+    if (event.repeat || busy.value || pendingDraft.value || saveConflict.value) return
+    closeMenus()
+    void saveProject()
+    return
+  }
+  if (busy.value || yamlDirty.value || saveConflict.value || pendingDraft.value) return
+  if (event.target.closest('a,button,summary') && !['undo', 'redo'].includes(command || '')) return
+  if (window.getSelection()?.toString() && ['copy', 'cut', 'all'].includes(command || '')) return
+  const ids = new Set(getSelectedNodes.value.map(node => node.id))
+  const count = ids.size + getSelectedEdges.value.length
+  const groupFocused = count && (event.target === board.value || (count > 1 && board.value.contains(event.target)))
+  const action = command ?? (groupFocused ? canvasShortcut(event, ids.size ? 'node' : 'edge') : null)
+  if (!action || ((action === 'copy' || action === 'cut') && !ids.size)) return
+  event.preventDefault()
+  if (event.repeat && action !== 'undo' && action !== 'redo') return
+  switch (action) {
+    case 'undo':
+    case 'redo': {
+      const doc = editHistory.step(action === 'undo' ? -1 : 1)
+      if (doc) replaceBoard(doc)
+      break
+    }
+    case 'all':
+      addSelectedElements([...getNodes.value, ...getEdges.value])
+      selectedEdge.value = null
+      selectedNode.value = getNodes.value.length === 1 ? getNodes.value[0].id : null
+      board.value.focus({ preventScroll: true })
+      break
+    case 'copy':
+    case 'cut':
+      clipboard = copyFragment(diagram.value, ids)
+      if (action === 'cut') removeSelection(ids)
+      break
+    case 'paste':
+      if (clipboard) pasteBlocks(clipboard)
+      break
+    case 'duplicate':
+      pasteBlocks(copyFragment(diagram.value, ids))
+      break
+    case 'remove':
+      removeSelection(ids)
+      break
+  }
+}
+onMounted(() => {
+  window.addEventListener('keydown', onEditorKey, true)
+  window.addEventListener('pointerdown', startGesture, true)
+  window.addEventListener('focusin', startGesture, true)
+})
+onUnmounted(() => {
+  window.removeEventListener('keydown', onEditorKey, true)
+  window.removeEventListener('pointerdown', startGesture, true)
+  window.removeEventListener('focusin', startGesture, true)
+})
 function removeNode() { if (!editable.value || !selectedNode.value) return; const id = selectedNode.value; diagram.value.nodes = diagram.value.nodes.filter(n => n.id !== id); flowNodes.value = flowNodes.value.filter(n => n.id !== id); flowEdges.value = flowEdges.value.filter(e => e.source !== id && e.target !== id); selectedNode.value = null; syncFromGraph() }
 function resetEdgeRoute() { if (!editable.value || !selectedEdge.value) return; const edge = flowEdges.value.find(e => e.id === selectedEdge.value); if (edge?.data) { edge.data.route = undefined; syncFromGraph() } }
 function removeEdge() { if (!editable.value || !selectedEdge.value) return; flowEdges.value = flowEdges.value.filter(e => e.id !== selectedEdge.value); selectedEdge.value = null; syncFromGraph() }
@@ -966,6 +1099,7 @@ onMounted(async () => {
             <strong :title="diagram.name">{{ diagram.name }}</strong><span class="revision-pill">v{{ project.revision }}</span>
           </div>
           <div class="header-actions">
+            <button class="secondary shortcut-trigger" :title="t('keyboardShortcuts') + ' (?)'" :aria-label="t('keyboardShortcuts')" @click="showShortcuts"><QuestionMarkCircleIcon class="ui-icon" aria-hidden="true" /></button>
             <button class="secondary" :aria-expanded="!paletteCollapsed" aria-controls="block-palette" :title="t('blocks')" :aria-label="paletteCollapsed ? t('showBlocks') : t('hideBlocks')" @click="togglePalette">
               <CubeIcon class="ui-icon" aria-hidden="true" /><span>{{ t('blocks') }}</span>
             </button>
@@ -1055,10 +1189,11 @@ onMounted(async () => {
 <div class="header-actions project-pagination"><p class="hint" role="status">{{ t('projectsLoaded').replace('{count}', String(projects.length)) }}</p><button v-if="projectsCursor" class="secondary" :disabled="busy || projectsLoading" @click="moreProjects">{{ t('loadMoreProjects') }}</button></div>
         </section>
         <template v-else-if="page === 'editor' && project">
+          <ShortcutDialog ref="shortcuts" :language="lang" />
           <DraftNotices :language="lang" :draft="pendingDraft" :revision="project.revision" :conflict="saveConflict" :busy="busy" @recover="recoverDraft" @discard="discardDraft" @keep-mine="keepMineAfterConflict" @load-server="loadServerAfterConflict" @download-mine="downloadMineAfterConflict" />
           <div class="editor-layout" @keydown.esc="closePanels" :class="{ 'palette-hidden': paletteCollapsed, 'inspector-hidden': inspectorCollapsed }" :style="{'--yaml-panel-width': yamlPanelWidth + 'px'}"><button v-if="smallScreen && (!paletteCollapsed || !inspectorCollapsed)" class="board-scrim" :aria-label="t('close')" @click="closePanels"></button>
             <aside id="block-palette" class="palette"><div class="section-heading"><h3>{{ t('blocks') }}</h3><span>{{ blocks.length }}</span></div><p class="hint">{{ t('dragHint') }}</p><BlockCatalogStatus :count="blocks.length" :status="catalogStatus" :failure="catalogFailure" :language="lang" @retry="blockCatalog.load" @refresh="blockCatalog.refresh" /><BlockCatalog :items="blocks" :complete="catalogStatus === 'complete'" :categories="categories" mode="palette" :editable="editable" :language="lang" @add="addCatalogBlock" @dragstart="dragStart" /><CategoryPagesControl :cursor="categoriesCursor" :loading="busy || categoriesLoading" :count="categories.length" :language="lang" @more="moreCategories" /></aside>
-            <div ref="board" class="canvas" @click.capture="focusBoardSelection" @keydown.capture="onBoardKey" @dragover.prevent @drop="dropBlock"><VueFlow :min-zoom="0.05" v-model:nodes="flowNodes" v-model:edges="flowEdges" :nodes-draggable="editable" :nodes-connectable="editable" :elements-selectable="true" :delete-key-code="null" fit-view-on-init @nodes-initialized="focusInsertedNode" @connect="connect" @node-click="selectedNode=$event.node.id; selectedEdge=null; inspectSelection()" @edge-click="selectedEdge=$event.edge.id; selectedNode=null; inspectSelection()" @pane-click="selectedNode=null; selectedEdge=null" @nodes-change="changes => onCanvasSelect(changes, 'node')" @edges-change="changes => onCanvasSelect(changes, 'edge')"><Background pattern-color="#8b95a8" :gap="20" :size="1" /><CanvasControls :language="lang" /><template #edge-routed="edgeProps"><RoutedEdge v-bind="edgeProps" /></template><template #node-hardware="{ data }"><div class="hardware-node"><div class="node-header" :class="{ 'has-custom-color': !!safeHexColor(data.block.color) }" :style="headerStyle(data.block.color)"><span class="node-symbol"><BlockSymbol :block="data.block" :icons="categoryIconMap" class="icon-node" /></span><strong>{{ data.block.name }}</strong><span v-if="data.block.design_block_kicad || hasNotes(data.block) || outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)" class="node-badges"><SchematicDownload :url="data.block.design_block_kicad" :language="lang" badge /><span v-if="hasNotes(data.block)" class="node-badge notes" role="img" :aria-label="t('blockHasNotes').replace('{preview}', notePreview(data.block))" :title="t('blockHasNotes').replace('{preview}', notePreview(data.block))"><ChatBubbleLeftEllipsisIcon class="ui-icon" aria-hidden="true" /></span><span v-if="outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)" class="node-badge outdated" role="img" :aria-label="t('blockOutdated').replace('{current}', String(data.libraryVersion)).replace('{latest}', String(outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)))" :title="t('blockOutdated').replace('{current}', String(data.libraryVersion)).replace('{latest}', String(outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)))"><ArrowUpCircleIcon class="ui-icon" aria-hidden="true" /></span></span></div><div class="node-model">{{ data.block.model || data.block.function }}</div><div v-for="port in data.block.ports" :key="port.id" class="node-port"><Handle v-if="port.direction !== 'out'" :id="port.id" type="target" :position="Position.Left" :style="safePortColor(port.color) ? { backgroundColor: port.color } : undefined" /><span>{{ port.label }}</span><em>{{ port.protocol }}</em><Handle v-if="port.direction !== 'in'" :id="port.id" type="source" :position="Position.Right" :style="safePortColor(port.color) ? { backgroundColor: port.color } : undefined" /></div></div></template></VueFlow><div v-if="!diagram.nodes.length" class="canvas-hint"><CpuChipIcon class="ui-icon icon-empty" aria-hidden="true" /><p v-if="editable">{{ t('insertHint') }}</p>
+            <div ref="board" class="canvas" tabindex="-1" @click.capture="focusBoardSelection" @keydown.capture="onBoardKey" @dragover.prevent @drop="dropBlock"><VueFlow :min-zoom="0.05" v-model:nodes="flowNodes" v-model:edges="flowEdges" :nodes-draggable="editable" :nodes-connectable="editable" :elements-selectable="true" :delete-key-code="null" fit-view-on-init @nodes-initialized="focusInsertedNode" @connect="connect" @node-click="selectedNode=$event.node.id; selectedEdge=null; inspectSelection()" @edge-click="selectedEdge=$event.edge.id; selectedNode=null; inspectSelection()" @pane-click="selectedNode=null; selectedEdge=null" @nodes-change="changes => onCanvasSelect(changes, 'node')" @edges-change="changes => onCanvasSelect(changes, 'edge')"><Background pattern-color="#8b95a8" :gap="20" :size="1" /><CanvasControls :language="lang" /><template #edge-routed="edgeProps"><RoutedEdge v-bind="edgeProps" /></template><template #node-hardware="{ data }"><div class="hardware-node"><div class="node-header" :class="{ 'has-custom-color': !!safeHexColor(data.block.color) }" :style="headerStyle(data.block.color)"><span class="node-symbol"><BlockSymbol :block="data.block" :icons="categoryIconMap" class="icon-node" /></span><strong>{{ data.block.name }}</strong><span v-if="data.block.design_block_kicad || hasNotes(data.block) || outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)" class="node-badges"><SchematicDownload :url="data.block.design_block_kicad" :language="lang" badge /><span v-if="hasNotes(data.block)" class="node-badge notes" role="img" :aria-label="t('blockHasNotes').replace('{preview}', notePreview(data.block))" :title="t('blockHasNotes').replace('{preview}', notePreview(data.block))"><ChatBubbleLeftEllipsisIcon class="ui-icon" aria-hidden="true" /></span><span v-if="outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)" class="node-badge outdated" role="img" :aria-label="t('blockOutdated').replace('{current}', String(data.libraryVersion)).replace('{latest}', String(outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)))" :title="t('blockOutdated').replace('{current}', String(data.libraryVersion)).replace('{latest}', String(outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)))"><ArrowUpCircleIcon class="ui-icon" aria-hidden="true" /></span></span></div><div class="node-model">{{ data.block.model || data.block.function }}</div><div v-for="port in data.block.ports" :key="port.id" class="node-port"><Handle v-if="port.direction !== 'out'" :id="port.id" type="target" :position="Position.Left" :style="safePortColor(port.color) ? { backgroundColor: port.color } : undefined" /><span>{{ port.label }}</span><em>{{ port.protocol }}</em><Handle v-if="port.direction !== 'in'" :id="port.id" type="source" :position="Position.Right" :style="safePortColor(port.color) ? { backgroundColor: port.color } : undefined" /></div></div></template></VueFlow><div v-if="!diagram.nodes.length" class="canvas-hint"><CpuChipIcon class="ui-icon icon-empty" aria-hidden="true" /><p v-if="editable">{{ t('insertHint') }}</p>
                 <button v-if="editable && paletteCollapsed" class="secondary" @click="togglePalette"><PlusIcon class="ui-icon" aria-hidden="true" />{{ t('showBlocks') }}</button>
               </div>
               <button v-if="smallScreen && (selectedNode || selectedEdge) && inspectorCollapsed" class="secondary board-selection" @click="panel='properties'; showInspector()">
@@ -1084,7 +1219,7 @@ onMounted(async () => {
                   <p class="hint">{{ t('shareExpiryHint') }}</p>
                 </template>
                 <button v-if="projectOwner || project.visibility==='public'" class="secondary wide" :disabled="shareBlocked" @click="shareProject()"><ShareIcon class="ui-icon" aria-hidden="true" /> {{ t('share') }}</button><button v-if="projectOwner || project.visibility==='public'" class="secondary wide" :disabled="shareBlocked" @click="shareProject(true)"><CodeBracketIcon class="ui-icon" aria-hidden="true" /> {{ t('embedHtml') }}</button><p v-if="projectSettingsDirty" class="hint">{{ t('saveBeforeSharing') }}</p><label v-if="shareUrl">{{ t('shareLink') }}<input :value="shareUrl" readonly @focus="($event.target as HTMLInputElement).select()"></label><div v-if="embedCode && !projectSettingsDirty" class="embed-code"><label>{{ t('embedHtml') }}<textarea :value="embedCode" readonly rows="7" spellcheck="false" @focus="($event.target as HTMLTextAreaElement).select()"></textarea></label><p class="hint">{{ t('embedHint') }}</p><p v-if="project.visibility==='private'" class="hint">{{ t('embedPrivateHint') }}</p></div><button v-if="projectOwner && project.visibility==='private'" class="link-button" :disabled="busy || !shareReady" @click="revokeShare">{{ t('revokeLink') }}</button></div><div class="sync-section"><div class="section-heading"><h3>{{ t('sync') }}</h3></div><p v-if="!project.sync_repository" class="hint">{{ t('syncNotConfigured') }}</p><div v-for="job in projectSyncJobs" :key="job.created_at + job.revision" class="version-row"><span>v{{ job.revision }} · {{ job.target_repository }}</span><small >{{ job.status }}{{ job.error ? ' · ' + githubMessage(job.error, lang) : '' }}</small></div></div><div class="settings-history"><ProjectMembers v-if="projectOwner && project" :key="user?.id + ':' + user?.role + ':' + project.id" :project-id="project.id" :language="lang" /><p v-if="!editable" class="hint">{{ t('readOnlyProject') }}</p><h3>{{ t('settingsHistory') }}</h3><div v-for="item in projectSettingsHistory" :key="item.id" class="history-item"><small>{{ item.author || t('sugarUser') }} · {{ new Date(item.created_at).toLocaleString(lang) }}</small><p>{{ item.before.visibility }} → {{ item.after.visibility }} · {{ item.before.sync_repository || '—' }} → {{ item.after.sync_repository || '—' }}</p></div><button v-if="settingsHistoryCursor" class="secondary wide" :disabled="busy || settingsHistoryLoading" @click="moreSettingsHistory">{{ t('loadMoreSettingsHistory') }}</button><p class="hint" role="status">{{ t('settingsHistoryLoaded').replace('{count}', String(projectSettingsHistory.length)) }}</p></div></div>
-              <div v-else-if="panel==='history'" class="inspector-content"><h2>{{ t('history') }}</h2><p v-if="!revisions.length" class="hint">{{ t('emptyHistory') }}</p><div v-for="r in revisions" :key="r.revision" class="history-item"><div><strong>v{{ r.revision }}</strong><small>{{ new Date(r.created_at).toLocaleString(lang) }}</small></div><p>{{ r.summary }}</p><small>{{ r.author || t('sugarUser') }}</small><button v-if="editable && r.revision !== project.revision" class="link-button" @click="restoreRevision(r.revision!)">{{ t('restore') }}</button></div><button v-if="revisionsCursor" class="secondary wide" :disabled="busy || revisionsLoading" @click="moreRevisions">{{ t('loadMoreRevisions') }}</button><p class="hint" role="status">{{ t('revisionsLoaded').replace('{count}', String(revisions.length)) }}</p><div class="compare-box"><h3>{{ t('compare') }}</h3><select v-model.number="compareFrom"><option :value="null">—</option><option v-for="r in revisions" :key="r.revision" :value="r.revision">v{{ r.revision }}</option></select><select v-model.number="compareTo"><option :value="null">—</option><option v-for="r in revisions" :key="r.revision" :value="r.revision">v{{ r.revision }}</option></select><button class="secondary wide" @click="compareRevisions">{{ t('compare') }}</button><DocumentLimitsHint kind="comparison" :language="lang" /><pre v-if="diffText" class="diff">{{ diffText }}</pre></div></div><EditorHelp v-if="panel==='help'" :language="lang" @privacy="openPrivacy" />
+              <div v-else-if="panel==='history'" class="inspector-content"><h2>{{ t('history') }}</h2><p v-if="!revisions.length" class="hint">{{ t('emptyHistory') }}</p><div v-for="r in revisions" :key="r.revision" class="history-item"><div><strong>v{{ r.revision }}</strong><small>{{ new Date(r.created_at).toLocaleString(lang) }}</small></div><p>{{ r.summary }}</p><small>{{ r.author || t('sugarUser') }}</small><button v-if="editable && r.revision !== project.revision" class="link-button" @click="restoreRevision(r.revision!)">{{ t('restore') }}</button></div><button v-if="revisionsCursor" class="secondary wide" :disabled="busy || revisionsLoading" @click="moreRevisions">{{ t('loadMoreRevisions') }}</button><p class="hint" role="status">{{ t('revisionsLoaded').replace('{count}', String(revisions.length)) }}</p><div class="compare-box"><h3>{{ t('compare') }}</h3><select v-model.number="compareFrom"><option :value="null">—</option><option v-for="r in revisions" :key="r.revision" :value="r.revision">v{{ r.revision }}</option></select><select v-model.number="compareTo"><option :value="null">—</option><option v-for="r in revisions" :key="r.revision" :value="r.revision">v{{ r.revision }}</option></select><button class="secondary wide" @click="compareRevisions">{{ t('compare') }}</button><DocumentLimitsHint kind="comparison" :language="lang" /><pre v-if="diffText" class="diff">{{ diffText }}</pre></div></div><EditorHelp @shortcuts="showShortcuts" v-if="panel==='help'" :language="lang" @privacy="openPrivacy" />
             </aside></div>
         </template>
         <LibraryPage

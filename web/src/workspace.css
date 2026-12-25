@@ -163,3 +163,6 @@
 .editor-main .palette .catalog-toggle { min-height: 44px; }
 .editor-main .inspector-content .hint { font-size: 13px; line-height: 1.5; }
 .editor-main .inspector .tabs button { font-size: 12px; }
+@media (max-width: 1199px) {
+  .board-header .header-actions button.shortcut-trigger { display: none; }
+}
