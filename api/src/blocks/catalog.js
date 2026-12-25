@@ -8,7 +8,7 @@ export function catalogPreview(block, version) {
     subcategory: block.subcategory || null,
     model: block.model || '',
     function: block.function || '',
-    port_terms: block.ports.flatMap(port => [port.id, port.label, port.protocol]).join(' '),
+    port_terms: block.ports.flatMap(port => [port.id, port.label, port.protocol, ...(port.compatibleWith || [])]).join(' '),
     image: block.image || null,
     has_schematic: !!schematicUrlId(block.design_block_kicad),
   }

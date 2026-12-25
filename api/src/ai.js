@@ -45,7 +45,7 @@ function cleanProperties(value) {
   return typeof value === 'string' && /^(data:image\/|https?:\/\/[^/]*@)/i.test(value) ? '[omitted]' : value
 }
 export function projectContext(snapshot) {
-  return { name: snapshot.name, nodes: snapshot.nodes.map(n => ({ id: n.id, block: { name: n.block.name, function: n.block.function, model: n.block.model, properties: cleanProperties(n.block.properties || {}), ports: n.block.ports.map(p => ({ id: p.id, label: p.label, protocol: p.protocol, direction: p.direction, maxConnections: p.maxConnections })) } })), edges: snapshot.edges.map(e => ({ id: e.id, source: e.source, target: e.target, sourcePort: e.sourcePort, targetPort: e.targetPort })) }
+  return { name: snapshot.name, nodes: snapshot.nodes.map(n => ({ id: n.id, block: { name: n.block.name, function: n.block.function, model: n.block.model, properties: cleanProperties(n.block.properties || {}), ports: n.block.ports.map(p => ({ id: p.id, label: p.label, protocol: p.protocol, compatibleWith: p.compatibleWith, direction: p.direction, maxConnections: p.maxConnections })) } })), edges: snapshot.edges.map(e => ({ id: e.id, source: e.source, target: e.target, sourcePort: e.sourcePort, targetPort: e.targetPort })) }
 }
 export function fingerprint(snapshot) {
   const stable = value => Array.isArray(value) ? value.map(stable) : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(k => [k, stable(value[k])])) : value

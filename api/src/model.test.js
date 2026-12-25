@@ -101,11 +101,41 @@ test('connection errors name the block and port and say how to fix them, in both
   const project = (edges, source, target) => stringify({ name: 'x', nodes: [{ id: 'a', position: { x: 0, y: 0 }, block: block('MCU', source) }, { id: 'b', position: { x: 1, y: 1 }, block: block('IMU', target) }], edges })
   const edge = { id: 'e', source: 'a', target: 'b', sourcePort: 's', targetPort: 't' }
   assert.throws(() => validateProject(project([edge], [{ id: 's', label: 'SPI', protocol: 'SPI', direction: 'out' }], [{ id: 't', label: 'I2C', protocol: 'I2C', direction: 'in' }])),
-    /Protocolos incompatibles: SPI y I2C\. Conecta puertos del mismo protocolo \(MCU · SPI → IMU · I2C\) \/ Incompatible protocols/)
+    /Protocolos incompatibles: SPI y I2C\. Usa el mismo protocolo o configura compatibleWith \(MCU · SPI → IMU · I2C\) \/ Incompatible protocols/)
   assert.throws(() => validateProject(project([edge], [{ id: 's', label: 'MOSI', protocol: 'SPI', direction: 'in' }], [{ id: 't', label: 'SPI', protocol: 'SPI', direction: 'in' }])),
     /Dirección de puertos incompatible \(MCU · MOSI: in → IMU · SPI: in\)\. Conecta desde una salida .* \/ Incompatible port direction/)
   assert.throws(() => validateProject(project([edge, { ...edge, id: 'f' }], [{ id: 's', label: '5V', protocol: 'POWER', direction: 'out' }], [{ id: 't', label: 'VIN', protocol: 'POWER', direction: 'in', maxConnections: 1 }])),
     /Límite de conexiones excedido: IMU · VIN admite 1\. Quita una conexión .* \/ Connection limit exceeded/)
   assert.throws(() => validateProject(project([{ ...edge, targetPort: 'missing' }], [{ id: 's', label: 'SPI', protocol: 'SPI', direction: 'out' }], [{ id: 't', label: 'SPI', protocol: 'SPI', direction: 'in' }])),
     /puerto inexistente \(IMU · missing\); revisa sourcePort y targetPort/)
+})
+
+test('protocol exceptions match a primary protocol on either endpoint and retain direction and connection limits', () => {
+  const output = { id: 'sw', label: 'VOUT', direction: 'out', protocol: 'POWER' }
+  const input = { id: 'adc', label: 'ADC', direction: 'in', protocol: 'ANALOG', maxConnections: 1 }
+  const edge = { id: 'e', source: 'switch', sourcePort: 'sw', target: 'sensor', targetPort: 'adc' }
+  const doc = { name: 'Power monitor', nodes: [node('switch', { ...controller, ports: [output] }), node('sensor', { ...sensor, ports: [input] })], edges: [edge] }
+  const check = () => validateProject(stringify(doc))
+  assert.throws(check, /Protocolos incompatibles/)
+  input.compatibleWith = ['GPIO', ' POWER ']
+  assert.equal(check().nodes[1].block.ports[0].protocol, 'ANALOG')
+  input.compatibleWith = ['GPIO', 'power']
+  output.compatibleWith = ['GPIO']
+  assert.throws(check, /Protocolos incompatibles/)
+  output.compatibleWith = ['ANALOG']
+  assert.equal(check().edges.length, 1)
+  input.direction = 'out'
+  assert.throws(check, /Dirección de puertos incompatible/)
+  input.direction = 'bidirectional'
+  doc.edges.push({ ...edge, id: 'e2' })
+  assert.throws(check, /Límite de conexiones/)
+})
+
+test('compatibleWith accepts custom protocols and rejects malformed or redundant entries', () => {
+  const check = compatibleWith => validateBlock(stringify({ ...sensor, ports: [{ ...sensor.ports[0], compatibleWith }] }))
+  assert.deepEqual(check(['acme bus', 'UART']).ports[0].compatibleWith, ['acme bus', 'UART'])
+  assert.deepEqual(check([]).ports[0].compatibleWith, [])
+  for (const value of [null, 'POWER', {}, [5], [' '], ['I2C'], ['PWM', ' PWM '], ['á'.repeat(201)]]) {
+    assert.throws(() => check(value), /compatibleWith/)
+  }
 })

@@ -114,12 +114,27 @@ function validateBlockValue(b) {
     boundedText(p.id, documentLimits.identifierBytes, 'Identificador / Identifier')
     boundedText(p.label, documentLimits.nameBytes, 'Etiqueta / Label')
     boundedText(p.protocol, documentLimits.protocolBytes, 'Protocolo / Protocol')
+    if ('compatibleWith' in p) {
+      if (!Array.isArray(p.compatibleWith)) fail('compatibleWith debe ser una lista / compatibleWith must be a list')
+      const protocols = new Set([p.protocol.trim()])
+      for (const name of p.compatibleWith) {
+        if (!string(name) || protocols.has(name.trim())) fail('compatibleWith requiere protocolos adicionales sin repetir / Use distinct additional protocols in compatibleWith')
+        boundedText(name, documentLimits.protocolBytes, 'compatibleWith')
+        protocols.add(name.trim())
+      }
+    }
     if (ids.has(p.id)) fail(`Puerto duplicado: ${p.id}`)
     ids.add(p.id)
     if ('color' in p && (typeof p.color !== 'string' || !/^#[0-9A-Fa-f]{6}$/.test(p.color))) fail('color debe ser RGB hexadecimal, por ejemplo "#FF0000"')
     if (p.maxConnections != null && (!Number.isInteger(p.maxConnections) || p.maxConnections < 1)) fail('maxConnections debe ser un entero positivo')
   }
   return b
+}
+
+function protocolsMatch(a, b) {
+  const left = a.protocol.trim(), right = b.protocol.trim()
+  return left === right || a.compatibleWith?.some(name => name.trim() === right) ||
+    b.compatibleWith?.some(name => name.trim() === left)
 }
 
 export function validateProject(text) {
@@ -149,7 +164,7 @@ export function validateProject(text) {
     const ap = a.block.ports.find(x => x.id === e.sourcePort), bp = b.block.ports.find(x => x.id === e.targetPort)
     const where = (node, port) => `${node.block.name} · ${port?.label || port?.id || '?'}`
     if (!ap || !bp) fail(`La conexión referencia un puerto inexistente (${!ap ? `${a.block.name} · ${e.sourcePort}` : `${b.block.name} · ${e.targetPort}`}); revisa sourcePort y targetPort en el YAML / The connection references a missing port; check sourcePort and targetPort in the YAML`)
-    if (ap.protocol.trim() !== bp.protocol.trim()) fail(`Protocolos incompatibles: ${ap.protocol} y ${bp.protocol}. Conecta puertos del mismo protocolo (${where(a, ap)} → ${where(b, bp)}) / Incompatible protocols: ${ap.protocol} and ${bp.protocol}. Connect ports that use the same protocol`)
+    if (!protocolsMatch(ap, bp)) fail(`Protocolos incompatibles: ${ap.protocol} y ${bp.protocol}. Usa el mismo protocolo o configura compatibleWith (${where(a, ap)} → ${where(b, bp)}) / Incompatible protocols: ${ap.protocol} and ${bp.protocol}. Use the same protocol or configure compatibleWith`)
     if (ap.direction === 'in' || bp.direction === 'out') fail(`Dirección de puertos incompatible (${where(a, ap)}: ${ap.direction} → ${where(b, bp)}: ${bp.direction}). Conecta desde una salida (out) o bidireccional hacia una entrada (in) o bidireccional / Incompatible port direction. Connect from an output (out) or bidirectional port to an input (in) or bidirectional port`)
     for (const [id, port] of [[a.id, ap], [b.id, bp]]) {
       const key = `${id}:${port.id}`, count = (counts.get(key) || 0) + 1

@@ -1,5 +1,5 @@
 // Getting-started and editor help (#26). Statements must match the real editor behavior and the
-// connection rules enforced by api/src/model.js (same protocol, direction, maxConnections).
+// connection rules enforced by api/src/model.js (protocol compatibility, direction, maxConnections).
 type Language = 'es' | 'en'
 export type HelpSection = { id: string; heading: string; items: string[]; example?: string }
 
@@ -50,7 +50,7 @@ export const editorHelp: Record<Language, { title: string; sections: HelpSection
       ] },
       { id: 'connections', heading: 'Conexiones', items: [
         'Arrastra desde un puerto de salida o bidireccional hasta uno de entrada o bidireccional.',
-        'Los dos puertos deben usar el mismo protocolo; si no, Sugar explica por qué rechaza la conexión.',
+        'Los protocolos deben coincidir o un puerto debe admitir el protocolo principal del otro. En Propiedades o en la biblioteca, abre el puerto y añade protocolos compatibles (compatibleWith). Esto no comprueba los niveles eléctricos.',
         'Selecciona una línea y arrastra sus puntos para cambiar el recorrido. Sin ratón, añade la conexión en el panel YAML.',
       ] },
       { id: 'yaml', heading: 'YAML', items: [
@@ -84,7 +84,7 @@ export const editorHelp: Record<Language, { title: string; sections: HelpSection
       ] },
       { id: 'connections', heading: 'Connections', items: [
         'Drag from an output or bidirectional port to an input or bidirectional port.',
-        'Both ports must use the same protocol; otherwise Sugar explains why it rejects the connection.',
+        'Protocols must match or one port must allow the other’s main protocol. In Properties or the library, expand a port to add compatible protocols (compatibleWith). This does not check electrical levels.',
         'Select a line and drag its handles to change its route. Without a mouse, add the connection in the YAML panel.',
       ] },
       { id: 'yaml', heading: 'YAML', items: [
