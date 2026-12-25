@@ -7,8 +7,9 @@ async function check(browser, width) {
   const page = await browser.newPage({ viewport: { width, height: 840 } })
   page.setDefaultTimeout(4000)
   const block = { name: 'Sensor', function: 'Demo', ports: [{ id: 'adc', label: 'ADC', protocol: 'ANALOG', direction: 'in' }] }
-  const yaml = YAML.stringify({ name: 'Demo', nodes: [{ id: 'adc', position: { x: 0, y: 0 }, block }], edges: [] })
-  const project = { id: 'f6a5b219-2bab-4620-88ad-9a66c3cf0d82', name: 'Demo', revision: 1, yaml,
+  const name = width === 1440 ? 'Demo' : 'Sensor magnético ESP32-C3 con un nombre de proyecto largo'
+  const yaml = YAML.stringify({ name, nodes: [{ id: 'adc', position: { x: 0, y: 0 }, block }], edges: [] })
+  const project = { id: 'f6a5b219-2bab-4620-88ad-9a66c3cf0d82', name, revision: 1, yaml,
     visibility: 'private', permissions: { canEdit: true, role: 'owner' } }
   const routes = {
     '/me': { role: 'dev', id: '22ff1d19-878b-42da-bd27-ac4caaee99bb', language: 'es', theme: width === 390 ? 'dark' : 'light', email: 'demo@example.invalid' },
@@ -34,7 +35,13 @@ async function check(browser, width) {
   await page.locator('.vue-flow__node').waitFor()
   await state('projectSaved')
   const box = await cloud.boundingBox()
-  assert.ok(box.width >= 44 && box.x + box.width <= width)
+  const title = await page.locator('.project-identity .breadcrumb strong').boundingBox()
+  assert.ok(title.width > 0 && Math.abs(title.x + title.width - box.x) < 1)
+  assert.ok(box.width >= 44 && box.height >= 44 && box.x + box.width <= width)
+  assert.ok(await cloud.evaluate(el => {
+    const style = getComputedStyle(el)
+    return style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.borderWidth === '0px'
+  }))
   await key('Control+a')
   await key('ArrowRight')
   await state('savePending')

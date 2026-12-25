@@ -1338,9 +1338,30 @@ onMounted(async () => {
         <button class="brand-lockup" aria-label="Sugar" @click="page='projects'; loadBasics()"><img src="/sugar-mark.png" alt="" width="32" height="32"><span>Sugar</span></button>
         <NewsBell v-if="page !== 'editor'" :key="user.id" :language="lang" />
         <div v-if="page==='editor' && project" class="sugar-project-toolbar">
-          <div class="breadcrumb">
-            <button @click="page='projects'; loadBasics()">{{ t('projects') }}</button><span>/</span>
-            <strong :title="diagram.name">{{ diagram.name }}</strong><span class="revision-pill">v{{ project.revision }}</span>
+          <div class="project-identity">
+            <div class="breadcrumb">
+              <button @click="page='projects'; loadBasics()">{{ t('projects') }}</button><span>/</span>
+              <strong :title="diagram.name">{{ diagram.name }}</strong>
+            </div>
+            <details v-if="editable" ref="saveMenu" class="board-save">
+              <summary class="save-cloud" :data-state="saveState" :title="saveLabel" :aria-label="saveLabel">
+                <svg viewBox="0 0 32 28" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M9 24a7 7 0 0 1-1.6-13.8A9 9 0 0 1 25 11a6.6 6.6 0 0 1-1.6 13Z"/>
+                  <path v-if="saveState === 'projectSaved'" d="m11.5 14.5 3.2 3.2 6-6.4"/>
+                  <path v-else-if="saveState === 'savingProject'" class="save-spin" d="M16 10a4.5 4.5 0 1 1-4.5 4.5"/>
+                  <path v-else-if="saveState === 'saveFailed' || saveState === 'revisionConflict'" d="M16 10v5m0 4v.1"/>
+                  <path v-else d="M16 19v-9m-4 4 4-4 4 4"/>
+                </svg>
+              </summary>
+              <form @submit.prevent="closeMenus(); saveProject()">
+                <strong>{{ diagram.name }} · v{{ project.revision }}</strong>
+                <div class="save-description" :data-state="saveState">{{ t(saveState) }}</div>
+                <label>{{ t('summary') }}<input v-model="changeSummary" :placeholder="t('optionalSummary')" /></label>
+                <button class="primary wide" :disabled="busy || savingProject || yamlDirty || !!pendingDraft || !!saveConflict">{{ t('save') }}</button>
+              </form>
+            </details>
+            <span v-if="editable" class="sr-only" role="status" aria-atomic="true">{{ t(saveState) }}</span>
+            <span class="revision-pill">v{{ project.revision }}</span>
           </div>
           <div class="header-actions">
             <button class="secondary shortcut-trigger" :title="t('keyboardShortcuts') + ' (?)'" :aria-label="t('keyboardShortcuts')" @click="showShortcuts"><QuestionMarkCircleIcon class="ui-icon" aria-hidden="true" /></button>
@@ -1361,24 +1382,6 @@ onMounted(async () => {
                 <button @click="exportImage('png')">{{ t('png') }}</button>
               </div>
             </details>
-            <details v-if="editable" ref="saveMenu" class="board-save">
-              <summary class="secondary save-cloud" :data-state="saveState" :title="saveLabel" :aria-label="saveLabel">
-                <svg viewBox="0 0 32 28" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M9 24a7 7 0 0 1-1.6-13.8A9 9 0 0 1 25 11a6.6 6.6 0 0 1-1.6 13Z"/>
-                  <path v-if="saveState === 'projectSaved'" d="m11.5 14.5 3.2 3.2 6-6.4"/>
-                  <path v-else-if="saveState === 'savingProject'" class="save-spin" d="M16 10a4.5 4.5 0 1 1-4.5 4.5"/>
-                  <path v-else-if="saveState === 'saveFailed' || saveState === 'revisionConflict'" d="M16 10v5m0 4v.1"/>
-                  <path v-else d="M16 19v-9m-4 4 4-4 4 4"/>
-                </svg>
-              </summary>
-              <form @submit.prevent="closeMenus(); saveProject()">
-                <strong>{{ diagram.name }} · v{{ project.revision }}</strong>
-                <div class="save-description" :data-state="saveState">{{ t(saveState) }}</div>
-                <label>{{ t('summary') }}<input v-model="changeSummary" :placeholder="t('optionalSummary')" /></label>
-                <button class="primary wide" :disabled="busy || savingProject || yamlDirty || !!pendingDraft || !!saveConflict">{{ t('save') }}</button>
-              </form>
-            </details>
-            <span v-if="editable" class="sr-only" role="status" aria-atomic="true">{{ t(saveState) }}</span>
           </div>
         </div>
         <span v-else-if="page !== 'projects'" class="topbar-caption">{{ t('welcomeSub') }}</span></header>
