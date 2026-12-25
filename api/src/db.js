@@ -1,3 +1,4 @@
+import { initLibraryReferences } from './projects/library-references.js'
 import { initNews } from './news/repository.js'
 import { migrateBlockCatalog } from './blocks/catalog.js'
 import { initCollectionMetadata } from './shared/collection-metadata.js'
@@ -156,5 +157,6 @@ export async function initDb() {
   await initSchematicsDb(q)
   await migrateBlockCatalog(q, transaction)
   await initCollectionMetadata(q)
+  await initLibraryReferences(q, transaction)
   await initTotalStorage(q, transaction)
 }

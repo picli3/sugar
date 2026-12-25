@@ -8,7 +8,7 @@ import { repositorySettings } from './validation.js'
 import { revisionPageInput, revisionPageResult, bigintPageInput, identifierPageInput, identifierPageResult } from '../shared/pagination.js'
 import { projectPageInput, projectPageResult } from './pagination.js'
 
-export function createProjectService({ projects, transaction, storage, enqueue, categoryIcons, replaceEmbeddedImages, attachImages = async () => {}, attachSchematics = async () => {}, syncTargets }) {
+export function createProjectService({ projects, recordLibraryReferences, libraryUpdates, transaction, storage, enqueue, categoryIcons, replaceEmbeddedImages, attachImages = async () => {}, attachSchematics = async () => {}, syncTargets }) {
   const get = async (id, user, options, tx, lock = false) => {
     const project = requireProjectAccess(await projects.find(id, user.id, tx, lock), user, options)
     return person({ ...project, permissions: projectPermissions(project, user) }, user, 'creator')
@@ -21,7 +21,10 @@ export function createProjectService({ projects, transaction, storage, enqueue, 
   const write = (id, action) => storage ? storage.write('project', id, action) : transaction(action)
   return {
     get,
-    browse: (user, query) => projects.browse(user, query),
+    async browse(user, query) {
+      const page = await projects.browse(user, query)
+      return libraryUpdates ? libraryUpdates(page, user) : page
+    },
     async icons(id, user, query = {}) {
       const project = await get(id, user), base = query.baseRevision
       if (Object.keys(query).some(key => key !== 'baseRevision') || (base !== undefined && (typeof base !== 'string' || !/^[1-9]\d{0,9}$/.test(base) || Number(base) > 2147483647))) error(400, 'Revisión de contexto inválida / Invalid context revision')
@@ -90,6 +93,7 @@ export function createProjectService({ projects, transaction, storage, enqueue, 
         await projects.create(id, project.name, yaml, user.id, tx)
         await attachImages(yaml, 'project', id, user, tx)
         await attachSchematics(project, 'project', id, user, tx)
+        await recordLibraryReferences?.(tx, id, 1, project)
         await projects.addRevision(id, 1, yaml, user.id, summary, tx)
       })
       return { id, revision: 1 }
@@ -161,6 +165,7 @@ export function createProjectService({ projects, transaction, storage, enqueue, 
         const revision = saved.revision
         await attachImages(yaml, 'project', id, user, tx)
         await attachSchematics(project, 'project', id, user, tx)
+        await recordLibraryReferences?.(tx, id, revision, project)
         await projects.addRevision(id, revision, yaml, user.id, summary, tx)
         if (current.sync_repository) await enqueue('project', id, revision, yaml, tx, { repository: current.sync_repository, branch: current.sync_branch })
         return revision
@@ -204,6 +209,7 @@ export function createProjectService({ projects, transaction, storage, enqueue, 
         const revision = saved.revision
         await attachImages(yaml, 'project', id, user, tx)
         await attachSchematics(doc, 'project', id, user, tx)
+        await recordLibraryReferences?.(tx, id, revision, doc)
         await projects.addRevision(id, revision, yaml, user.id, `Restaurada revisión ${wanted}`, tx)
         if (current.sync_repository) await enqueue('project', id, revision, yaml, tx, { repository: current.sync_repository, branch: current.sync_branch })
         return revision

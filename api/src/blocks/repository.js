@@ -48,7 +48,7 @@ export function createBlockRepository(query) {
     },
     // Current versions of the readable, untrashed blocks among `ids` (#33). Unreadable ones are omitted.
     async latestVersions(ids, user) {
-      return (await query(`SELECT id,latest_version FROM blocks WHERE id=ANY($1::uuid[]) AND deleted_at IS NULL
+      return (await query(`SELECT id,latest_version,left(name,80) AS name FROM blocks WHERE id=ANY($1::uuid[]) AND deleted_at IS NULL
         AND (owner_id IS NULL OR owner_id=$2 OR $3='Admin')`, [ids, user.id, user.role])).rows
     },
     async find(id, execute = query, lock = false) {

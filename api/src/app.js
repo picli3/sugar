@@ -1,3 +1,4 @@
+import { createLibraryUpdates, recordLibraryReferences } from './projects/library-references.js'
 import { registerNews } from './news/routes.js'
 import { createSchematicRepository } from './schematics/repository.js'
 import { createSchematicService } from './schematics/service.js'
@@ -97,11 +98,13 @@ export function createApp({ q, transaction, secret, enqueue, syncOne, callProvid
   const schematics = createSchematicService(createSchematicRepository(q))
   const images = createImageService(createImageRepository(q), imageStorage)
   const migrateEmbeddedImages = (yaml, kind, tx, options) => replaceEmbeddedImages(yaml, kind, tx, { ...options, storage: imageStorage })
+  const blockRepository = createBlockRepository(q)
   const projects = createProjectService({
+    recordLibraryReferences, libraryUpdates: createLibraryUpdates(q, blockRepository),
     projects: createProjectRepository(q), transaction, enqueue, syncTargets: github.targets, storage: documentStorage,
     categoryIcons: yaml => projectCategoryIcons(yaml, q), replaceEmbeddedImages: migrateEmbeddedImages, attachImages: images.attach, attachSchematics: schematics.attach,
   })
-  const blocks = createBlockService({ blocks: createBlockRepository(q), transaction, storage: documentStorage, validateCategory, replaceEmbeddedImages: migrateEmbeddedImages, attachImages: images.attach, schematics })
+  const blocks = createBlockService({ blocks: blockRepository, transaction, storage: documentStorage, validateCategory, replaceEmbeddedImages: migrateEmbeddedImages, attachImages: images.attach, schematics })
   const sync = createProjectSyncService({ query: q, projects, targets: github.targets, synchronize: syncOne || (() => github.worker.tick()) })
 
   // Public endpoints must precede the session middleware, just as before.

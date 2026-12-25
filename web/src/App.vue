@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import './workspace.css'
 import { ViewColumnsIcon, LockClosedIcon, GlobeAltIcon } from '@heroicons/vue/24/outline'
+import ProjectUpdates from './ProjectUpdates.vue'
 import NewsBell from './NewsBell.vue'
 import type { AccountAction } from './userAccess'
 import { usePagedList } from './pagination'
@@ -966,6 +967,7 @@ onMounted(async () => {
                     </div>
                     <h2><button @click.stop="openProject(p.id)">{{ p.name }}</button></h2>
                     <p>{{ t('creator') }} · {{ p.creator || t('sugarUser') }}</p>
+                    <ProjectUpdates v-if="p.block_updates" :updates="p.block_updates" :language="lang" />
                     <div class="project-meta"><span>v{{ p.revision }}</span><time :datetime="p.updated_at" :title="t('modifiedAt')">{{ collectionDate(p.updated_at) }}</time></div>
                     <div class="card-bottom"><button class="link-button" @click.stop="openProjectWithSettings(p.id)"><Cog6ToothIcon class="ui-icon" aria-hidden="true" /> {{ t('projectSettings') }}</button><button v-if="admin || (accountEditable && p.created_by === user.id)" class="text-danger" :aria-label="t('moveToTrash') + ': ' + p.name" :title="t('moveToTrash')" @click.stop="deleteProject(p.id)"><TrashIcon class="ui-icon" aria-hidden="true" /></button><span v-else><ArrowTopRightOnSquareIcon class="ui-icon" aria-hidden="true" /></span></div></article></div>
           <div v-else class="collection-table-wrap projects-table"><table class="collection-table">
@@ -979,7 +981,9 @@ onMounted(async () => {
             <tbody><tr v-for="p in projects" :key="p.id">
               <td><button type="button" class="project-favorite" :aria-label="t('projectFavorite') + ': ' + p.name" :aria-pressed="p.favorite"
                 :title="t(p.favorite ? 'removeProjectFavorite' : 'addProjectFavorite')" :aria-disabled="busy || projectsLoading" @click="toggleProjectFavorite(p)"><StarIcon class="ui-icon" aria-hidden="true" /></button></td>
-              <td><button class="link-button collection-name" @click="openProject(p.id)">{{ p.name }}</button><small>{{ t('revision') }} {{ p.revision }} · {{ t(p.visibility === 'public' ? 'public' : 'private') }}</small></td>
+              <td><button class="link-button collection-name" @click="openProject(p.id)">{{ p.name }}</button><small>{{ t('revision') }} {{ p.revision }} · {{ t(p.visibility === 'public' ? 'public' : 'private') }}</small>
+                <ProjectUpdates v-if="p.block_updates" :updates="p.block_updates" :language="lang" />
+              </td>
               <td :data-label="t('createdAt')"><time :datetime="p.created_at">{{ collectionDate(p.created_at) }}</time></td>
               <td :data-label="t('modifiedAt')"><time :datetime="p.updated_at">{{ collectionDate(p.updated_at) }}</time></td>
               <td :data-label="t('size')" class="collection-size">{{ formatBytes(p.size_bytes, lang) }}</td>

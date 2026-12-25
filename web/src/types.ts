@@ -15,6 +15,9 @@ export type LibraryItem = { owner_id?: string | null; permissions?: { scope: 'ca
 export type Category = { owner_id?: string | null; permissions?: { scope: 'catalog' | 'personal'; canEdit: boolean }; id: string; slug: string; name: string; parent_id: string | null; icon: CategoryIconKey | null; deleted_at: string | null }
 export type ProjectItem = { permissions?: { role: 'owner' | 'editor' | 'reader'; canEdit: boolean; canManage: boolean }; category_icons?: CategoryIconMap; id: string; name: string; revision: number; yaml?: string; visibility: 'public' | 'private'; created_by: string | null; creator: string | null; created_at: string; sync_repository: string | null; sync_branch: string; settings_version: number }
 export type CollectionMetadata = { created_at: string; updated_at: string; size_bytes: number }
-export type ProjectListItem = ProjectItem & CollectionMetadata & { favorite: boolean }
+export type ProjectListItem = ProjectItem & CollectionMetadata & {
+  favorite: boolean
+  block_updates?: { count: number; names: string[]; more: number }
+}
 export type Revision = { revision?: number; version?: number; summary: string; created_at: string; author: string | null }
 export type GalleryImage = { id: string; name: string; mime: string; scope: 'personal' | 'catalog'; owner_id: string | null; url: string; creator: string; created_at: string; updated_at: string; size_bytes: number }
