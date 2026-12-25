@@ -30,6 +30,7 @@ import { schematicDownloadUrl, schematicMaxBytes } from './schematics'
 import { hasNotes, notePreview, outdatedVersion, uniqueLibraryIds } from './nodeBadges'
 import { clearUserDrafts, loadDraft, purgeExpiredDrafts, removeDraft, saveDraft, type Draft } from './drafts'
 import ShortcutDialog from './ShortcutDialog.vue'
+import { organizeBlocks, layoutBlocks } from './blockLayout'
 import { createDiagramHistory, editorCommand, copyFragment, pasteFragment, type DiagramFragment } from './editorCommands'
 import EditorHelp from './EditorHelp.vue'
 import { templateDiagram, templateIds, templateInfo, type TemplateId } from './projectTemplates'
@@ -212,7 +213,7 @@ const galleryImages = gallery.items, galleryCursor = gallery.cursor, galleryLoad
 const {
   screenToFlowCoordinate, fitView, zoomIn, zoomOut, zoomTo, removeSelectedElements, removeSelectedEdges,
   addSelectedEdges, findEdge, getSelectedNodes, getSelectedEdges, getNodes, getEdges,
-  addSelectedElements, nodesSelectionActive, multiSelectionActive, updateNode,
+  addSelectedElements, nodesSelectionActive, multiSelectionActive, updateNode, onNodesChange, applyNodeChanges, userSelectionRect, findNode,
 } = useVueFlow()
 const selectionModifiers = ['Shift', /Mac|iPhone|iPad|iPod/.test(navigator.platform) ? 'Meta' : 'Control']
 const panning = ref(false)
@@ -247,7 +248,26 @@ function closePanels() {
   paletteCollapsed.value = inspectorCollapsed.value = true
 }
 watch(smallScreen, closePanels)
+// Mirror selection synchronously so Vue Flow includes group members at drag start.
+onNodesChange(changes => {
+  if (page.value !== 'editor' || userSelectionRect.value) return
+  const groups = new Map<string, boolean>()
+  for (const change of changes) {
+    if (change.type !== 'select') continue
+    const group = findNode(change.id)?.data.groupId
+    if (group) groups.set(group, change.selected || groups.get(group) || false)
+  }
+  if (!groups.size) return
+  applyNodeChanges(getNodes.value.filter(n => groups.has(n.data.groupId)).map(n => ({
+    type: 'select', id: n.id, selected: groups.get(n.data.groupId)!,
+  })))
+  finishSelection()
+})
 function finishAreaSelection() {
+  const groups = new Set(getSelectedNodes.value.map(n => n.data.groupId).filter(Boolean))
+  if (groups.size) applyNodeChanges(getNodes.value.filter(n => groups.has(n.data.groupId)).map(n => ({
+    type: 'select', id: n.id, selected: true,
+  })))
   // Vue Flow also selects every incident edge, including those outside the box.
   // Copy and delete already derive connections from the final set of blocks.
   removeSelectedEdges(getSelectedEdges.value)
@@ -263,7 +283,7 @@ function finishSelection() {
   })
 }
 function inspectSelection(id: string, kind: 'node' | 'edge') {
-  if (multiSelectionActive.value) {
+  if (multiSelectionActive.value || (kind === 'node' && getSelectedNodes.value.length > 1)) {
     finishSelection()
     return
   }
@@ -424,7 +444,9 @@ async function loadLatestVersions() {
   try { const result = await api('/blocks/latest-versions', 'POST', { ids }); if (project.value?.id === current) latestVersions.value = result.versions || {} } catch { /* badges are advisory */ }
 }
 function graphFromDiagram(fit = true, selection = new Set<string>()) {
-  flowNodes.value = diagram.value.nodes.map(n => ({ id: n.id, selected: selection.has(n.id), type: 'hardware', position: { ...n.position }, data: { block: n.block, libraryId: n.libraryId, libraryVersion: n.libraryVersion } }))
+  flowNodes.value = diagram.value.nodes.map(n => ({ id: n.id, selected: selection.has(n.id), type: 'hardware',
+    draggable: n.positionLocked === true ? false : undefined,
+    position: { ...n.position }, data: { groupId: n.groupId, locked: n.positionLocked === true, block: n.block, libraryId: n.libraryId, libraryVersion: n.libraryVersion } }))
   flowEdges.value = diagram.value.edges.map(e => ({ id: e.id, selected: false, source: e.source, target: e.target, sourceHandle: e.sourcePort, targetHandle: e.targetPort, type: 'routed', domAttributes: { tabindex: 0 }, animated: false, label: findProtocol(e), data: { route: e.route, editable: editable.value, labelColor: edgeLabelColor(), color: findEdgeColor(e), bidirectional: isBidirectionalEdge(e) } }))
   if (fit) setTimeout(() => fitView({ padding: 0.1, maxZoom: 1 }), 50)
 }
@@ -677,7 +699,8 @@ function insertNode(node: DiagramNode) {
   diagram.value.nodes.push(node)
   flowNodes.value = [...flowNodes.value, {
     id: node.id, type: 'hardware', position: node.position, selected: true,
-    data: { block: node.block, libraryId: node.libraryId, libraryVersion: node.libraryVersion },
+    draggable: node.positionLocked ? false : undefined,
+    data: { locked: node.positionLocked, block: node.block, libraryId: node.libraryId, libraryVersion: node.libraryVersion },
   }]
   selectedNode.value = node.id
   selectedEdge.value = null
@@ -873,6 +896,14 @@ function navigateEditor(command: ReturnType<typeof editorCommand>, event: Keyboa
   closeMenus()
   return true
 }
+const groupedSelection = computed(() => getSelectedNodes.value.some(n => n.data.groupId))
+const lockedSelection = computed(() => getSelectedNodes.value.some(n => n.data.locked))
+function organizeSelection(action: 'group' | 'ungroup' | 'lock' | 'unlock') {
+  if (!editable.value || busy.value || yamlDirty.value || saveConflict.value || pendingDraft.value) return
+  const ids = new Set(getSelectedNodes.value.map(n => n.id))
+  const nodes = organizeBlocks(diagram.value.nodes, ids, action)
+  if (nodes !== diagram.value.nodes) replaceBoard({ ...diagram.value, nodes }, nodes.filter(n => ids.has(n.id)))
+}
 function onEditorKey(event: KeyboardEvent) {
   if (!board.value || page.value !== 'editor' || !project.value || document.querySelector('dialog[open]') ||
       event.defaultPrevented || event.isComposing || !(event.target instanceof Element)) return
@@ -911,14 +942,16 @@ function onEditorKey(event: KeyboardEvent) {
   if (event.target.closest('a,button,summary') && !['undo', 'redo'].includes(command || '')) return
   if (window.getSelection()?.toString() && ['copy', 'cut', 'all'].includes(command || '')) return
   const ids = new Set(getSelectedNodes.value.map(node => node.id))
-  if (ids.size && event.target === board.value && !event.altKey && !event.ctrlKey && !event.metaKey &&
+  if (ids.size && (event.target === board.value || event.target.closest('.vue-flow__node.selected')) && !event.altKey && !event.ctrlKey && !event.metaKey &&
       ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
-    // A group selected via Ctrl+A or Shift+click has canvas focus, not node focus.
+    // Handle arrows before Vue Flow so focused nodes respect position locks.
+    event.stopPropagation()
     event.preventDefault()
     const step = event.shiftKey ? 20 : 5
     const dx = event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0
     const dy = event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0
-    for (const { id, position } of getSelectedNodes.value) {
+    for (const { id, position, data } of getSelectedNodes.value) {
+      if (data.locked) continue
       updateNode(id, { position: { x: position.x + dx, y: position.y + dy } })
     }
     return
@@ -926,10 +959,23 @@ function onEditorKey(event: KeyboardEvent) {
   const count = ids.size + getSelectedEdges.value.length
   const groupFocused = count && (event.target === board.value || (count > 1 && board.value.contains(event.target)))
   const action = command ?? (groupFocused ? canvasShortcut(event, ids.size ? 'node' : 'edge') : null)
+  if (command && !ids.size && (event.altKey || ['group', 'ungroup', 'lock', 'spaceX', 'spaceY'].includes(command))) return
   if (!action || ((action === 'copy' || action === 'cut') && !ids.size)) return
   event.preventDefault()
   if (event.repeat && action !== 'undo' && action !== 'redo') return
   switch (action) {
+    case 'group':
+    case 'ungroup':
+    case 'lock':
+      organizeSelection(action)
+      break
+    case 'left': case 'right': case 'top': case 'bottom':
+    case 'centerX': case 'centerY': case 'spaceX': case 'spaceY': {
+      event.stopPropagation()
+      const sizes = new Map(getSelectedNodes.value.map(n => [n.id, n.dimensions]))
+      for (const [id, position] of layoutBlocks(diagram.value.nodes, sizes, action)) updateNode(id, { position })
+      break
+    }
     case 'undo':
     case 'redo': {
       const doc = editHistory.step(action === 'undo' ? -1 : 1)
@@ -1310,8 +1356,15 @@ onMounted(async () => {
           <DraftNotices :language="lang" :draft="pendingDraft" :revision="project.revision" :conflict="saveConflict" :busy="busy" @recover="recoverDraft" @discard="discardDraft" @keep-mine="keepMineAfterConflict" @load-server="loadServerAfterConflict" @download-mine="downloadMineAfterConflict" />
           <div class="editor-layout" @keydown.esc="closePanels" :class="{ 'palette-hidden': paletteCollapsed, 'inspector-hidden': inspectorCollapsed }" :style="{'--yaml-panel-width': yamlPanelWidth + 'px'}"><button v-if="smallScreen && (!paletteCollapsed || !inspectorCollapsed)" class="board-scrim" :aria-label="t('close')" @click="closePanels"></button>
             <aside id="block-palette" class="palette"><div class="section-heading"><h3>{{ t('blocks') }}</h3><span>{{ blocks.length }}</span></div><p class="hint">{{ t('dragHint') }}</p><BlockCatalogStatus :count="blocks.length" :status="catalogStatus" :failure="catalogFailure" :language="lang" @retry="blockCatalog.load" @refresh="blockCatalog.refresh" /><BlockCatalog :items="blocks" :complete="catalogStatus === 'complete'" :categories="categories" mode="palette" :editable="editable" :language="lang" @add="addCatalogBlock" @dragstart="dragStart" /><CategoryPagesControl :cursor="categoriesCursor" :loading="busy || categoriesLoading" :count="categories.length" :language="lang" @more="moreCategories" /></aside>
-            <div ref="board" class="canvas" :class="{ 'is-panning': panning, 'extending-selection': multiSelectionActive }" tabindex="-1" @click.capture="focusBoardSelection" @keydown.capture="onBoardKey" @dragover.prevent @drop="dropBlock"><VueFlow :min-zoom="0.05" :multi-selection-key-code="selectionModifiers" selection-key-code="Shift" @selection-end="finishAreaSelection" v-model:nodes="flowNodes" v-model:edges="flowEdges" :nodes-draggable="editable" :nodes-connectable="editable" :elements-selectable="true" :delete-key-code="null" fit-view-on-init @nodes-initialized="focusInsertedNode" @connect="connect" @node-click="inspectSelection($event.node.id, 'node')" @edge-click="inspectSelection($event.edge.id, 'edge')" @pane-click="selectedNode=null; selectedEdge=null" @nodes-change="changes => onCanvasSelect(changes, 'node')" @edges-change="changes => onCanvasSelect(changes, 'edge')"><Background pattern-color="#8b95a8" :gap="20" :size="1" /><CanvasControls :language="lang" /><template #edge-routed="edgeProps"><RoutedEdge v-bind="edgeProps" /></template><template #node-hardware="{ data }"><div class="hardware-node"><div class="node-header" :class="{ 'has-custom-color': !!safeHexColor(data.block.color) }" :style="headerStyle(data.block.color)"><span class="node-symbol"><BlockSymbol :block="data.block" :icons="categoryIconMap" class="icon-node" /></span><strong>{{ data.block.name }}</strong><span v-if="data.block.design_block_kicad || hasNotes(data.block) || outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)" class="node-badges"><SchematicDownload :url="data.block.design_block_kicad" :language="lang" badge /><span v-if="hasNotes(data.block)" class="node-badge notes" role="img" :aria-label="t('blockHasNotes').replace('{preview}', notePreview(data.block))" :title="t('blockHasNotes').replace('{preview}', notePreview(data.block))"><ChatBubbleLeftEllipsisIcon class="ui-icon" aria-hidden="true" /></span><span v-if="outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)" class="node-badge outdated" role="img" :aria-label="t('blockOutdated').replace('{current}', String(data.libraryVersion)).replace('{latest}', String(outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)))" :title="t('blockOutdated').replace('{current}', String(data.libraryVersion)).replace('{latest}', String(outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)))"><ArrowUpCircleIcon class="ui-icon" aria-hidden="true" /></span></span></div><div class="node-model">{{ data.block.model || data.block.function }}</div><div v-for="port in data.block.ports" :key="port.id" class="node-port"><Handle v-if="port.direction !== 'out'" :id="port.id" type="target" :position="Position.Left" :style="safePortColor(port.color) ? { backgroundColor: port.color } : undefined" /><span>{{ port.label }}</span><em>{{ port.protocol }}</em><Handle v-if="port.direction !== 'in'" :id="port.id" type="source" :position="Position.Right" :style="safePortColor(port.color) ? { backgroundColor: port.color } : undefined" /></div></div></template></VueFlow><div v-if="!diagram.nodes.length" class="canvas-hint"><CpuChipIcon class="ui-icon icon-empty" aria-hidden="true" /><p v-if="editable">{{ t('insertHint') }}</p>
+            <div ref="board" class="canvas" :class="{ 'is-panning': panning, 'extending-selection': multiSelectionActive }" tabindex="-1" @click.capture="focusBoardSelection" @keydown.capture="onBoardKey" @dragover.prevent @drop="dropBlock"><VueFlow :min-zoom="0.05" :multi-selection-key-code="selectionModifiers" selection-key-code="Shift" @selection-end="finishAreaSelection" v-model:nodes="flowNodes" v-model:edges="flowEdges" :nodes-draggable="editable" :nodes-connectable="editable" :elements-selectable="true" :delete-key-code="null" fit-view-on-init @nodes-initialized="focusInsertedNode" @connect="connect" @node-click="inspectSelection($event.node.id, 'node')" @edge-click="inspectSelection($event.edge.id, 'edge')" @pane-click="selectedNode=null; selectedEdge=null" @nodes-change="changes => onCanvasSelect(changes, 'node')" @edges-change="changes => onCanvasSelect(changes, 'edge')"><Background pattern-color="#8b95a8" :gap="20" :size="1" /><CanvasControls :language="lang" /><template #edge-routed="edgeProps"><RoutedEdge v-bind="edgeProps" /></template><template #node-hardware="{ data }"><div class="hardware-node"><div class="node-header" :class="{ 'has-custom-color': !!safeHexColor(data.block.color) }" :style="headerStyle(data.block.color)"><span class="node-symbol"><BlockSymbol :block="data.block" :icons="categoryIconMap" class="icon-node" /></span><strong>{{ data.block.name }}</strong><span v-if="data.groupId || data.locked || data.block.design_block_kicad || hasNotes(data.block) || outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)" class="node-badges">
+                  <span v-if="data.groupId" class="node-badge" :title="lang === 'es' ? 'Agrupado' : 'Grouped'"><ViewColumnsIcon class="ui-icon" /></span>
+                  <span v-if="data.locked" class="node-badge" :title="lang === 'es' ? 'Posición bloqueada' : 'Position locked'"><LockClosedIcon class="ui-icon" /></span>
+                  <SchematicDownload :url="data.block.design_block_kicad" :language="lang" badge /><span v-if="hasNotes(data.block)" class="node-badge notes" role="img" :aria-label="t('blockHasNotes').replace('{preview}', notePreview(data.block))" :title="t('blockHasNotes').replace('{preview}', notePreview(data.block))"><ChatBubbleLeftEllipsisIcon class="ui-icon" aria-hidden="true" /></span><span v-if="outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)" class="node-badge outdated" role="img" :aria-label="t('blockOutdated').replace('{current}', String(data.libraryVersion)).replace('{latest}', String(outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)))" :title="t('blockOutdated').replace('{current}', String(data.libraryVersion)).replace('{latest}', String(outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)))"><ArrowUpCircleIcon class="ui-icon" aria-hidden="true" /></span></span></div><div class="node-model">{{ data.block.model || data.block.function }}</div><div v-for="port in data.block.ports" :key="port.id" class="node-port"><Handle v-if="port.direction !== 'out'" :id="port.id" type="target" :position="Position.Left" :style="safePortColor(port.color) ? { backgroundColor: port.color } : undefined" /><span>{{ port.label }}</span><em>{{ port.protocol }}</em><Handle v-if="port.direction !== 'in'" :id="port.id" type="source" :position="Position.Right" :style="safePortColor(port.color) ? { backgroundColor: port.color } : undefined" /></div></div></template></VueFlow><div v-if="!diagram.nodes.length" class="canvas-hint"><CpuChipIcon class="ui-icon icon-empty" aria-hidden="true" /><p v-if="editable">{{ t('insertHint') }}</p>
                 <button v-if="editable && paletteCollapsed" class="secondary" @click="togglePalette"><PlusIcon class="ui-icon" aria-hidden="true" />{{ t('showBlocks') }}</button>
+              </div>
+              <div v-if="editable && (groupedSelection || lockedSelection)" class="selection-actions">
+                <button v-if="groupedSelection" class="secondary" :disabled="busy || yamlDirty || !!saveConflict || !!pendingDraft" @click="organizeSelection('ungroup')">{{ lang === 'es' ? 'Desagrupar' : 'Ungroup' }}</button>
+                <button v-if="lockedSelection" class="secondary" :disabled="busy || yamlDirty || !!saveConflict || !!pendingDraft" @click="organizeSelection('unlock')">{{ lang === 'es' ? 'Desbloquear' : 'Unlock' }}</button>
               </div>
               <button v-if="smallScreen && (selectedNode || selectedEdge) && inspectorCollapsed" class="secondary board-selection" @click="panel='properties'; showInspector()">
                 <WrenchScrewdriverIcon class="ui-icon" aria-hidden="true" /> {{ t('properties') }}

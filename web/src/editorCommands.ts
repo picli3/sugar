@@ -3,12 +3,30 @@ import type { Diagram } from './types'
 type Key = Pick<KeyboardEvent, 'key' | 'altKey' | 'shiftKey' | 'metaKey' | 'ctrlKey' | 'isComposing' | 'defaultPrevented'>
 
 export function editorCommand(event: Key) {
-  if (event.defaultPrevented || event.isComposing || event.altKey) return null
+  if (event.defaultPrevented || event.isComposing) return null
+  if (event.altKey) {
+    if (event.ctrlKey || event.metaKey) return null
+    switch (event.key) {
+      case 'ArrowLeft': return event.shiftKey ? 'centerX' : 'left'
+      case 'ArrowRight': return event.shiftKey ? 'centerX' : 'right'
+      case 'ArrowUp': return event.shiftKey ? 'centerY' : 'top'
+      case 'ArrowDown': return event.shiftKey ? 'centerY' : 'bottom'
+      default: return null
+    }
+  }
   if (event.key === '?' && !event.ctrlKey && !event.metaKey) return 'help'
   const key = event.key.toLowerCase()
   if (!event.ctrlKey && !event.metaKey) {
-    if (event.shiftKey) return key === 'f' ? 'fitSelection' : null
+    if (event.shiftKey) {
+      switch (key) {
+        case 'f': return 'fitSelection'
+        case 'h': return 'spaceX'
+        case 'v': return 'spaceY'
+        default: return null
+      }
+    }
     switch (key) {
+      case 'l': return 'lock'
       case 'f': return 'fit'
       case 'b': return 'blocks'
       case 'p': return 'properties'
@@ -21,6 +39,7 @@ export function editorCommand(event: Key) {
   }
   if (event.ctrlKey && event.metaKey) return null
   if (key === '+' || key === '=') return 'zoomIn'
+  if (key === 'g') return event.shiftKey ? 'ungroup' : 'group'
   if (event.shiftKey) return key === 'z' ? 'redo' : null
   switch (key) {
     case '-': return 'zoomOut'
@@ -83,12 +102,17 @@ export function copyFragment(doc: Diagram, ids: Set<string>): DiagramFragment {
 export function pasteFragment(doc: Diagram, source: DiagramFragment): DiagramFragment {
   const copy: DiagramFragment = structuredClone(source)
   const ids = new Map(copy.nodes.map(node => [node.id, crypto.randomUUID()]))
+  const groups = new Map<string, string>()
   const occupied = new Set(doc.nodes.map(({ position: p }) => p.x + ',' + p.y))
   let offset = 40
   while (offset <= 40 * doc.nodes.length && copy.nodes.some(({ position: p }) =>
     occupied.has((p.x + offset) + ',' + (p.y + offset)))) offset += 40
   for (const node of copy.nodes) {
     node.id = ids.get(node.id)!
+    if (node.groupId) {
+      if (!groups.has(node.groupId)) groups.set(node.groupId, crypto.randomUUID())
+      node.groupId = groups.get(node.groupId)
+    }
     node.position.x += offset
     node.position.y += offset
   }

@@ -31,6 +31,16 @@ const groups = computed(() => {
       [es ? 'Mover más rápido' : 'Move faster', 'Shift', '← ↑ ↓ →'],
       [es ? 'Deseleccionar' : 'Deselect', 'Esc'],
     ] },
+    { title: es ? 'Organización' : 'Organization', rows: [
+      [es ? 'Agrupar' : 'Group', mod, 'G'],
+      [es ? 'Desagrupar' : 'Ungroup', mod, 'Shift', 'G'],
+      [es ? 'Bloquear o liberar posición' : 'Toggle position lock', 'L'],
+      [es ? 'Alinear al borde' : 'Align to edge', mac ? '⌥' : 'Alt', '← ↑ ↓ →'],
+      [es ? 'Centrar en X' : 'Center on X', mac ? '⌥' : 'Alt', 'Shift', '←'],
+      [es ? 'Centrar en Y' : 'Center on Y', mac ? '⌥' : 'Alt', 'Shift', '↑'],
+      [es ? 'Distribuir horizontalmente' : 'Distribute horizontally', 'Shift', 'H'],
+      [es ? 'Distribuir verticalmente' : 'Distribute vertically', 'Shift', 'V'],
+    ] },
     { title: es ? 'Navegación' : 'Navigation', rows: [
       [copy.value.canvasZoomIn, mod, '+'],
       [copy.value.canvasZoomOut, mod, '−'],

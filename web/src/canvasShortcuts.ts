@@ -14,6 +14,7 @@ export function copyDiagramNode(source: DiagramNode, nodes: DiagramNode[]): Diag
   // Saved diagram data is JSON-compatible. Copy nested Vue proxies without sharing ports or properties.
   const copy: DiagramNode = JSON.parse(JSON.stringify(source))
   copy.id = crypto.randomUUID()
+  delete copy.groupId
   const occupied = new Set(nodes.map(node => node.position.x + ',' + node.position.y))
   for (let step = 1; step <= nodes.length + 1; step++) {
     copy.position.x = source.position.x + step * 40
