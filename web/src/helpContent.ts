@@ -41,6 +41,8 @@ export const editorHelp: Record<Language, { title: string; sections: HelpSection
       { id: 'blocks', heading: 'Bloques', items: [
         'Añade bloques desde el panel de bloques con «+» o arrastrándolos a la pizarra. Cada bloque guarda una copia de la versión de la biblioteca que usaste.',
         'Selecciona un bloque (clic, o Tab y Enter) para editar sus datos en «Propiedades». Con el teclado puedes moverlo con las flechas.',
+        'Con el bloque seleccionado en el tablero, pulsa Ctrl+D o ⌘D para duplicarlo sin conexiones. También puedes usar «Duplicar bloque» en Propiedades.',
+        'Suprimir o Retroceso (⌫ en Mac) elimina la conexión o el bloque seleccionado. Al borrar un bloque también se eliminan sus conexiones.',
       ] },
       { id: 'ports', heading: 'Puertos', items: [
         'Cada puerto tiene un protocolo (por ejemplo POWER, SPI o I2C) y una dirección: entrada (in), salida (out) o bidireccional.',
@@ -73,6 +75,8 @@ export const editorHelp: Record<Language, { title: string; sections: HelpSection
       { id: 'blocks', heading: 'Blocks', items: [
         'Add blocks from the blocks panel with “+” or by dragging them onto the board. Each block keeps a copy of the library version you used.',
         'Select a block (click, or Tab and Enter) to edit it under “Properties”. With the keyboard you can move it with the arrow keys.',
+        'With a block selected on the canvas, press Ctrl+D or ⌘D to duplicate it without connections. You can also choose “Duplicate block” in Properties.',
+        'Delete or Backspace (⌫ on Mac) removes the selected connection or block. Removing a block also removes its connections.',
       ] },
       { id: 'ports', heading: 'Ports', items: [
         'Each port has a protocol (for example POWER, SPI or I2C) and a direction: input (in), output (out) or bidirectional.',
