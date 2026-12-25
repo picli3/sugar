@@ -152,7 +152,6 @@
 .editor-main .vue-flow__controls-button svg { width: 19px; height: 19px; }
 .editor-main .vue-flow__controls-button:disabled { opacity: .55; }
 @media (max-width: 640px) {
-  .board-header .sugar-project-toolbar .header-actions summary.primary { padding: 0 7px; font-size: 13px; }
   .editor-main .vue-flow__controls { flex-direction: column; }
 }
 .projects-page .getting-started { margin: 0 0 18px; }
@@ -191,3 +190,21 @@
   max-width: calc(100% - 24px);
 }
 .editor-main .selection-actions button { min-height: 44px; font-size: 13px; }
+
+.board-save [data-state] { color: var(--accent); }
+.board-save [data-state="projectSaved"] { color: #46cf9a; }
+.light .board-save [data-state="projectSaved"] { color: #087651; }
+.board-save [data-state="savingProject"] { color: var(--muted); }
+.board-save :is([data-state="saveFailed"], [data-state="revisionConflict"]) { color: var(--danger); }
+.board-header .board-save summary.save-cloud {
+  width: 44px; padding: 0; border-radius: 12px;
+  background: color-mix(in srgb, currentColor 9%, var(--surface));
+  border: 1px solid color-mix(in srgb, currentColor 30%, var(--surface));
+}
+.board-header .board-save summary.save-cloud:hover, .board-save[open] summary.save-cloud { border-color: currentColor; }
+.save-cloud svg { width: 28px; height: 26px; }
+.save-description { font-weight: 600; }
+@media (prefers-reduced-motion: no-preference) {
+  .save-spin { animation: save-spin 0.85s linear infinite; transform-origin: 16px 14.5px; }
+  @keyframes save-spin { to { transform: rotate(360deg); } }
+}

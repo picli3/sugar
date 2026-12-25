@@ -154,6 +154,17 @@ const yamlDraft = ref(''), yamlDirty = ref(false), yamlError = ref(''), changeSu
 // #27 unsaved-work recovery: local drafts per user+project and explicit conflict decisions.
 const pendingDraft = ref<Draft | null>(null), saveConflict = ref<{ revision: number } | null>(null), draftBaseline = ref(''), expectedRevisionOverride = ref<number | null>(null)
 const draftStore = () => { try { return window.localStorage } catch { return null } }
+const savingProject = ref(false), saveFailed = ref(false)
+const saveState = computed(() => {
+  if (saveConflict.value) return 'revisionConflict'
+  if (pendingDraft.value) return 'draftTitle'
+  if (savingProject.value) return 'savingProject'
+  if (yamlDirty.value) return 'unappliedYaml'
+  if (saveFailed.value) return 'saveFailed'
+  return yamlDraft.value === draftBaseline.value ? 'projectSaved' : 'savePending'
+})
+const saveLabel = computed(() => t('save') + ' · ' + t(saveState.value))
+watch(yamlDraft, () => { saveFailed.value = false })
 let draftTimer = 0
 function graphSnapshot() {
   const positions = new Map(flowNodes.value.map(n => [n.id, n.position]))
@@ -667,22 +678,46 @@ async function createFromTemplate(id: TemplateId) { newProjectTemplate.value = i
 // Templates are self-contained snapshots (#26): creating one never reads the library or other projects.
 async function createProject() { await run(async () => { const yaml = YAML.stringify(templateDiagram(newProjectTemplate.value, lang.value, newProjectName.value.trim() || (newProjectTemplate.value === 'empty' ? t('newProject') : ''))); newProjectTemplate.value = 'empty'; const made = await api('/projects', 'POST', { yaml }); showNewProject.value = false; newProjectName.value = ''; await loadBasics(); await openProject(made.id) }) }
 async function importProject(file?: File) { if (!file) return; await run(async () => { const yaml = await file.text(); await api('/validate', 'POST', { kind: 'project', yaml }); const made = await api('/projects', 'POST', { yaml, summary: 'Imported YAML' }); await loadBasics(); await openProject(made.id) }) }
-async function saveProject() { if (!project.value || !editable.value) return; await run(async () => {
-  if (yamlDirty.value) throw new Error(t('invalid'))
-  syncFromGraph()
-  const yaml = YAML.stringify(diagram.value, { lineWidth: 0 })
-  await api('/validate', 'POST', { kind: 'project', yaml })
-  let saved
-  try { saved = await api('/projects/' + project.value!.id, 'PUT', { yaml, expectedRevision: expectedRevisionOverride.value ?? project.value!.revision, summary: changeSummary.value.trim() || undefined }) }
-  catch (error) {
-    if ((error as { status?: number }).status !== 409) throw error
-    // Someone else saved meanwhile: keep the local draft and ask for an explicit decision.
-    const latest = await api('/projects/' + project.value!.id)
-    window.clearTimeout(draftTimer); recordDraft(); saveConflict.value = { revision: latest.revision }
-    return
-  }
-  project.value!.revision = saved.revision; project.value!.yaml = yaml; yamlDraft.value = yaml; expectedRevisionOverride.value = null; saveConflict.value = null; draftBaseline.value = graphSnapshot(); window.clearTimeout(draftTimer); { const store = draftStore(); if (store && user.value) removeDraft(store, user.value.id, project.value!.id) } changeSummary.value = ''; notice.value = t('saved'); await loadRevisions(); await loadBasics()
-}) }
+async function saveProject() {
+  const current = project.value, context = editorContext
+  if (!current || !editable.value || savingProject.value || pendingDraft.value || saveConflict.value) return
+  await run(async () => {
+    if (yamlDirty.value) throw new Error(t('unappliedYaml'))
+    syncFromGraph()
+    const yaml = yamlDraft.value, summary = changeSummary.value
+    const expectedRevision = expectedRevisionOverride.value ?? current.revision
+    savingProject.value = true
+    saveFailed.value = false
+    try {
+      await api('/validate', 'POST', { kind: 'project', yaml })
+      if (context !== editorContext) return
+      const saved = await api('/projects/' + current.id, 'PUT', { yaml, expectedRevision, summary: summary.trim() || undefined })
+      if (context !== editorContext) return
+      current.revision = saved.revision
+      current.yaml = yaml
+      expectedRevisionOverride.value = null
+      // Edits made during the request still need saving. Only acknowledge the submitted snapshot.
+      draftBaseline.value = yaml
+      if (changeSummary.value === summary) changeSummary.value = ''
+      window.clearTimeout(draftTimer)
+      recordDraft()
+    } catch (error) {
+      if (context !== editorContext) return
+      saveFailed.value = true
+      if ((error as { status?: number }).status !== 409) throw error
+      const latest = await api('/projects/' + current.id)
+      if (context !== editorContext) return
+      window.clearTimeout(draftTimer)
+      recordDraft()
+      saveConflict.value = { revision: latest.revision }
+      return
+    } finally {
+      if (context === editorContext) savingProject.value = false
+    }
+    await loadRevisions()
+    await loadBasics()
+  })
+}
 async function applyYaml() { await run(async () => {
   await api('/validate', 'POST', { kind: 'project', yaml: yamlDraft.value })
   const next = parseHardwareYaml(yamlDraft.value) as Diagram
@@ -691,7 +726,10 @@ async function applyYaml() { await run(async () => {
   diagram.value = next
   yamlDirty.value = false; yamlError.value = ''; graphFromDiagram()
 }) }
-function onYamlInput() { yamlDirty.value = true; yamlError.value = '' }
+function onYamlInput() {
+  yamlDirty.value = yamlDraft.value !== draftBaseline.value || yamlDraft.value !== graphSnapshot()
+  yamlError.value = ''
+}
 function makeNode(item: LibraryItem, position?: { x: number; y: number }) {
   if (!editable.value) return
   const block = parseHardwareYaml(item.yaml) as Block
@@ -798,6 +836,7 @@ let clipboard: DiagramFragment | null = null
 let gesture: object = {}
 function startGesture() { gesture = {} }
 function resetEditing() {
+  savingProject.value = saveFailed.value = false
   panning.value = false
   editHistory.reset()
   clipboard = null
@@ -1323,14 +1362,23 @@ onMounted(async () => {
               </div>
             </details>
             <details v-if="editable" ref="saveMenu" class="board-save">
-              <summary class="primary" :title="t('save')">{{ t('shortSave') }}</summary>
+              <summary class="secondary save-cloud" :data-state="saveState" :title="saveLabel" :aria-label="saveLabel">
+                <svg viewBox="0 0 32 28" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M9 24a7 7 0 0 1-1.6-13.8A9 9 0 0 1 25 11a6.6 6.6 0 0 1-1.6 13Z"/>
+                  <path v-if="saveState === 'projectSaved'" d="m11.5 14.5 3.2 3.2 6-6.4"/>
+                  <path v-else-if="saveState === 'savingProject'" class="save-spin" d="M16 10a4.5 4.5 0 1 1-4.5 4.5"/>
+                  <path v-else-if="saveState === 'saveFailed' || saveState === 'revisionConflict'" d="M16 10v5m0 4v.1"/>
+                  <path v-else d="M16 19v-9m-4 4 4-4 4 4"/>
+                </svg>
+              </summary>
               <form @submit.prevent="closeMenus(); saveProject()">
                 <strong>{{ diagram.name }} · v{{ project.revision }}</strong>
+                <div class="save-description" :data-state="saveState">{{ t(saveState) }}</div>
                 <label>{{ t('summary') }}<input v-model="changeSummary" :placeholder="t('optionalSummary')" /></label>
-                <p v-if="yamlDirty" class="dirty-indicator">{{ t('invalid') }}</p>
-                <button class="primary wide" :disabled="busy || yamlDirty">{{ t('save') }}</button>
+                <button class="primary wide" :disabled="busy || savingProject || yamlDirty || !!pendingDraft || !!saveConflict">{{ t('save') }}</button>
               </form>
             </details>
+            <span v-if="editable" class="sr-only" role="status" aria-atomic="true">{{ t(saveState) }}</span>
           </div>
         </div>
         <span v-else-if="page !== 'projects'" class="topbar-caption">{{ t('welcomeSub') }}</span></header>
