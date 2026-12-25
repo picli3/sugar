@@ -215,7 +215,7 @@ const galleryImages = gallery.items, galleryCursor = gallery.cursor, galleryLoad
 const {
   screenToFlowCoordinate, fitView, zoomIn, zoomOut, zoomTo, removeSelectedElements, removeSelectedEdges,
   addSelectedEdges, findEdge, getSelectedNodes, getSelectedEdges, getNodes, getEdges,
-  addSelectedElements, nodesSelectionActive, multiSelectionActive, updateNode, onNodesChange, applyNodeChanges, userSelectionRect, findNode,
+  addSelectedElements, nodesSelectionActive, multiSelectionActive, updateNode, onNodesChange, applyNodeChanges, userSelectionRect, findNode, updateNodeInternals,
 } = useVueFlow()
 const selectionModifiers = ['Shift', /Mac|iPhone|iPad|iPod/.test(navigator.platform) ? 'Meta' : 'Control']
 const panning = ref(false)
@@ -446,10 +446,21 @@ async function loadLatestVersions() {
   try { const result = await api('/blocks/latest-versions', 'POST', { ids }); if (project.value?.id === current) latestVersions.value = result.versions || {} } catch { /* badges are advisory */ }
 }
 function graphFromDiagram(fit = true, selection = new Set<string>()) {
+  const changedPorts = diagram.value.nodes.filter(node => {
+    const previous: Block | undefined = findNode(node.id)?.data.block
+    if (!previous) return false
+    const ports = node.block.ports
+    return previous.ports.length !== ports.length || ports.some((port, index) => {
+      const old = previous.ports[index]
+      return old.id !== port.id || old.direction !== port.direction || old.label !== port.label || old.protocol !== port.protocol
+    })
+  }).map(node => node.id)
   flowNodes.value = diagram.value.nodes.map(n => ({ id: n.id, selected: selection.has(n.id), type: 'hardware',
     draggable: n.positionLocked === true ? false : undefined,
     position: { ...n.position }, data: { groupId: n.groupId, locked: n.positionLocked === true, block: n.block, libraryId: n.libraryId, libraryVersion: n.libraryVersion } }))
   flowEdges.value = diagram.value.edges.map(e => ({ id: e.id, selected: false, source: e.source, target: e.target, sourceHandle: e.sourcePort, targetHandle: e.targetPort, type: 'routed', domAttributes: { tabindex: 0 }, animated: false, label: findProtocol(e), data: { route: e.route, editable: editable.value, labelColor: edgeLabelColor(), color: findEdgeColor(e), bidirectional: isBidirectionalEdge(e) } }))
+  // Reordering handles can leave the node size unchanged, so ResizeObserver won't refresh their bounds.
+  if (changedPorts.length) nextTick(() => updateNodeInternals(changedPorts))
   if (fit) setTimeout(() => fitView({ padding: 0.1, maxZoom: 1 }), 50)
 }
 function edgeLabelColor() { return (user.value?.theme || 'light') === 'light' ? '#28241f' : '#f2ece5' }

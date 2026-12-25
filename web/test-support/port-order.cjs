@@ -1,0 +1,84 @@
+// Run with the local web container. All API responses use a synthetic project.
+const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
+const assert = require('node:assert/strict')
+const YAML = require('yaml')
+
+async function test() {
+  const browser = await chromium.launch({ executablePath: process.env.CHROME_EXECUTABLE || '/usr/bin/google-chrome' })
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+    page.setDefaultTimeout(5000)
+    const nodes = ['source', 'target'].map((id, index) => ({
+      id, position: { x: index * 400, y: 0 },
+      block: { name: index ? 'ESP32-C3' : 'Sensor', function: 'Demo',
+        ports: ['GPIO', 'ADC'].map(label => ({
+          id: label.toLowerCase(), label, protocol: label === 'ADC' ? 'ANALOG' : 'GPIO',
+          direction: index ? 'in' : 'out',
+        })) },
+    }))
+    const edge = { id: 'existing', source: 'source', target: 'target', sourcePort: 'gpio', targetPort: 'gpio' }
+    const doc = { name: 'Demo', nodes, edges: [edge] }
+    const project = { id: 'f6a5b219-2bab-4620-88ad-9a66c3cf0d82', name: doc.name, revision: 1,
+      visibility: 'private', permissions: { canEdit: true, role: 'owner' }, yaml: YAML.stringify(doc) }
+    const routes = {
+      '/me': { role: 'dev', id: '22ff1d19-878b-42da-bd27-ac4caaee99bb', language: 'es', theme: 'light', email: 'demo@example.invalid' },
+      '/projects/browse': { items: [project], nextCursor: null },
+      ['/projects/' + project.id]: project,
+      ['/projects/' + project.id + '/sync']: [],
+    }
+    await page.route('**/api/**', route => {
+      const path = new URL(route.request().url()).pathname.slice(4)
+      return route.fulfill({ json: routes[path] || { items: [], nextCursor: null } })
+    })
+    await page.goto('http://localhost:8088')
+    await page.locator('.project-card h2 button').first().click()
+    const wire = page.locator('.vue-flow__edge[data-id="existing"] .vue-flow__edge-path')
+    const handle = (side, id) => page.locator(`.vue-flow__handle.${side}[data-handleid="${id}"]`)
+    async function checkWire(pathElement = wire, portId = 'gpio') {
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+      for (const side of ['source', 'target']) {
+        const endpointY = await pathElement.evaluate((path, side) => {
+          const point = path.getPointAtLength(side === 'source' ? 0 : path.getTotalLength())
+          return point.matrixTransform(path.getScreenCTM()).y
+        }, side)
+        const box = await handle(side, portId).boundingBox()
+        const offset = endpointY - (box.y + box.height / 2)
+        assert.ok(Math.abs(offset) < 1, side + ' ' + portId + ' wire offset: ' + offset)
+      }
+    }
+    await wire.waitFor({ state: 'attached' })
+    await checkWire()
+    await page.keyboard.press('y')
+    for (const node of nodes) node.block.ports.reverse()
+    await page.locator('.yaml-content textarea').fill(YAML.stringify(doc))
+    await page.getByRole('button', { name: 'Aplicar YAML' }).click()
+    const waitFirstPort = label => page.waitForFunction(expected => {
+      const blocks = document.querySelectorAll('.hardware-node')
+      return blocks.length === 2 && [...blocks].every(el => el.querySelector('.node-port span')?.textContent === expected)
+    }, label)
+    await waitFirstPort('ADC')
+    await checkWire()
+    await page.keyboard.press('Control+z')
+    await waitFirstPort('GPIO')
+    await checkWire()
+    await page.keyboard.press('Control+Shift+z')
+    await waitFirstPort('ADC')
+    await checkWire()
+    const request = page.waitForRequest('**/api/validate')
+    await handle('source', 'adc').dragTo(handle('target', 'adc'))
+    const added = YAML.parse((await request).postDataJSON().yaml).edges.at(-1)
+    assert.equal(added.sourcePort, 'adc')
+    assert.equal(added.targetPort, 'adc')
+    const newWire = page.locator('.vue-flow__edge:not([data-id="existing"]) .vue-flow__edge-path')
+    await newWire.waitFor({ state: 'attached' })
+    await checkWire(newWire, 'adc')
+    const save = page.waitForRequest(req => req.method() === 'PUT' && req.url().endsWith('/projects/' + project.id))
+    await page.keyboard.press('Control+s')
+    const saved = YAML.parse((await save).postDataJSON().yaml)
+    assert.deepEqual(saved.edges.map(e => [e.sourcePort, e.targetPort]), [['gpio', 'gpio'], ['adc', 'adc']])
+    console.log('Reordered GPIO and ADC endpoints OK')
+  } finally {
+    await browser.close()
+  }
+}
+test().catch(error => { console.error(error); process.exitCode = 1 })
