@@ -166,3 +166,16 @@
 @media (max-width: 1199px) {
   .board-header .header-actions button.shortcut-trigger { display: none; }
 }
+
+/* Let a space-drag reach the pane even when it starts over a block or connection. */
+.editor-main .is-panning .vue-flow__transformationpane,
+.editor-main .is-panning .vue-flow__transformationpane * { pointer-events: none !important; }
+.editor-main .is-panning .vue-flow__pane { cursor: grab; }
+.editor-main .is-panning .vue-flow__pane:active { cursor: grabbing; }
+.editor-main .vue-flow__selection,
+.editor-main .vue-flow__nodesselection-rect {
+  border: 1px dashed var(--accent);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+.editor-main .vue-flow__node.selected .hardware-node { outline: 2px solid var(--accent); outline-offset: 2px; }
+.editor-main .extending-selection .vue-flow__nodesselection-rect { pointer-events: none; }

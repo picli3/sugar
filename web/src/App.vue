@@ -209,7 +209,13 @@ const importInput = ref<HTMLInputElement | null>(null)
 const galleryStorageVersion = ref(0)
 const gallery = usePagedList<GalleryImage>(path => api(path), () => collectionPath('images', imageFilters.value), item => item.id)
 const galleryImages = gallery.items, galleryCursor = gallery.cursor, galleryLoading = gallery.loading
-const { screenToFlowCoordinate, fitView, removeSelectedElements, addSelectedEdges, findEdge, getSelectedNodes, getSelectedEdges, getNodes, getEdges, addSelectedElements } = useVueFlow()
+const {
+  screenToFlowCoordinate, fitView, zoomIn, zoomOut, zoomTo, removeSelectedElements, removeSelectedEdges,
+  addSelectedEdges, findEdge, getSelectedNodes, getSelectedEdges, getNodes, getEdges,
+  addSelectedElements, nodesSelectionActive, multiSelectionActive, updateNode,
+} = useVueFlow()
+const selectionModifiers = ['Shift', /Mac|iPhone|iPad|iPod/.test(navigator.platform) ? 'Meta' : 'Control']
+const panning = ref(false)
 const saveMenu = ref<HTMLDetailsElement>()
 const exportMenu = ref<HTMLDetailsElement>()
 function closeMenus() {
@@ -241,7 +247,28 @@ function closePanels() {
   paletteCollapsed.value = inspectorCollapsed.value = true
 }
 watch(smallScreen, closePanels)
-function inspectSelection() {
+function finishAreaSelection() {
+  // Vue Flow also selects every incident edge, including those outside the box.
+  // Copy and delete already derive connections from the final set of blocks.
+  removeSelectedEdges(getSelectedEdges.value)
+  finishSelection()
+}
+function finishSelection() {
+  // Vue Flow applies selection changes after the pointer handler.
+  nextTick(() => {
+    const nodes = getSelectedNodes.value, edges = getSelectedEdges.value
+    selectedNode.value = nodes.length === 1 ? nodes[0].id : null
+    selectedEdge.value = !nodes.length && edges.length === 1 ? edges[0].id : null
+    if (nodes.length + edges.length) board.value?.focus({ preventScroll: true })
+  })
+}
+function inspectSelection(id: string, kind: 'node' | 'edge') {
+  if (multiSelectionActive.value) {
+    finishSelection()
+    return
+  }
+  selectedNode.value = kind === 'node' ? id : null
+  selectedEdge.value = kind === 'edge' ? id : null
   panel.value = 'properties'
   if (!smallScreen.value) showInspector()
 }
@@ -735,6 +762,7 @@ let clipboard: DiagramFragment | null = null
 let gesture: object = {}
 function startGesture() { gesture = {} }
 function resetEditing() {
+  panning.value = false
   editHistory.reset()
   clipboard = null
   pendingNodeFocus = null
@@ -745,10 +773,12 @@ watch(diagram, () => {
 }, { deep: true, flush: 'post' })
 
 function clearSelection() {
+  nodesSelectionActive.value = false
   removeSelectedElements()
   selectedNode.value = selectedEdge.value = null
 }
 function replaceBoard(doc: Diagram, pasted: DiagramNode[] = []) {
+  nodesSelectionActive.value = false
   selectedNode.value = pasted.length === 1 ? pasted[0].id : null
   selectedEdge.value = null
   pendingNodeFocus = selectedNode.value
@@ -781,19 +811,90 @@ function showShortcuts() {
   closeMenus()
   shortcuts.value?.open()
 }
+function stopPan(event?: Event) {
+  if (!(event instanceof KeyboardEvent) || event.key === ' ') panning.value = false
+}
+function fitBoard(selection: boolean) {
+  const ids = new Set(getSelectedNodes.value.map(node => node.id))
+  if (selection && !ids.size) {
+    for (const edge of getSelectedEdges.value) {
+      ids.add(edge.source)
+      ids.add(edge.target)
+    }
+    if (!ids.size) return
+  }
+  if (smallScreen.value) closePanels()
+  void fitView({ nodes: selection ? [...ids] : undefined, padding: 0.12, maxZoom: selection ? 1.5 : 1 })
+}
+function navigateEditor(command: ReturnType<typeof editorCommand>, event: KeyboardEvent) {
+  if (!command) return false
+  switch (command) {
+    case 'zoomIn': void zoomIn(); break
+    case 'zoomOut': void zoomOut(); break
+    case 'actualSize': void zoomTo(1); break
+    case 'fit':
+    case 'fitSelection': fitBoard(command === 'fitSelection'); break
+    case 'pan':
+      if (event.target instanceof Element && event.target.closest('button,a,summary')) return false
+      panning.value = true
+      event.stopPropagation()
+      break
+    case 'blocks':
+      if (!event.repeat) togglePalette()
+      break
+    case 'search':
+      if (smallScreen.value) inspectorCollapsed.value = true
+      paletteCollapsed.value = false
+      nextTick(() => {
+        const input = document.querySelector<HTMLInputElement>('#block-palette input[type="search"]')
+        input?.focus()
+        input?.select()
+      })
+      break
+    case 'properties':
+    case 'yaml':
+    case 'ai':
+    case 'history':
+    case 'settings':
+      if (event.repeat || busy.value) break
+      if (command === 'properties' && !inspectorCollapsed.value && panel.value === command) {
+        inspectorCollapsed.value = true
+      } else if (command === 'settings') void openProjectSettings()
+      else if (command === 'ai') openAi()
+      else {
+        showInspector()
+        panel.value = command
+        if (command === 'history') void loadRevisions()
+      }
+      break
+    default: return false
+  }
+  event.preventDefault()
+  closeMenus()
+  return true
+}
 function onEditorKey(event: KeyboardEvent) {
   if (!board.value || page.value !== 'editor' || !project.value || document.querySelector('dialog[open]') ||
       event.defaultPrevented || event.isComposing || !(event.target instanceof Element)) return
   const command = editorCommand(event)
   const field = event.target.closest('input,textarea,select,[contenteditable],[role="textbox"],[role="combobox"]')
-  if (field && command !== 'save') return
+  if (field && command !== 'save') {
+    if (event.key === 'Escape' && field.closest('#block-palette')) {
+      event.preventDefault()
+      paletteCollapsed.value = true
+      board.value.focus({ preventScroll: true })
+    }
+    return
+  }
   if (!event.repeat) startGesture()
+  if (navigateEditor(command, event)) return
   if (command === 'help') {
     event.preventDefault()
     if (!event.repeat) showShortcuts()
     return
   }
   if (event.key === 'Escape') {
+    stopPan()
     closeMenus()
     clearSelection()
     return
@@ -810,6 +911,18 @@ function onEditorKey(event: KeyboardEvent) {
   if (event.target.closest('a,button,summary') && !['undo', 'redo'].includes(command || '')) return
   if (window.getSelection()?.toString() && ['copy', 'cut', 'all'].includes(command || '')) return
   const ids = new Set(getSelectedNodes.value.map(node => node.id))
+  if (ids.size && event.target === board.value && !event.altKey && !event.ctrlKey && !event.metaKey &&
+      ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
+    // A group selected via Ctrl+A or Shift+click has canvas focus, not node focus.
+    event.preventDefault()
+    const step = event.shiftKey ? 20 : 5
+    const dx = event.key === 'ArrowLeft' ? -step : event.key === 'ArrowRight' ? step : 0
+    const dy = event.key === 'ArrowUp' ? -step : event.key === 'ArrowDown' ? step : 0
+    for (const { id, position } of getSelectedNodes.value) {
+      updateNode(id, { position: { x: position.x + dx, y: position.y + dy } })
+    }
+    return
+  }
   const count = ids.size + getSelectedEdges.value.length
   const groupFocused = count && (event.target === board.value || (count > 1 && board.value.contains(event.target)))
   const action = command ?? (groupFocused ? canvasShortcut(event, ids.size ? 'node' : 'edge') : null)
@@ -847,11 +960,15 @@ function onEditorKey(event: KeyboardEvent) {
 }
 onMounted(() => {
   window.addEventListener('keydown', onEditorKey, true)
+  window.addEventListener('keyup', stopPan, true)
+  window.addEventListener('blur', stopPan)
   window.addEventListener('pointerdown', startGesture, true)
   window.addEventListener('focusin', startGesture, true)
 })
 onUnmounted(() => {
   window.removeEventListener('keydown', onEditorKey, true)
+  window.removeEventListener('keyup', stopPan, true)
+  window.removeEventListener('blur', stopPan)
   window.removeEventListener('pointerdown', startGesture, true)
   window.removeEventListener('focusin', startGesture, true)
 })
@@ -1193,7 +1310,7 @@ onMounted(async () => {
           <DraftNotices :language="lang" :draft="pendingDraft" :revision="project.revision" :conflict="saveConflict" :busy="busy" @recover="recoverDraft" @discard="discardDraft" @keep-mine="keepMineAfterConflict" @load-server="loadServerAfterConflict" @download-mine="downloadMineAfterConflict" />
           <div class="editor-layout" @keydown.esc="closePanels" :class="{ 'palette-hidden': paletteCollapsed, 'inspector-hidden': inspectorCollapsed }" :style="{'--yaml-panel-width': yamlPanelWidth + 'px'}"><button v-if="smallScreen && (!paletteCollapsed || !inspectorCollapsed)" class="board-scrim" :aria-label="t('close')" @click="closePanels"></button>
             <aside id="block-palette" class="palette"><div class="section-heading"><h3>{{ t('blocks') }}</h3><span>{{ blocks.length }}</span></div><p class="hint">{{ t('dragHint') }}</p><BlockCatalogStatus :count="blocks.length" :status="catalogStatus" :failure="catalogFailure" :language="lang" @retry="blockCatalog.load" @refresh="blockCatalog.refresh" /><BlockCatalog :items="blocks" :complete="catalogStatus === 'complete'" :categories="categories" mode="palette" :editable="editable" :language="lang" @add="addCatalogBlock" @dragstart="dragStart" /><CategoryPagesControl :cursor="categoriesCursor" :loading="busy || categoriesLoading" :count="categories.length" :language="lang" @more="moreCategories" /></aside>
-            <div ref="board" class="canvas" tabindex="-1" @click.capture="focusBoardSelection" @keydown.capture="onBoardKey" @dragover.prevent @drop="dropBlock"><VueFlow :min-zoom="0.05" v-model:nodes="flowNodes" v-model:edges="flowEdges" :nodes-draggable="editable" :nodes-connectable="editable" :elements-selectable="true" :delete-key-code="null" fit-view-on-init @nodes-initialized="focusInsertedNode" @connect="connect" @node-click="selectedNode=$event.node.id; selectedEdge=null; inspectSelection()" @edge-click="selectedEdge=$event.edge.id; selectedNode=null; inspectSelection()" @pane-click="selectedNode=null; selectedEdge=null" @nodes-change="changes => onCanvasSelect(changes, 'node')" @edges-change="changes => onCanvasSelect(changes, 'edge')"><Background pattern-color="#8b95a8" :gap="20" :size="1" /><CanvasControls :language="lang" /><template #edge-routed="edgeProps"><RoutedEdge v-bind="edgeProps" /></template><template #node-hardware="{ data }"><div class="hardware-node"><div class="node-header" :class="{ 'has-custom-color': !!safeHexColor(data.block.color) }" :style="headerStyle(data.block.color)"><span class="node-symbol"><BlockSymbol :block="data.block" :icons="categoryIconMap" class="icon-node" /></span><strong>{{ data.block.name }}</strong><span v-if="data.block.design_block_kicad || hasNotes(data.block) || outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)" class="node-badges"><SchematicDownload :url="data.block.design_block_kicad" :language="lang" badge /><span v-if="hasNotes(data.block)" class="node-badge notes" role="img" :aria-label="t('blockHasNotes').replace('{preview}', notePreview(data.block))" :title="t('blockHasNotes').replace('{preview}', notePreview(data.block))"><ChatBubbleLeftEllipsisIcon class="ui-icon" aria-hidden="true" /></span><span v-if="outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)" class="node-badge outdated" role="img" :aria-label="t('blockOutdated').replace('{current}', String(data.libraryVersion)).replace('{latest}', String(outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)))" :title="t('blockOutdated').replace('{current}', String(data.libraryVersion)).replace('{latest}', String(outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)))"><ArrowUpCircleIcon class="ui-icon" aria-hidden="true" /></span></span></div><div class="node-model">{{ data.block.model || data.block.function }}</div><div v-for="port in data.block.ports" :key="port.id" class="node-port"><Handle v-if="port.direction !== 'out'" :id="port.id" type="target" :position="Position.Left" :style="safePortColor(port.color) ? { backgroundColor: port.color } : undefined" /><span>{{ port.label }}</span><em>{{ port.protocol }}</em><Handle v-if="port.direction !== 'in'" :id="port.id" type="source" :position="Position.Right" :style="safePortColor(port.color) ? { backgroundColor: port.color } : undefined" /></div></div></template></VueFlow><div v-if="!diagram.nodes.length" class="canvas-hint"><CpuChipIcon class="ui-icon icon-empty" aria-hidden="true" /><p v-if="editable">{{ t('insertHint') }}</p>
+            <div ref="board" class="canvas" :class="{ 'is-panning': panning, 'extending-selection': multiSelectionActive }" tabindex="-1" @click.capture="focusBoardSelection" @keydown.capture="onBoardKey" @dragover.prevent @drop="dropBlock"><VueFlow :min-zoom="0.05" :multi-selection-key-code="selectionModifiers" selection-key-code="Shift" @selection-end="finishAreaSelection" v-model:nodes="flowNodes" v-model:edges="flowEdges" :nodes-draggable="editable" :nodes-connectable="editable" :elements-selectable="true" :delete-key-code="null" fit-view-on-init @nodes-initialized="focusInsertedNode" @connect="connect" @node-click="inspectSelection($event.node.id, 'node')" @edge-click="inspectSelection($event.edge.id, 'edge')" @pane-click="selectedNode=null; selectedEdge=null" @nodes-change="changes => onCanvasSelect(changes, 'node')" @edges-change="changes => onCanvasSelect(changes, 'edge')"><Background pattern-color="#8b95a8" :gap="20" :size="1" /><CanvasControls :language="lang" /><template #edge-routed="edgeProps"><RoutedEdge v-bind="edgeProps" /></template><template #node-hardware="{ data }"><div class="hardware-node"><div class="node-header" :class="{ 'has-custom-color': !!safeHexColor(data.block.color) }" :style="headerStyle(data.block.color)"><span class="node-symbol"><BlockSymbol :block="data.block" :icons="categoryIconMap" class="icon-node" /></span><strong>{{ data.block.name }}</strong><span v-if="data.block.design_block_kicad || hasNotes(data.block) || outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)" class="node-badges"><SchematicDownload :url="data.block.design_block_kicad" :language="lang" badge /><span v-if="hasNotes(data.block)" class="node-badge notes" role="img" :aria-label="t('blockHasNotes').replace('{preview}', notePreview(data.block))" :title="t('blockHasNotes').replace('{preview}', notePreview(data.block))"><ChatBubbleLeftEllipsisIcon class="ui-icon" aria-hidden="true" /></span><span v-if="outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)" class="node-badge outdated" role="img" :aria-label="t('blockOutdated').replace('{current}', String(data.libraryVersion)).replace('{latest}', String(outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)))" :title="t('blockOutdated').replace('{current}', String(data.libraryVersion)).replace('{latest}', String(outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)))"><ArrowUpCircleIcon class="ui-icon" aria-hidden="true" /></span></span></div><div class="node-model">{{ data.block.model || data.block.function }}</div><div v-for="port in data.block.ports" :key="port.id" class="node-port"><Handle v-if="port.direction !== 'out'" :id="port.id" type="target" :position="Position.Left" :style="safePortColor(port.color) ? { backgroundColor: port.color } : undefined" /><span>{{ port.label }}</span><em>{{ port.protocol }}</em><Handle v-if="port.direction !== 'in'" :id="port.id" type="source" :position="Position.Right" :style="safePortColor(port.color) ? { backgroundColor: port.color } : undefined" /></div></div></template></VueFlow><div v-if="!diagram.nodes.length" class="canvas-hint"><CpuChipIcon class="ui-icon icon-empty" aria-hidden="true" /><p v-if="editable">{{ t('insertHint') }}</p>
                 <button v-if="editable && paletteCollapsed" class="secondary" @click="togglePalette"><PlusIcon class="ui-icon" aria-hidden="true" />{{ t('showBlocks') }}</button>
               </div>
               <button v-if="smallScreen && (selectedNode || selectedEdge) && inspectorCollapsed" class="secondary board-selection" @click="panel='properties'; showInspector()">

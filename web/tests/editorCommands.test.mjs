@@ -72,3 +72,30 @@ test('history is bounded by count and total size', () => {
     assert.equal(history.step(-1), undefined)
   }
 })
+
+test('navigation, search and project settings support Control and Command', () => {
+  for (const mod of ['ctrlKey', 'metaKey']) {
+    const keys = { '+': 'zoomIn', '=': 'zoomIn', '-': 'zoomOut', 0: 'actualSize', ',': 'settings', k: 'search' }
+    for (const [key, command] of Object.entries(keys)) {
+      assert.equal(editorCommand({ key, [mod]: true }), command)
+      assert.equal(editorCommand({ key, [mod]: true, altKey: true }), null)
+      assert.equal(editorCommand({ key, [mod]: true, isComposing: true }), null)
+      assert.equal(editorCommand({ key }), null)
+    }
+    assert.equal(editorCommand({ key: '+', shiftKey: true, [mod]: true }), 'zoomIn')
+    assert.equal(editorCommand({ key: 'k', shiftKey: true, [mod]: true }), null)
+  }
+})
+
+test('canvas letters and space respect modifiers and existing browser combinations', () => {
+  const keys = { b: 'blocks', p: 'properties', i: 'ai', h: 'history', y: 'yaml', f: 'fit', ' ': 'pan' }
+  for (const [key, command] of Object.entries(keys)) {
+    assert.equal(editorCommand({ key }), command)
+    assert.equal(editorCommand({ key: key.toUpperCase() }), command)
+    for (const mod of ['metaKey', 'ctrlKey', 'altKey', 'defaultPrevented', 'isComposing']) {
+      assert.equal(editorCommand({ key, [mod]: true }), null)
+    }
+  }
+  assert.equal(editorCommand({ key: 'F', shiftKey: true }), 'fitSelection')
+  assert.equal(editorCommand({ key: 'B', shiftKey: true }), null)
+})

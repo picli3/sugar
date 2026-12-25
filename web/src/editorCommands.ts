@@ -5,10 +5,28 @@ type Key = Pick<KeyboardEvent, 'key' | 'altKey' | 'shiftKey' | 'metaKey' | 'ctrl
 export function editorCommand(event: Key) {
   if (event.defaultPrevented || event.isComposing || event.altKey) return null
   if (event.key === '?' && !event.ctrlKey && !event.metaKey) return 'help'
-  if (event.ctrlKey === event.metaKey) return null
   const key = event.key.toLowerCase()
+  if (!event.ctrlKey && !event.metaKey) {
+    if (event.shiftKey) return key === 'f' ? 'fitSelection' : null
+    switch (key) {
+      case 'f': return 'fit'
+      case 'b': return 'blocks'
+      case 'p': return 'properties'
+      case 'y': return 'yaml'
+      case 'h': return 'history'
+      case 'i': return 'ai'
+      case ' ': return 'pan'
+      default: return null
+    }
+  }
+  if (event.ctrlKey && event.metaKey) return null
+  if (key === '+' || key === '=') return 'zoomIn'
   if (event.shiftKey) return key === 'z' ? 'redo' : null
   switch (key) {
+    case '-': return 'zoomOut'
+    case '0': return 'actualSize'
+    case ',': return 'settings'
+    case 'k': return 'search'
     case 'z': return 'undo'
     case 'c': return 'copy'
     case 'x': return 'cut'

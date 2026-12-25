@@ -21,13 +21,32 @@ const groups = computed(() => {
       [es ? 'Eliminar selección' : 'Delete selection', mac ? '⌫' : es ? 'Supr' : 'Delete'],
       [copy.value.save, mod, 'S'],
     ] },
-    { title: es ? 'Tablero' : 'Canvas', rows: [
+    { title: es ? 'Selección y movimiento' : 'Selection and movement', rows: [
+      [es ? 'Añadir o quitar de la selección' : 'Toggle selection', 'Shift', es ? 'Clic' : 'Click'],
+      [es ? 'Seleccionar un área' : 'Select an area', 'Shift', es ? 'Arrastrar' : 'Drag'],
       [es ? 'Seleccionar todo' : 'Select all', mod, 'A'],
       [es ? 'Enfocar elemento' : 'Focus element', 'Tab'],
       [es ? 'Seleccionar elemento' : 'Select element', 'Enter'],
       [es ? 'Mover bloque' : 'Move block', '← ↑ ↓ →'],
       [es ? 'Mover más rápido' : 'Move faster', 'Shift', '← ↑ ↓ →'],
       [es ? 'Deseleccionar' : 'Deselect', 'Esc'],
+    ] },
+    { title: es ? 'Navegación' : 'Navigation', rows: [
+      [copy.value.canvasZoomIn, mod, '+'],
+      [copy.value.canvasZoomOut, mod, '−'],
+      [es ? 'Zoom al 100 %' : 'Zoom to 100%', mod, '0'],
+      [es ? 'Ajustar diagrama' : 'Fit diagram', 'F'],
+      [es ? 'Centrar selección' : 'Fit selection', 'Shift', 'F'],
+      [es ? 'Desplazar tablero' : 'Pan canvas', es ? 'Espacio' : 'Space', es ? 'Arrastrar' : 'Drag'],
+    ] },
+    { title: es ? 'Paneles y herramientas' : 'Panels and tools', rows: [
+      [copy.value.blocks, 'B'],
+      [copy.value.properties, 'P'],
+      ['YAML', 'Y'],
+      [copy.value.history, 'H'],
+      [copy.value.projectSettings, mod, ','],
+      [copy.value.aiReview, 'I'],
+      [copy.value.searchBlocks, mod, 'K'],
       [copy.value.keyboardShortcuts, '?'],
     ] },
   ]
@@ -72,4 +91,8 @@ dl > div { border-bottom: 1px solid var(--border); min-height: 42px; padding: 6p
 dd { gap: 4px; margin: 0; }
 kbd { font-size: 13px; font-weight: 600; padding: 3px 7px; border: 1px solid var(--border); border-bottom-width: 2px; background: var(--surface2); border-radius: 6px; white-space: nowrap; }
 p { color: var(--muted); font-size: 13px; line-height: 1.5; margin: 18px 0 0; }
+@media (min-width: 690px) {
+  dl > div { min-height: 36px; padding: 3px 0; }
+  .shortcut-groups { row-gap: 14px; }
+}
 </style>
