@@ -9,6 +9,8 @@ export function createExportFrame(element: HTMLElement) {
     width: `${width}px`, height: `${height}px`, overflow: 'hidden', pointerEvents: 'none',
   })
   const diagram = element.cloneNode(true) as HTMLElement
+  diagram.querySelectorAll('.resize-grip').forEach(handle => handle.remove())
+  diagram.querySelectorAll('.board-annotation.active').forEach(box => box.classList.remove('active'))
   Object.assign(diagram.style, { width: '100%', height: '100%' })
   frame.append(diagram)
 

@@ -4,6 +4,7 @@ import { VueFlow, Handle, Position, useVueFlow } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import { ArrowTopRightOnSquareIcon, CpuChipIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import BlockSymbol from './BlockSymbol.vue'
+import BoardAnnotation from './BoardAnnotation.vue'
 import NodeProperties from './NodeProperties.vue'
 import PropertyValue from './PropertyValue.vue'
 import CanvasControls from './CanvasControls.vue'
@@ -28,7 +29,7 @@ const error = ref(''), loading = ref(true), selectedId = ref<string | null>(null
 const selected = computed(() => diagram.value?.nodes.find(node => node.id === selectedId.value))
 provide('imageUrl', (url: string) => sharedImageUrl(url, target?.shareToken || null))
 const nodes = computed(() => diagram.value?.nodes.map(node => ({
-  id: node.id, type: 'hardware', position: node.position, data: { block: node.block, visibleProperties: node.visibleProperties },
+  id: node.id, type: node.annotation ? 'annotation' : 'hardware', position: node.position, data: { annotation: node.annotation, block: node.block, visibleProperties: node.visibleProperties },
 })) || [])
 const edges = computed(() => {
   const doc = diagram.value
@@ -122,7 +123,7 @@ onUnmounted(() => {
         <Background pattern-color="#8b95a8" :gap="20" :size="1" />
         <CanvasControls :language="language" :show-interactive="false" />
         <template #edge-routed="edgeProps"><RoutedEdge v-bind="edgeProps" /></template>
-        <template #node-hardware="{ data }">
+        <template #node-annotation="{ data }"><BoardAnnotation :annotation="data.annotation" :block="data.block" /></template><template #node-hardware="{ data }">
           <div class="hardware-node">
             <div class="node-header" :class="{ 'has-custom-color': !!safeHexColor(data.block.color) }" :style="headerStyle(data.block.color)">
               <span class="node-symbol"><BlockSymbol :block="data.block" :icons="project.category_icons || {}" class="icon-node" /></span>
@@ -139,7 +140,7 @@ onUnmounted(() => {
         </template>
       </VueFlow>
       <div v-if="project && !nodes.length" class="canvas-hint"><CpuChipIcon class="ui-icon icon-empty" aria-hidden="true" /><p>{{ t('noBlocks') }}</p></div>
-      <aside v-if="selected" class="embed-details" :aria-label="t('blockProperties')">
+      <aside v-if="selected && !selected.annotation" class="embed-details" :aria-label="t('blockProperties')">
         <button class="icon-button" :aria-label="t('embedClose')" @click="selectedId=null"><XMarkIcon class="ui-icon" aria-hidden="true" /></button>
         <h2>{{ selected.block.name }}</h2>
         <p>{{ selected.block.function }}</p><p v-if="selected.block.model">{{ selected.block.model }}</p>

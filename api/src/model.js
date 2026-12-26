@@ -70,7 +70,7 @@ export function parseYaml(text) {
 }
 
 export function validateBlock(text) { return validateBlockValue(parseYaml(text)) }
-function validateBlockValue(b) {
+function validateBlockValue(b, annotation = false) {
   if (!object(b) || !string(b.name) || !string(b.function)) fail('El bloque requiere name y function')
   boundedText(b.name, documentLimits.nameBytes, 'Nombre / Name')
   boundedText(b.function, documentLimits.descriptionBytes, 'Función / Function')
@@ -106,7 +106,7 @@ function validateBlockValue(b) {
       if (!string(label) || label.length > 100 || !webUrl(url)) fail('Cada elemento de properties.urls debe tener un nombre y una URL HTTP o HTTPS')
     }
   }
-  if (!Array.isArray(b.ports) || b.ports.length === 0) fail('El bloque requiere al menos un puerto')
+  if (!Array.isArray(b.ports) || (!annotation && b.ports.length === 0)) fail('El bloque requiere al menos un puerto')
   if (b.ports.length > documentLimits.portsPerBlock) exceeds('Puertos por bloque / Ports per block', documentLimits.portsPerBlock)
   const ids = new Set()
   for (const p of b.ports) {
@@ -137,6 +137,22 @@ function protocolsMatch(a, b) {
     b.compatibleWith?.some(name => name.trim() === left)
 }
 
+function validateAnnotation(node) {
+  const { annotation: a, block } = node
+  const inRange = (value, min, max) => Number.isInteger(value) && value >= min && value <= max
+  if (!object(a) || node.libraryId != null || node.libraryVersion != null || block.ports?.length !== 0 ||
+      !inRange(a.width, 32, 4096) || !inRange(a.height, 32, 4096)) fail('Anotación inválida / Invalid annotation')
+  if (a.kind === 'image') {
+    if (!/^\/api\/images\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/content$/.test(block.image)) fail('Usa una imagen de la galería / Use a gallery image')
+    return
+  }
+  if (a.kind !== 'text' || block.image || typeof a.text !== 'string' || !inRange(a.fontSize, 10, 120) ||
+      ![400, 500, 600, 700].includes(a.fontWeight) || typeof a.italic !== 'boolean' ||
+      !['left', 'center', 'right'].includes(a.align) ||
+      (a.color !== '' && (typeof a.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(a.color)))) fail('Formato de texto inválido / Invalid text format')
+  boundedText(a.text, documentLimits.descriptionBytes, 'Texto / Text')
+}
+
 export function validateProject(text) {
   const p = parseYaml(text)
   if (!object(p) || !string(p.name) || !Array.isArray(p.nodes) || !Array.isArray(p.edges)) fail('El proyecto requiere name, nodes y edges')
@@ -146,7 +162,8 @@ export function validateProject(text) {
   for (const n of p.nodes) {
     if (!object(n) || !string(n.id) || !object(n.position) || !Number.isFinite(n.position.x) || !Number.isFinite(n.position.y) || !object(n.block)) fail('Nodo inválido')
     boundedText(n.id, documentLimits.identifierBytes, 'Identificador / Identifier')
-    validateBlockValue(n.block)
+    if ('annotation' in n) validateAnnotation(n)
+    validateBlockValue(n.block, 'annotation' in n)
     if ('visibleProperties' in n) {
       const keys = n.visibleProperties
       if (!Array.isArray(keys) || keys.length > documentLimits.propertyKeys || new Set(keys).size !== keys.length ||

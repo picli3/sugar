@@ -176,3 +176,11 @@ test('only one request per user runs; failed requests release guard and save no 
   while(!unblock) await new Promise(resolve=>setImmediate(resolve))
   unblock(); assert.equal((await second).status,402)
 })
+
+test('board annotations are excluded from hardware analysis', () => {
+  const note = { id: 'note', position: { x: 0, y: 0 }, block: { name: 'Note', function: 'annotation', ports: [] },
+    annotation: { kind: 'text', text: 'Private', width: 90, height: 40, fontSize: 16, fontWeight: 400, color: '', italic: false, align: 'left' } }
+  const analyze = nodes => analysisMessages({ ...snapshot, nodes }, 'analyze', '', 'es')
+  assert.deepEqual(analyze([...snapshot.nodes, note]), analyze(snapshot.nodes))
+  assert.throws(() => analyze([note]), /aiEmptyProject/)
+})

@@ -64,6 +64,10 @@ import BlockCatalogStatus from './BlockCatalogStatus.vue'
 import { headerStyle, safeHexColor } from './blockAppearance'
 import { isBidirectionalEdge as bothPortsBidirectional } from './edgeDirection'
 import { messages } from './i18n'
+import type { Annotation } from './types'
+import AnnotationInspector from './AnnotationInspector.vue'
+import AnnotationTools from './AnnotationTools.vue'
+import BoardAnnotation from './BoardAnnotation.vue'
 import NodeProperties from './NodeProperties.vue'
 import { blockProperties, formatProperty } from './propertyDisplay'
 import PortCompatibility from './PortCompatibility.vue'
@@ -477,9 +481,9 @@ function graphFromDiagram(fit = true, selection = new Set<string>()) {
       return old.id !== port.id || old.direction !== port.direction || old.label !== port.label || old.protocol !== port.protocol
     })
   }).map(node => node.id)
-  flowNodes.value = diagram.value.nodes.map(n => ({ id: n.id, selected: selection.has(n.id), type: 'hardware',
+  flowNodes.value = diagram.value.nodes.map(n => ({ id: n.id, selected: selection.has(n.id), type: n.annotation ? 'annotation' : 'hardware',
     draggable: n.positionLocked === true ? false : undefined,
-    position: { ...n.position }, data: { groupId: n.groupId, locked: n.positionLocked === true, block: n.block, visibleProperties: n.visibleProperties, libraryId: n.libraryId, libraryVersion: n.libraryVersion } }))
+    position: { ...n.position }, data: { annotation: n.annotation, groupId: n.groupId, locked: n.positionLocked === true, block: n.block, visibleProperties: n.visibleProperties, libraryId: n.libraryId, libraryVersion: n.libraryVersion } }))
   flowEdges.value = diagram.value.edges.map(e => ({ id: e.id, selected: false, source: e.source, target: e.target, sourceHandle: e.sourcePort, targetHandle: e.targetPort, type: 'routed', domAttributes: { tabindex: 0 }, animated: false, label: findProtocol(e), data: { route: e.route, editable: editable.value, labelColor: edgeLabelColor(), color: findEdgeColor(e), bidirectional: isBidirectionalEdge(e) } }))
   // Reordering handles can leave the node size unchanged, so ResizeObserver won't refresh their bounds.
   if (changedPorts.length) nextTick(() => updateNodeInternals(changedPorts))
@@ -579,13 +583,18 @@ async function moreGallery() {
   errorMessage.value = ''; notice.value = ''
   try { await gallery.more() } catch (e) { if (page.value === 'gallery') errorMessage.value = errorText(e) }
 }
+async function storeGalleryImage(file: File, scope: GalleryImage['scope']): Promise<GalleryImage> {
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 1_000_000) throw new Error(t('imageLimit'))
+  const data = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1] || ''); reader.onerror = () => reject(new Error(t('imageLimit'))); reader.readAsDataURL(file) })
+  const item = await api('/images', 'POST', { name: file.name, mime: file.type, scope, data })
+  galleryStorageVersion.value++
+  return item
+}
 async function uploadGalleryImage(file: File, scope: GalleryImage['scope']) {
   if (!accountEditable.value || busy.value || (scope === 'catalog' && !admin.value)) return
   await run(async () => {
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 1_000_000) throw new Error(t('imageLimit'))
-    const data = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1] || ''); reader.onerror = () => reject(new Error(t('imageLimit'))); reader.readAsDataURL(file) })
-    await api('/images', 'POST', { name: file.name, mime: file.type, scope, data })
-    await gallery.first(); galleryStorageVersion.value++; notice.value = t('imageUploaded')
+    await storeGalleryImage(file, scope)
+    await gallery.first(); notice.value = t('imageUploaded')
   })
 }
 async function deleteGalleryImage(id: string) { if (!accountEditable.value || !confirm(t('deleteImageConfirm'))) return; await run(async () => { await api('/images/' + id, 'DELETE'); await gallery.first(); galleryStorageVersion.value++ }) }
@@ -693,7 +702,7 @@ async function loadSharedProject() {
   try {
     sharedProject.value = await api(path)
     const doc = parseHardwareYaml(sharedProject.value!.yaml || '') as Diagram
-    sharedNodes.value = doc.nodes.map(n => ({ id: n.id, type: 'hardware', position: n.position, data: { block: n.block, visibleProperties: n.visibleProperties } }))
+    sharedNodes.value = doc.nodes.map(n => ({ id: n.id, type: n.annotation ? 'annotation' : 'hardware', position: n.position, data: { annotation: n.annotation, block: n.block, visibleProperties: n.visibleProperties } }))
     sharedEdges.value = doc.edges.map(e => ({ id: e.id, source: e.source, target: e.target, sourceHandle: e.sourcePort, targetHandle: e.targetPort, type: 'routed', label: doc.nodes.find(n => n.id === e.source)?.block.ports.find(p => p.id === e.sourcePort)?.protocol || '', data: { route: e.route, editable: false, labelColor: edgeLabelColor(), color: findEdgeColor(e, doc), bidirectional: isBidirectionalEdge(e, doc) } }))
   } catch (e) { shareError.value = errorText(e) }
   return true
@@ -766,6 +775,38 @@ function makeNode(item: LibraryItem, position?: { x: number; y: number }) {
   latestVersions.value = { ...latestVersions.value, [item.id]: item.latest_version }
   insertNode(node)
 }
+function updateAnnotation(id: string, patch: Partial<Annotation>) {
+  const node = diagram.value.nodes.find(n => n.id === id)
+  if (!canChangeVisibility.value || !node?.annotation) return
+  Object.assign(node.annotation, patch)
+  const flow = flowNodes.value.find(n => n.id === id)
+  if (flow) flow.data.annotation = node.annotation
+  syncFromGraph()
+}
+function addAnnotation(annotation: Annotation, name: string, image?: string) {
+  if (!board.value || !canChangeVisibility.value) return
+  const rect = board.value.getBoundingClientRect()
+  const center = screenToFlowCoordinate({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 })
+  const position = { x: Math.round(center.x - annotation.width / 2), y: Math.round(center.y - annotation.height / 2) }
+  while (diagram.value.nodes.some(n => n.position.x === position.x && n.position.y === position.y)) {
+    position.x += 32
+    position.y += 32
+  }
+  insertNode({ id: crypto.randomUUID(), position, annotation, block: { name, function: 'annotation', ports: [], ...(image ? { image } : {}) } })
+  pendingNodeFocus = null
+  if (annotation.kind === 'text') {
+    showInspector()
+    nextTick(() => document.querySelector<HTMLTextAreaElement>('#annotation-content')?.select())
+  }
+}
+function addText() {
+  addAnnotation({ kind: 'text', width: 240, height: 88, text: t('initialText'), fontSize: 22, fontWeight: 500,
+    align: 'left', italic: false, color: '' }, t('boardText'))
+}
+function addImage(item: GalleryImage, width: number, height: number) {
+  const scale = Math.min(1, 280 / width, 220 / height)
+  addAnnotation({ kind: 'image', width: Math.max(32, Math.round(width * scale)), height: Math.max(32, Math.round(height * scale)) }, item.name, item.url)
+}
 let pendingNodeFocus: string | null = null
 async function focusInsertedNode() {
   const id = pendingNodeFocus
@@ -778,9 +819,9 @@ function insertNode(node: DiagramNode) {
   removeSelectedElements()
   diagram.value.nodes.push(node)
   flowNodes.value = [...flowNodes.value, {
-    id: node.id, type: 'hardware', position: node.position, selected: true,
+    id: node.id, type: node.annotation ? 'annotation' : 'hardware', position: node.position, selected: true,
     draggable: node.positionLocked ? false : undefined,
-    data: { locked: node.positionLocked, block: node.block, visibleProperties: node.visibleProperties, libraryId: node.libraryId, libraryVersion: node.libraryVersion },
+    data: { annotation: node.annotation, locked: node.positionLocked, block: node.block, visibleProperties: node.visibleProperties, libraryId: node.libraryId, libraryVersion: node.libraryVersion },
   }]
   selectedNode.value = node.id
   selectedEdge.value = null
@@ -788,6 +829,7 @@ function insertNode(node: DiagramNode) {
   syncFromGraph()
   pendingNodeFocus = node.id
   if (smallScreen.value) paletteCollapsed.value = true
+  if (node.annotation && diagram.value.nodes.length > 1) return
   setTimeout(() => fitView({ padding: 0.1, maxZoom: 1 }), 50)
 }
 async function addCatalogBlock(item: CatalogBlockItem, position?: { x: number; y: number }) {
@@ -1387,7 +1429,7 @@ onMounted(async () => {
     <PrivacyHelp v-else-if="privacyOpen" :language="lang" @close="closePrivacy" />
     <div v-else-if="sharedProject || shareError" class="shared-screen">
       <header class="shared-header"><div><div class="brand-lockup shared-brand"><img src="/sugar-mark.png" alt="" width="32" height="32"><span>Sugar</span></div><div class="eyebrow">{{ t('sharedProject') }}</div><h1>{{ sharedProject?.name || t('linkUnavailable') }}</h1><p v-if="sharedProject">{{ t('creator') }}: {{ sharedProject.creator || t('sugarUser') }} · {{ t('revision') }} {{ sharedProject.revision }} · {{ sharedProject.visibility === 'public' ? t('public') : t('private') }}</p><p v-else>{{ shareError }}</p></div><div class="header-actions"><button v-if="sharedProject" class="secondary" @click="download(`${sharedProject.name}.yaml`, sharedProject.yaml || '', 'text/yaml')">↓ YAML</button><a class="secondary" href="/">{{ t('openApp') }}</a></div></header>
-      <div v-if="sharedProject" class="shared-canvas"><VueFlow :nodes="sharedNodes" :edges="sharedEdges" :nodes-draggable="false" :nodes-connectable="false" :elements-selectable="false" fit-view-on-init><Background pattern-color="#8b95a8" :gap="20" :size="1" /><CanvasControls :language="lang" /><template #edge-routed="edgeProps"><RoutedEdge v-bind="edgeProps" /></template><template #node-hardware="{ data }"><div class="hardware-node"><div class="node-header" :class="{ 'has-custom-color': !!safeHexColor(data.block.color) }" :style="headerStyle(data.block.color)"><span class="node-symbol"><BlockSymbol :block="data.block" :icons="sharedProject.category_icons || {}" class="icon-node" /></span><strong>{{ data.block.name }}</strong><span v-if="data.block.design_block_kicad || hasNotes(data.block) || outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)" class="node-badges"><SchematicDownload :url="data.block.design_block_kicad" :language="lang" :share-token="sharedSchematicToken" badge /><span v-if="hasNotes(data.block)" class="node-badge notes" role="img" :aria-label="t('blockHasNotes').replace('{preview}', notePreview(data.block))" :title="t('blockHasNotes').replace('{preview}', notePreview(data.block))"><ChatBubbleLeftEllipsisIcon class="ui-icon" aria-hidden="true" /></span><span v-if="outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)" class="node-badge outdated" role="img" :aria-label="t('blockOutdated').replace('{current}', String(data.libraryVersion)).replace('{latest}', String(outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)))" :title="t('blockOutdated').replace('{current}', String(data.libraryVersion)).replace('{latest}', String(outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)))"><ArrowUpCircleIcon class="ui-icon" aria-hidden="true" /></span></span></div><div class="node-model">{{ data.block.model || data.block.function }}</div>
+      <div v-if="sharedProject" class="shared-canvas"><VueFlow :nodes="sharedNodes" :edges="sharedEdges" :nodes-draggable="false" :nodes-connectable="false" :elements-selectable="false" fit-view-on-init><Background pattern-color="#8b95a8" :gap="20" :size="1" /><CanvasControls :language="lang" /><template #edge-routed="edgeProps"><RoutedEdge v-bind="edgeProps" /></template><template #node-annotation="{ data }"><BoardAnnotation :annotation="data.annotation" :block="data.block" /></template><template #node-hardware="{ data }"><div class="hardware-node"><div class="node-header" :class="{ 'has-custom-color': !!safeHexColor(data.block.color) }" :style="headerStyle(data.block.color)"><span class="node-symbol"><BlockSymbol :block="data.block" :icons="sharedProject.category_icons || {}" class="icon-node" /></span><strong>{{ data.block.name }}</strong><span v-if="data.block.design_block_kicad || hasNotes(data.block) || outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)" class="node-badges"><SchematicDownload :url="data.block.design_block_kicad" :language="lang" :share-token="sharedSchematicToken" badge /><span v-if="hasNotes(data.block)" class="node-badge notes" role="img" :aria-label="t('blockHasNotes').replace('{preview}', notePreview(data.block))" :title="t('blockHasNotes').replace('{preview}', notePreview(data.block))"><ChatBubbleLeftEllipsisIcon class="ui-icon" aria-hidden="true" /></span><span v-if="outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)" class="node-badge outdated" role="img" :aria-label="t('blockOutdated').replace('{current}', String(data.libraryVersion)).replace('{latest}', String(outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)))" :title="t('blockOutdated').replace('{current}', String(data.libraryVersion)).replace('{latest}', String(outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)))"><ArrowUpCircleIcon class="ui-icon" aria-hidden="true" /></span></span></div><div class="node-model">{{ data.block.model || data.block.function }}</div>
                   <NodeProperties :properties="data.block.properties" :keys="data.visibleProperties" />
                   <div v-for="port in data.block.ports" :key="port.id" class="node-port"><Handle v-if="port.direction !== 'out'" :id="port.id" type="target" :position="Position.Left" :style="safePortColor(port.color) ? { backgroundColor: port.color } : undefined" /><span>{{ port.label }}</span><em>{{ port.protocol }}</em><Handle v-if="port.direction !== 'in'" :id="port.id" type="source" :position="Position.Right" :style="safePortColor(port.color) ? { backgroundColor: port.color } : undefined" /></div></div></template></VueFlow><div v-if="!sharedNodes.length" class="canvas-hint"><CpuChipIcon class="ui-icon icon-empty" aria-hidden="true" /><p>{{ t('noBlocks') }}</p></div></div>
     </div>
@@ -1553,12 +1595,17 @@ onMounted(async () => {
           <DraftNotices :language="lang" :draft="pendingDraft" :revision="project.revision" :conflict="saveConflict" :busy="busy" @recover="recoverDraft" @discard="discardDraft" @keep-mine="keepMineAfterConflict" @load-server="loadServerAfterConflict" @download-mine="downloadMineAfterConflict" />
           <div class="editor-layout" @keydown.esc="closePanels" :class="{ 'palette-hidden': paletteCollapsed, 'inspector-hidden': inspectorCollapsed }" :style="{'--yaml-panel-width': yamlPanelWidth + 'px'}"><button v-if="smallScreen && (!paletteCollapsed || !inspectorCollapsed)" class="board-scrim" :aria-label="t('close')" @click="closePanels"></button>
             <aside id="block-palette" class="palette"><div class="section-heading"><h3>{{ t('blocks') }}</h3><span>{{ blocks.length }}</span></div><p class="hint">{{ t('dragHint') }}</p><BlockCatalogStatus :count="blocks.length" :status="catalogStatus" :failure="catalogFailure" :language="lang" @retry="blockCatalog.load" @refresh="blockCatalog.refresh" /><BlockCatalog :items="blocks" :complete="catalogStatus === 'complete'" :categories="categories" mode="palette" :editable="editable" :language="lang" @add="addCatalogBlock" @dragstart="dragStart" /><CategoryPagesControl :cursor="categoriesCursor" :loading="busy || categoriesLoading" :count="categories.length" :language="lang" @more="moreCategories" /></aside>
-            <div ref="board" class="canvas" :class="{ 'is-panning': panning, 'extending-selection': multiSelectionActive }" tabindex="-1" @click.capture="focusBoardSelection" @keydown.capture="onBoardKey" @dragover.prevent @drop="dropBlock"><VueFlow :min-zoom="0.05" :multi-selection-key-code="selectionModifiers" selection-key-code="Shift" @selection-end="finishAreaSelection" v-model:nodes="flowNodes" v-model:edges="flowEdges" :nodes-draggable="editable" :nodes-connectable="editable" :elements-selectable="true" :delete-key-code="null" fit-view-on-init @nodes-initialized="focusInsertedNode" @connect="connect" @node-click="inspectSelection($event.node.id, 'node')" @edge-click="inspectSelection($event.edge.id, 'edge')" @pane-click="selectedNode=null; selectedEdge=null" @nodes-change="changes => onCanvasSelect(changes, 'node')" @edges-change="changes => onCanvasSelect(changes, 'edge')"><Background pattern-color="#8b95a8" :gap="20" :size="1" /><CanvasControls :language="lang" /><template #edge-routed="edgeProps"><RoutedEdge v-bind="edgeProps" /></template><template #node-hardware="{ data }"><div class="hardware-node"><div class="node-header" :class="{ 'has-custom-color': !!safeHexColor(data.block.color) }" :style="headerStyle(data.block.color)"><span class="node-symbol"><BlockSymbol :block="data.block" :icons="categoryIconMap" class="icon-node" /></span><strong>{{ data.block.name }}</strong><span v-if="data.groupId || data.locked || data.block.design_block_kicad || hasNotes(data.block) || outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)" class="node-badges">
+            <div ref="board" class="canvas" :class="{ 'is-panning': panning, 'extending-selection': multiSelectionActive }" tabindex="-1" @click.capture="focusBoardSelection" @keydown.capture="onBoardKey" @dragover.prevent @drop="dropBlock"><VueFlow :min-zoom="0.05" :multi-selection-key-code="selectionModifiers" selection-key-code="Shift" @selection-end="finishAreaSelection" v-model:nodes="flowNodes" v-model:edges="flowEdges" :nodes-draggable="editable" :nodes-connectable="editable" :elements-selectable="true" :delete-key-code="null" fit-view-on-init @nodes-initialized="focusInsertedNode" @connect="connect" @node-click="inspectSelection($event.node.id, 'node')" @edge-click="inspectSelection($event.edge.id, 'edge')" @pane-click="selectedNode=null; selectedEdge=null" @nodes-change="changes => onCanvasSelect(changes, 'node')" @edges-change="changes => onCanvasSelect(changes, 'edge')"><Background pattern-color="#8b95a8" :gap="20" :size="1" /><CanvasControls :language="lang" /><template #edge-routed="edgeProps"><RoutedEdge v-bind="edgeProps" /></template><template #node-annotation="{ id, data, selected: active }">
+                  <BoardAnnotation :annotation="data.annotation" :block="data.block" :active="active && canChangeVisibility && !data.locked" @resize="updateAnnotation(id, $event)" />
+                </template><template #node-hardware="{ data }"><div class="hardware-node"><div class="node-header" :class="{ 'has-custom-color': !!safeHexColor(data.block.color) }" :style="headerStyle(data.block.color)"><span class="node-symbol"><BlockSymbol :block="data.block" :icons="categoryIconMap" class="icon-node" /></span><strong>{{ data.block.name }}</strong><span v-if="data.groupId || data.locked || data.block.design_block_kicad || hasNotes(data.block) || outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)" class="node-badges">
                   <span v-if="data.groupId" class="node-badge" :title="lang === 'es' ? 'Agrupado' : 'Grouped'"><ViewColumnsIcon class="ui-icon" /></span>
                   <span v-if="data.locked" class="node-badge" :title="lang === 'es' ? 'Posición bloqueada' : 'Position locked'"><LockClosedIcon class="ui-icon" /></span>
                   <SchematicDownload :url="data.block.design_block_kicad" :language="lang" badge /><span v-if="hasNotes(data.block)" class="node-badge notes" role="img" :aria-label="t('blockHasNotes').replace('{preview}', notePreview(data.block))" :title="t('blockHasNotes').replace('{preview}', notePreview(data.block))"><ChatBubbleLeftEllipsisIcon class="ui-icon" aria-hidden="true" /></span><span v-if="outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)" class="node-badge outdated" role="img" :aria-label="t('blockOutdated').replace('{current}', String(data.libraryVersion)).replace('{latest}', String(outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)))" :title="t('blockOutdated').replace('{current}', String(data.libraryVersion)).replace('{latest}', String(outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)))"><ArrowUpCircleIcon class="ui-icon" aria-hidden="true" /></span></span></div><div class="node-model">{{ data.block.model || data.block.function }}</div>
                   <NodeProperties :properties="data.block.properties" :keys="data.visibleProperties" />
-                  <div v-for="port in data.block.ports" :key="port.id" class="node-port"><Handle v-if="port.direction !== 'out'" :id="port.id" type="target" :position="Position.Left" :style="safePortColor(port.color) ? { backgroundColor: port.color } : undefined" /><span>{{ port.label }}</span><em>{{ port.protocol }}</em><Handle v-if="port.direction !== 'in'" :id="port.id" type="source" :position="Position.Right" :style="safePortColor(port.color) ? { backgroundColor: port.color } : undefined" /></div></div></template></VueFlow><div v-if="!diagram.nodes.length" class="canvas-hint"><CpuChipIcon class="ui-icon icon-empty" aria-hidden="true" /><p v-if="editable">{{ t('insertHint') }}</p>
+                  <div v-for="port in data.block.ports" :key="port.id" class="node-port"><Handle v-if="port.direction !== 'out'" :id="port.id" type="target" :position="Position.Left" :style="safePortColor(port.color) ? { backgroundColor: port.color } : undefined" /><span>{{ port.label }}</span><em>{{ port.protocol }}</em><Handle v-if="port.direction !== 'in'" :id="port.id" type="source" :position="Position.Right" :style="safePortColor(port.color) ? { backgroundColor: port.color } : undefined" /></div></div></template></VueFlow>
+              <AnnotationTools v-if="editable && project" :key="project.id" :t="t" :disabled="!canChangeVisibility" :request="api"
+                :upload="storeGalleryImage" @text="addText" @image="addImage" />
+              <div v-if="!diagram.nodes.length" class="canvas-hint"><CpuChipIcon class="ui-icon icon-empty" aria-hidden="true" /><p v-if="editable">{{ t('insertHint') }}</p>
                 <button v-if="editable && paletteCollapsed" class="secondary" @click="togglePalette"><PlusIcon class="ui-icon" aria-hidden="true" />{{ t('showBlocks') }}</button>
               </div>
               <div v-if="editable && (groupedSelection || lockedSelection)" class="selection-actions">
@@ -1571,7 +1618,10 @@ onMounted(async () => {
             </div>
             <aside v-show="!inspectorCollapsed" id="editor-inspector" class="inspector"><div class="tabs"><button :class="{active: panel==='ai'}" @click="openAi"><SparklesIcon class="ui-icon" aria-hidden="true" /> {{ t('ai') }}</button><button :class="{active: panel==='properties'}" @click="panel='properties'"><WrenchScrewdriverIcon class="ui-icon" aria-hidden="true" /> {{ t('properties') }}</button><button :class="{active: panel==='yaml'}" @click="panel='yaml'"><CodeBracketIcon class="ui-icon" aria-hidden="true" /> YAML</button><button :class="{active: panel==='history'}" @click="panel='history'; loadRevisions()"><ClockIcon class="ui-icon" aria-hidden="true" /> {{ t('history') }}</button><button :class="{active: panel==='settings'}" @click="openProjectSettings"><Cog6ToothIcon class="ui-icon" aria-hidden="true" /> {{ t('projectSettings') }}</button><button :class="{active: panel==='help'}" @click="panel='help'"><QuestionMarkCircleIcon class="ui-icon" aria-hidden="true" /> {{ t('help') }}</button></div>
               <AiPanel v-show="panel==='ai'" :key="user?.id + ':' + user?.role + ':' + project.id + ':' + editable" :project-id="project.id" :revision="project.revision" :snapshot="diagram" :yaml-dirty="yamlDirty" :editable="editable" :language="lang" @select="selectAiNode" />
-              <div v-if="panel==='properties'" class="inspector-content"><template v-if="selected"><div class="eyebrow">{{ t('select') }}</div><h2>{{ selected.block.name }}</h2><SchematicDownload :url="selected.block.design_block_kicad" :language="lang" /><label>{{ t('name') }}<input :value="selected.block.name" :disabled="!editable" @input="updateNodeField('name',($event.target as HTMLInputElement).value)"></label><label>{{ t('function') }}<input :value="selected.block.function" :disabled="!editable" @input="updateNodeField('function',($event.target as HTMLInputElement).value)"></label><label>{{ t('model') }}<input :value="selected.block.model" :disabled="!editable" @input="updateNodeField('model',($event.target as HTMLInputElement).value)"></label>
+              <div v-if="panel==='properties'" class="inspector-content">
+                <AnnotationInspector v-if="selected?.annotation" :key="selected.id" :value="selected.annotation" :disabled="!canChangeVisibility"
+                  :t="t" @change="updateAnnotation(selected.id, $event)" @duplicate="duplicateNode" @remove="removeNode" />
+                <template v-else-if="selected"><div class="eyebrow">{{ t('select') }}</div><h2>{{ selected.block.name }}</h2><SchematicDownload :url="selected.block.design_block_kicad" :language="lang" /><label>{{ t('name') }}<input :value="selected.block.name" :disabled="!editable" @input="updateNodeField('name',($event.target as HTMLInputElement).value)"></label><label>{{ t('function') }}<input :value="selected.block.function" :disabled="!editable" @input="updateNodeField('function',($event.target as HTMLInputElement).value)"></label><label>{{ t('model') }}<input :value="selected.block.model" :disabled="!editable" @input="updateNodeField('model',($event.target as HTMLInputElement).value)"></label>
                 <div class="section-heading"><h3>{{ t('blockProperties') }}</h3></div>
                 <p v-if="!selectedProperties.length" class="hint">{{ t('noBlockProperties') }}</p>
                 <p v-else-if="editable" class="hint">{{ t('visiblePropertiesHint') }}</p>

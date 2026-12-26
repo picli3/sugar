@@ -152,3 +152,22 @@ test('visible properties belong to each project node and can survive a missing l
     assert.throws(() => validateProject(stringify(doc)), /visibleProperties/)
   }
 })
+
+test('annotations persist without hardware ports and reference gallery images', async () => {
+  const { imageIds } = await import('./images/references.js')
+  const id = 'db814890-6c82-4cc0-aab0-5dac48bf9e94'
+  const block = { name: 'Nota', function: 'annotation', ports: [] }
+  const text = { kind: 'text', text: 'SCL\n400 kHz', fontSize: 20, fontWeight: 600, italic: false, align: 'center', color: '#ef1234', width: 150, height: 80 }
+  const picture = { ...node('img', { ...block, image: '/api/images/' + id + '/content' }), annotation: { kind: 'image', width: 240, height: 90 } }
+  const note = { ...node('text', block), annotation: text }
+  const yaml = (...nodes) => stringify({ name: 'Demo', nodes, edges: [] })
+  assert.deepEqual(validateProject(yaml(note, picture)).nodes, [note, picture])
+  assert.deepEqual(imageIds(yaml(note, picture), 'project'), [id])
+  assert.throws(() => validateBlock(stringify(block)))
+  assert.throws(() => validateProject(yaml(node('hardware', block))))
+  for (const patch of [{ kind: 'other' }, { width: -1 }, { height: 4097 }, { fontSize: 200 }, { color: 'red' }, { align: 'bad' }]) {
+    assert.throws(() => validateProject(yaml({ ...note, annotation: { ...text, ...patch } })))
+  }
+  assert.throws(() => validateProject(yaml({ ...note, block: controller })))
+  assert.throws(() => validateProject(yaml({ ...picture, block: { ...block, image: 'https://example.com/a.png' } })))
+})
