@@ -15,6 +15,13 @@ export function createProjectRepository(query) {
     },
     async public(id) { return (await query(`SELECT ${fields} ${join} WHERE p.id=$1 AND p.visibility='public' AND p.deleted_at IS NULL`, [id])).rows[0] },
     async shared(token) { return (await query(`SELECT ${fields} ${join} WHERE p.share_token=$1 AND (p.share_expires_at IS NULL OR p.share_expires_at>now()) AND p.deleted_at IS NULL`, [token])).rows[0] },
+    async previewAccess(id, shared) {
+      const condition = shared
+        ? 'share_token IS NOT NULL AND (share_expires_at IS NULL OR share_expires_at>now())'
+        : "visibility='public'"
+      return (await query(`SELECT revision,share_token FROM projects
+        WHERE id=$1 AND deleted_at IS NULL AND ${condition}`, [id])).rows[0]
+    },
     async list(user) {
       return boundedLegacyList(query, `SELECT p.id,p.name,p.revision,p.created_at,p.visibility,p.created_by,p.sync_repository,p.sync_branch,p.settings_version,${personColumns('u', 'p.created_by', 'creator')} ${join} LEFT JOIN project_members m ON m.project_id=p.id AND m.user_id=$1 WHERE p.deleted_at IS NULL AND (p.visibility='public' OR p.created_by=$1 OR $2='Admin' OR m.user_id IS NOT NULL) ORDER BY p.name,p.id`, [user.id, user.role], { order: 'r.name,r.id', textFields: ['name','visibility','sync_repository','sync_branch',...personTextFields('creator')] })
     },

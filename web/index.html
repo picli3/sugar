@@ -6,6 +6,9 @@
     <meta name="referrer" content="no-referrer">
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
+    <!--# if expr="$sugar_preview" -->
+    <!--# include virtual="/api/project-preview/meta?$sugar_preview" -->
+    <!--# else -->
     <title>Sugar</title>
     <meta name="description" content="Diseña diagramas de hardware con bloques reutilizables, conecta componentes y comparte tus proyectos.">
 
@@ -21,6 +24,7 @@
     <meta property="og:image:alt" content="Logo de Sugar entre bloques de componentes electrónicos conectados en un diagrama.">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:image" content="https://sugar.maykolrey.com/sugar-preview-v1.png">
+    <!--# endif -->
   </head>
   <body>
     <div id="app"></div>

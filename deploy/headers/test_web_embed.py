@@ -15,11 +15,15 @@ class EmbedHeadersTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix=name) as temporary:
             folder = Path(temporary)
             folder.chmod(0o755)
-            (folder / 'index.html').write_text('<!doctype html><title>Synthetic Sugar</title>')
+            (folder / 'index.html').write_text((ROOT / 'web/index.html').read_text())
             (folder / 'security-headers.conf').write_text((ROOT / 'web/security-headers.conf').read_text())
             config = (ROOT / 'web/nginx.conf').read_text().replace(
                 '/etc/nginx/snippets/security-headers.conf', '/checks/security-headers.conf'
             ).replace('/usr/share/nginx/html', '/checks')
+            # Exercise the actual SSI template with an isolated metadata upstream.
+            config = config.replace('  location /api/ {', '''
+              location = /api/project-preview/meta { return 200 "<title>$args</title>"; }
+              location /api/ {''')
             (folder / 'nginx.conf').write_text('events {}\nhttp {\n' + config + '\n}\n')
             try:
                 subprocess.run(['docker', 'run', '-d', '--name', name, '--network', 'none',
@@ -36,6 +40,16 @@ class EmbedHeadersTests(unittest.TestCase):
                     logs = subprocess.run(['docker', 'logs', name], capture_output=True)
                     self.fail('Nginx fixture not ready: ' + logs.stderr.decode())
                 public = '/embed/public/01234567-89ab-cdef-0123-456789abcdef'
+                token = 'a' * 43
+                for selector in ['public=' + public.split('/')[-1], 'share=' + token, 'share=invalid', '']:
+                    html = subprocess.check_output(['docker', 'exec', name, 'wget', '-qO-',
+                                                    'http://127.0.0.1/?' + selector + '&utm_source=test'], timeout=10).decode()
+                    self.assertEqual(html.count('<title>'), 1)
+                    if selector in ('', 'share=invalid'):
+                        self.assertIn('sugar-preview-v1.png', html)
+                    else:
+                        self.assertIn('<title>' + selector + '</title>', html)
+                        self.assertNotIn('sugar-preview-v1.png', html)
                 for path in ['/', '/login', '/?public=example', '/?privacy', '/?share=secret',
                              '/login?next=' + public, '/embed/public/bad-id', '/embed/shared/extra',
                              '/embed/shared/../login', '/embed/public/01234567-89ab-cdef-0123-456789abcdef%2f..%2flogin']:

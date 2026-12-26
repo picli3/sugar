@@ -1,6 +1,14 @@
 import { asyncRoute, noStore } from '../shared/http.js'
 
-export function registerPublicProjectRoutes(app, projects) {
+export function registerPublicProjectRoutes(app, projects, preview) {
+  // Nginx inserts this inert text fragment into the initial HTML for project links.
+  app.get('/api/project-preview/meta', noStore, asyncRoute(async (req, res) => {
+    res.type('text/plain').send(await preview.metadata(req.query))
+  }))
+  app.get('/api/project-preview/:id/:revision.png', noStore, asyncRoute(async (req, res) => {
+    const png = await preview.image(req.params.id, req.params.revision, req.query.access)
+    res.type('image/png').end(png)
+  }))
   app.get('/api/public/projects/:id', noStore, asyncRoute(async (req, res) => res.json(await projects.public(req.params.id))))
   app.get('/api/shared/:token', noStore, asyncRoute(async (req, res) => res.json(await projects.shared(req.params.token))))
 }

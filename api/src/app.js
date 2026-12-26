@@ -24,6 +24,7 @@ import { createUserService } from './users/service.js'
 import { registerUserRoutes } from './users/routes.js'
 import { createProjectRepository } from './projects/repository.js'
 import { createProjectService } from './projects/service.js'
+import { createProjectPreview } from './projects/preview.js'
 import { registerProjectRoutes, registerPublicProjectRoutes } from './projects/routes.js'
 import { createBlockRepository } from './blocks/repository.js'
 import { createBlockService } from './blocks/service.js'
@@ -99,9 +100,10 @@ export function createApp({ q, transaction, secret, enqueue, syncOne, callProvid
   const images = createImageService(createImageRepository(q), imageStorage)
   const migrateEmbeddedImages = (yaml, kind, tx, options) => replaceEmbeddedImages(yaml, kind, tx, { ...options, storage: imageStorage })
   const blockRepository = createBlockRepository(q)
+  const projectRepository = createProjectRepository(q)
   const projects = createProjectService({
     recordLibraryReferences, libraryUpdates: createLibraryUpdates(q, blockRepository),
-    projects: createProjectRepository(q), transaction, enqueue, syncTargets: github.targets, storage: documentStorage,
+    projects: projectRepository, transaction, enqueue, syncTargets: github.targets, storage: documentStorage,
     categoryIcons: yaml => projectCategoryIcons(yaml, q), replaceEmbeddedImages: migrateEmbeddedImages, attachImages: images.attach, attachSchematics: schematics.attach,
   })
   const blocks = createBlockService({ blocks: blockRepository, transaction, storage: documentStorage, validateCategory, replaceEmbeddedImages: migrateEmbeddedImages, attachImages: images.attach, schematics })
@@ -118,7 +120,7 @@ export function createApp({ q, transaction, secret, enqueue, syncOne, callProvid
   }))
   registerImageContentRoute(app, images, auth)
   registerSchematicRoutes(app, schematics, auth)
-  registerPublicProjectRoutes(app, projects)
+  registerPublicProjectRoutes(app, projects, createProjectPreview(projectRepository, images, publicOrigin(origin) || 'http://localhost:8088'))
   registerAuthRoutes(app, { auth, sessionSecure, loginGate: controls.login, mfaGate: controls.mfa })
   registerRegistrationRoutes(app, {
     registration: createRegistrationService({ repository: createRegistrationRepository(q, transaction), config: registrationConfig, sendVerification: sendVerification || mail.sendVerification, runCredential: controls.runCredential }),
