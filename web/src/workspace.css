@@ -225,3 +225,13 @@
 }
 .block-property-row strong { margin-left: auto; }
 .block-property-row:has(:checked) span { color: var(--text); }
+
+.startup-screen {
+  flex: 1; display: grid; place-content: center; justify-items: center; gap: 16px;
+  padding: 24px; text-align: center; background: var(--bg); color: var(--text);
+}
+.startup-indicator {
+  display: flex; align-items: center; gap: 10px; color: var(--muted);
+  animation: reveal-startup 0s 300ms backwards;
+}
+@keyframes reveal-startup { from { opacity: 0; } to { opacity: 1; } }

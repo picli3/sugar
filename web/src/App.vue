@@ -71,6 +71,7 @@ import { supportsConnections, withProtocols } from './portCompatibility'
 import type { Block, CatalogBlockItem, Category, Diagram, DiagramNode, LibraryItem, ProjectItem, ProjectListItem, Revision, Role, User } from './types'
 
 const user = ref<User | null>(null)
+const startup = ref<'checking' | 'ready' | 'failed'>('checking')
 const githubCallback = ref(takeGithubCallback(window.location, window.history))
 const SettingsPage = defineAsyncComponent(() => import('./SettingsPage.vue'))
 const UserManagement = defineAsyncComponent(() => import('./UserManagement.vue'))
@@ -1288,16 +1289,52 @@ function openSettings() { page.value = 'settings' }
 onUnmounted(() => { blockCatalog.reset(); window.removeEventListener('sugar:session-expired', handleSessionExpired) })
 function closeRegistration(complete = false) { verificationToken.value = ''; registrationOpen.value = false; notice.value = complete ? t('registrationComplete') : ''; errorMessage.value = '' }
 function closeRecovery(kind?: 'reset' | 'email_change') { accountAction.value = null; recoveryOpen.value = false; notice.value = kind ? t(kind === 'reset' ? 'recoveryComplete' : 'emailChangeComplete') : ''; errorMessage.value = '' }
+async function loadLoginOptions() {
+  const enabled = (path: string) => api(path).then(result => !!result.enabled).catch(() => false)
+  const [registration, recovery] = await Promise.all([enabled('/registration'), enabled('/recovery')])
+  registrationEnabled.value = registration
+  recoveryEnabled.value = recovery
+}
+
+// Only the sign-in screen needs these options, including after logout or session expiry.
+watch(() => startup.value === 'ready' && !user.value, signedOut => {
+  if (signedOut && !registrationOpen.value && !recoveryOpen.value) void loadLoginOptions()
+})
+
+async function restoreSession() {
+  startup.value = 'checking'
+  try {
+    user.value = await api('/me', 'GET', undefined, false, AbortSignal.timeout(15000))
+    await loadBasics()
+    if (user.value && githubCallback.value) page.value = 'settings'
+  } catch (error) {
+    // A network or data-loading failure doesn't mean the session has expired.
+    if ((error as { status?: number }).status !== 401) {
+      startup.value = 'failed'
+      return
+    }
+    if (githubCallback.value) {
+      githubCallback.value = null
+      errorMessage.value = githubText(publicLanguage.value, 'session')
+    }
+  }
+  startup.value = 'ready'
+}
+
 onMounted(async () => {
   if (unsubscribeToken) return
-  { const store = draftStore(); if (store) purgeExpiredDrafts(store) }
+  const store = draftStore()
+  if (store) purgeExpiredDrafts(store)
   window.addEventListener('sugar:session-expired', handleSessionExpired)
-  try { registrationEnabled.value = (await api('/registration')).enabled } catch { registrationEnabled.value = false }
-  try { recoveryEnabled.value = (await api('/recovery')).enabled } catch { recoveryEnabled.value = false }
-  if (accountAction.value) { recoveryOpen.value = true; return }
-  if (verificationToken.value) { registrationOpen.value = true; return }
+  if (accountAction.value || verificationToken.value) {
+    await loadLoginOptions()
+    if (accountAction.value) recoveryOpen.value = true
+    else registrationOpen.value = true
+    startup.value = 'ready'
+    return
+  }
   if (await loadSharedProject()) return
-  try { user.value = await api('/me'); await loadBasics(); if (githubCallback.value) page.value = 'settings' } catch { user.value = null; if (githubCallback.value) { githubCallback.value = null; errorMessage.value = githubText(publicLanguage.value, 'session') } }
+  await restoreSession()
 })
 </script>
 
@@ -1313,6 +1350,16 @@ onMounted(async () => {
                   <NodeProperties :properties="data.block.properties" :keys="data.visibleProperties" />
                   <div v-for="port in data.block.ports" :key="port.id" class="node-port"><Handle v-if="port.direction !== 'out'" :id="port.id" type="target" :position="Position.Left" :style="safePortColor(port.color) ? { backgroundColor: port.color } : undefined" /><span>{{ port.label }}</span><em>{{ port.protocol }}</em><Handle v-if="port.direction !== 'in'" :id="port.id" type="source" :position="Position.Right" :style="safePortColor(port.color) ? { backgroundColor: port.color } : undefined" /></div></div></template></VueFlow><div v-if="!sharedNodes.length" class="canvas-hint"><CpuChipIcon class="ui-icon icon-empty" aria-hidden="true" /><p>{{ t('noBlocks') }}</p></div></div>
     </div>
+    <main v-else-if="startup !== 'ready'" class="startup-screen">
+      <div v-if="startup === 'checking'" class="startup-indicator" role="status">
+        <img src="/sugar-mark.png" alt="" width="36" height="36" />
+        {{ t('loadingSugar') }}
+      </div>
+      <template v-else>
+        <p role="alert">{{ t('startupFailed') }}</p>
+        <button class="primary" @click="restoreSession">{{ t('retry') }}</button>
+      </template>
+    </main>
     <main v-else-if="!user" class="login-screen">
       <div class="login-card">
         <header class="login-header">
