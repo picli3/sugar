@@ -120,7 +120,8 @@ export function createApp({ q, transaction, secret, enqueue, syncOne, callProvid
   }))
   registerImageContentRoute(app, images, auth)
   registerSchematicRoutes(app, schematics, auth)
-  registerPublicProjectRoutes(app, projects, createProjectPreview(projectRepository, images, publicOrigin(origin) || 'http://localhost:8088'))
+  const preview = createProjectPreview(projectRepository, images, publicOrigin(origin) || 'http://localhost:8088')
+  registerPublicProjectRoutes(app, projects, preview)
   registerAuthRoutes(app, { auth, sessionSecure, loginGate: controls.login, mfaGate: controls.mfa })
   registerRegistrationRoutes(app, {
     registration: createRegistrationService({ repository: createRegistrationRepository(q, transaction), config: registrationConfig, sendVerification: sendVerification || mail.sendVerification, runCredential: controls.runCredential }),
@@ -155,7 +156,7 @@ export function createApp({ q, transaction, secret, enqueue, syncOne, callProvid
     if (req.body && ['sync_installation_id','sync_repository_id','sync_confirm_public'].some(key => Object.hasOwn(req.body,key))) return controls.github(req,res,next)
     next()
   })
-  registerProjectRoutes(app, projects)
+  registerProjectRoutes(app, projects, preview)
   registerSyncRoutes(app, sync)
   const auditStore = createAuditStore({ q })
   app.get('/api/audit', noStore, asyncRoute(async (req, res) => res.json(await auditStore.list(req.user, req.query))))

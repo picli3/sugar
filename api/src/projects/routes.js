@@ -13,7 +13,11 @@ export function registerPublicProjectRoutes(app, projects, preview) {
   app.get('/api/shared/:token', noStore, asyncRoute(async (req, res) => res.json(await projects.shared(req.params.token))))
 }
 
-export function registerProjectRoutes(app, projects) {
+export function registerProjectRoutes(app, projects, preview) {
+  app.get('/api/projects/:id/preview/:revision.png', noStore, asyncRoute(async (req, res) => {
+    const png = await preview.card(req.params.id, req.params.revision, req.user)
+    res.type('image/png').end(png)
+  }))
   app.get('/api/projects/browse', noStore, asyncRoute(async (req, res) => res.json(await projects.browse(req.user, req.query))))
   app.get('/api/projects/page', noStore, asyncRoute(async (req, res) => res.json(await projects.page(req.user, req.query))))
   app.get('/api/projects', noStore, asyncRoute(async (req, res) => res.json(await projects.list(req.user))))

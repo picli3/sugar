@@ -27,8 +27,9 @@
 .projects-page .collection-ranges { min-width: 0; }
 .projects-page .collection-range-fields { grid-template-columns: repeat(auto-fit,minmax(min(100%,170px),1fr)); }
 .projects-page .project-grid { padding: 0; grid-template-columns: repeat(auto-fill,minmax(min(100%,268px),1fr)); gap: 16px; }
-.projects-page .project-card { padding: 18px 20px 8px; min-width: 0; display: flex; flex-direction: column; }
-.projects-page .project-card h2 { margin: 14px 0 4px; }
+.projects-page .project-card { padding: 0 20px 8px; min-width: 0; display: flex; flex-direction: column; }
+.projects-page .project-card-top { margin-right: -8px; }
+.projects-page .project-card h2 { margin: 0 0 4px; }
 .projects-page .project-card h2 button {
   min-height: 0; padding: 0; color: inherit; background: none; border: none; font: inherit;
   text-align: left; white-space: normal; overflow-wrap: anywhere;

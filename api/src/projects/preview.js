@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
+import { requireProjectAccess } from '../auth/policies.js'
 import { error } from '../shared/http.js'
 import { parseYaml, validateProject } from '../model.js'
 import { renderDiagram, escapeMarkup } from './preview-renderer.js'
@@ -58,26 +59,49 @@ export function createProjectPreview(projects, images, origin, render = renderDi
     }
     const share = await authorize()
     const key = id + ':' + revision + ':' + (access || 'public')
-    const hit = cache.get(key)
-    if (hit && hit.until > Date.now()) return hit.png
-    if (pending.has(key)) return pending.get(key)
-    if (pending.size >= 2) error(429, 'Generando miniaturas / Rendering thumbnails')
-
-    async function generate() {
+    return cached(key, async () => {
       const project = share ? await projects.shared(share) : await projects.public(id)
       if (!project || project.id !== id || String(project.revision) !== revision) unavailable()
       const png = await render(validateProject(project.yaml), imageId =>
         share ? images.shared(imageId, share) : images.content(imageId, null))
       await authorize()
+      return png
+    })
+  }
+
+  async function card(id, revision, user) {
+    if (!user || !uuid.test(id) || !/^[1-9]\d{0,9}$/.test(revision)) unavailable()
+    async function authorize() {
+      const row = requireProjectAccess(await projects.access(id, user.id), user)
+      if (String(row.revision) !== revision) unavailable()
+    }
+    await authorize()
+    // Gallery permissions can differ between viewers. Never serve these bytes on a public URL.
+    const key = `card:${user.id}:${user.role}:${id}:${revision}`
+    return cached(key, async () => {
+      const project = requireProjectAccess(await projects.find(id, user.id), user)
+      if (String(project.revision) !== revision) unavailable()
+      const png = await render(validateProject(project.yaml), imageId => images.content(imageId, user))
+      await authorize()
+      return png
+    })
+  }
+
+  async function cached(key, generate) {
+    const hit = cache.get(key)
+    if (hit && hit.until > Date.now()) return hit.png
+    if (pending.has(key)) return pending.get(key)
+    if (pending.size >= 2) error(429, 'Generando miniaturas / Rendering thumbnails')
+
+    const job = generate().then(png => {
       // A small, process-local cache keeps private diagrams off disk. Evict oldest first.
       cache.delete(key)
       if (cache.size >= 24) cache.delete(cache.keys().next().value)
       cache.set(key, { png, until: Date.now() + 30 * 60 * 1000 })
       return png
-    }
-    const job = generate().finally(() => pending.delete(key))
+    }).finally(() => pending.delete(key))
     pending.set(key, job)
     return job
   }
-  return { metadata, image }
+  return { metadata, image, card }
 }

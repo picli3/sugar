@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import './workspace.css'
 import { ViewColumnsIcon, LockClosedIcon, GlobeAltIcon } from '@heroicons/vue/24/outline'
+import ProjectThumbnail from './ProjectThumbnail.vue'
 import ProjectUpdates from './ProjectUpdates.vue'
 import NewsBell from './NewsBell.vue'
 import type { AccountAction } from './userAccess'
@@ -45,7 +46,7 @@ import { createExportFrame } from './exportFrame'
 import YAML from 'yaml'
 import { parseHardwareYaml } from './hardwareYaml'
 import { embedMarkup } from './embed'
-import { ArrowDownTrayIcon, ArrowPathIcon, QuestionMarkCircleIcon, BookOpenIcon, ChatBubbleLeftEllipsisIcon, ArrowUpCircleIcon, ArrowRightStartOnRectangleIcon, ArrowTopRightOnSquareIcon, ArrowUpTrayIcon, Bars3Icon, ChevronDoubleLeftIcon, ChevronDoubleRightIcon, CheckCircleIcon, ClockIcon, CodeBracketIcon, Cog6ToothIcon, CpuChipIcon, CubeIcon, ExclamationCircleIcon, FolderIcon, LinkIcon, PhotoIcon, PlusIcon, RectangleGroupIcon, ShareIcon, SparklesIcon, TrashIcon, UsersIcon, WrenchScrewdriverIcon, XMarkIcon } from '@heroicons/vue/24/outline'
+import { ArrowDownTrayIcon, ArrowPathIcon, QuestionMarkCircleIcon, BookOpenIcon, ChatBubbleLeftEllipsisIcon, ArrowUpCircleIcon, ArrowRightStartOnRectangleIcon, ArrowTopRightOnSquareIcon, ArrowUpTrayIcon, Bars3Icon, ChevronDoubleLeftIcon, ChevronDoubleRightIcon, CheckCircleIcon, ClockIcon, CodeBracketIcon, Cog6ToothIcon, CpuChipIcon, CubeIcon, ExclamationCircleIcon, LinkIcon, PhotoIcon, PlusIcon, RectangleGroupIcon, ShareIcon, SparklesIcon, TrashIcon, UsersIcon, WrenchScrewdriverIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import BlockSymbol from './BlockSymbol.vue'
 import { sharedImageUrl } from './imageAccess'
 import CategorySymbol from './CategorySymbol.vue'
@@ -1552,8 +1553,9 @@ onMounted(async () => {
           <CollectionControls :search-label="t('projectSearch')" :language="lang" :mode="projectView" :filters="projectFilters" :busy="busy || projectsLoading" @mode="projectView=$event" @apply="applyCollectionFilters('projects', $event)" />
           <GettingStarted v-if="(!projects.length && !hasProjectFilters && !projectsLoading) || showGuide" :language="lang" :editable="editable" :busy="busy" @create="createFromTemplate" />
 
-                    <div v-if="projectView === 'grid'" class="project-grid"><article v-for="p in projects" :key="p.id" class="project-card" @click="openProject(p.id)"><div class="project-card-top">
-                      <div class="project-icon"><FolderIcon class="ui-icon icon-card" aria-hidden="true" /></div>
+                    <div v-if="projectView === 'grid'" class="project-grid"><article v-for="p in projects" :key="p.id" class="project-card" @click="openProject(p.id)">
+                    <ProjectThumbnail :key="p.revision + ':' + p.visibility" :id="p.id" :revision="p.revision" :visibility="p.visibility" />
+                    <div class="project-card-top">
                       <span class="project-visibility"><GlobeAltIcon v-if="p.visibility === 'public'" class="ui-icon" aria-hidden="true" /><LockClosedIcon v-else class="ui-icon" aria-hidden="true" />{{ t(p.visibility) }}</span>
                       <button type="button" class="project-favorite" :aria-label="t('projectFavorite') + ': ' + p.name"
                         :aria-pressed="p.favorite" :title="t(p.favorite ? 'removeProjectFavorite' : 'addProjectFavorite')"

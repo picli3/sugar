@@ -27,7 +27,7 @@ export function createProjectRepository(query) {
     },
     async access(id, userId, execute = query, lock = false) {
       if (lock) await execute('SELECT id FROM projects WHERE id=$1 AND deleted_at IS NULL FOR SHARE', [id])
-      return (await execute(`SELECT p.id,p.created_by,p.visibility,m.role AS member_role FROM projects p
+      return (await execute(`SELECT p.id,p.created_by,p.visibility,m.role AS member_role,p.revision FROM projects p
         LEFT JOIN project_members m ON m.project_id=p.id AND m.user_id=$2 WHERE p.id=$1 AND p.deleted_at IS NULL`, [id, userId])).rows[0]
     },
     async setFavorite(id, userId, favorite, tx) {

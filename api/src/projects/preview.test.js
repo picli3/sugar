@@ -93,3 +93,27 @@ test('rendering produces a PNG with authorized gallery data and ignores remote U
   await renderDiagram({ ...doc, nodes: [sample] }, load)
   assert.deepEqual(calls, [id])
 })
+
+test('card thumbnails use live user permissions independently of sharing and cache state', async () => {
+  const owner = { id: 'owner', role: 'dev' }, member = { id: 'reader', role: 'view' }
+  const row = { id, revision: 1, visibility: 'private', created_by: owner.id, yaml: stringify(doc) }
+  const repo = { access: async () => row, find: async () => row, previewAccess: async () => null }
+  const images = { content: async (_, user) => user.id }
+  let generated = 0
+  const preview = createProjectPreview(repo, images, origin, async (_, load) => {
+    generated++
+    return load('picture')
+  })
+  assert.equal(await preview.card(id, '1', owner), owner.id)
+  assert.equal(await preview.card(id, '1', owner), owner.id)
+  assert.equal(generated, 1)
+  await assert.rejects(preview.image(id, '1'), { status: 404 })
+  await assert.rejects(preview.card(id, '1', member), { status: 403 })
+  row.member_role = 'reader'
+  assert.equal(await preview.card(id, '1', member), member.id)
+  delete row.member_role
+  await assert.rejects(preview.card(id, '1', member), { status: 403 })
+  row.revision++
+  await assert.rejects(preview.card(id, '1', owner), { status: 404 })
+  assert.equal(await preview.card(id, '2', owner), owner.id)
+})

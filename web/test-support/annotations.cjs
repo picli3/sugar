@@ -23,6 +23,9 @@ async function test() {
     }
     await page.route('**/api/**', route => {
       const path = new URL(route.request().url()).pathname.slice(4)
+      if (path === '/projects/' + project.id + '/preview/' + project.revision + '.png') {
+        return route.fulfill({ path: require.resolve('../public/sugar-preview-v1.png') })
+      }
       if ('/api' + path === image.url) return route.fulfill({ path: require.resolve('../public/sugar-mark.png') })
       if (route.request().method() === 'PUT') {
         project.yaml = route.request().postDataJSON().yaml
@@ -31,7 +34,10 @@ async function test() {
       return route.fulfill({ json: routes[path] || { items: [], nextCursor: null } })
     })
     await page.goto(base)
-    await page.locator('.project-card h2 button').first().click()
+    const thumbnail = page.locator('.project-card .project-thumbnail img')
+    await thumbnail.waitFor()
+    await thumbnail.evaluate(img => img.decode())
+    await thumbnail.click()
     await page.getByRole('button', { name: 'Agregar texto', exact: true }).click()
     await page.locator('#annotation-content').fill('SCL\n400 kHz')
     const toolbar = page.locator('.format-panel')
