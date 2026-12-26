@@ -183,6 +183,14 @@ function recordDraft() {
   saveDraft(store, owner.id, current.id, { yaml, baseRevision: expectedRevisionOverride.value ?? current.revision, savedAt: Date.now(), raw })
 }
 const scheduleDraft = () => { window.clearTimeout(draftTimer); draftTimer = window.setTimeout(recordDraft, 800) }
+function flushEditorDraft() {
+  if (page.value !== 'editor' || (!yamlDirty.value && yamlDraft.value === draftBaseline.value)) return
+  window.clearTimeout(draftTimer)
+  recordDraft()
+}
+onMounted(() => window.addEventListener('pagehide', flushEditorDraft))
+onUnmounted(() => window.removeEventListener('pagehide', flushEditorDraft))
+
 function restoreDraftState() {
   const store = draftStore(), owner = user.value, current = project.value
   resetEditing()
@@ -196,7 +204,7 @@ function restoreDraftState() {
 }
 function recoverDraft() {
   const draft = pendingDraft.value; if (!draft || !project.value) return
-  if (draft.raw) { yamlDraft.value = draft.yaml; yamlDirty.value = true; panel.value = 'yaml' }
+  if (draft.raw) { yamlDraft.value = draft.yaml; yamlDirty.value = true; panel.value = 'yaml'; showInspector() }
   else { diagram.value = parseHardwareYaml(draft.yaml) as Diagram; yamlDraft.value = draft.yaml; yamlDirty.value = false; graphFromDiagram() }
   // A draft based on an older revision must not silently overwrite newer server work: saving it
   // sends its original base revision, so the server answers with a conflict to decide on.
@@ -592,17 +600,23 @@ watch(flowNodes, syncFromGraph, { deep: true })
 watch(flowEdges, syncFromGraph, { deep: true })
 // Keep selected route handles reachable when a leg runs along a block.
 watch(selectedEdge, id => { for (const edge of flowEdges.value) edge.zIndex = edge.id === id ? 1001 : 0 })
-async function openProject(id: string) { await run(async () => {
-  editorContext++
+async function openProject(id: string) {
+  await run(() => loadEditor(id))
+}
+async function loadEditor(id: string, basicsLoaded = false) {
+  const context = ++editorContext
   addingBlocks.clear()
-  await loadBasics()
-  project.value = await api('/projects/' + id)
+  if (!basicsLoaded) await loadBasics()
+  if (context !== editorContext || !user.value) return
+  const detail = await api('/projects/' + id)
+  if (context !== editorContext || !user.value) return
+  project.value = detail
   changeSummary.value = ''
   projectSettings.value = { visibility: project.value!.visibility, sync_repository: project.value!.sync_repository || '', sync_branch: project.value!.sync_branch || 'main' }
   shareUrl.value = ''; embedCode.value = ''
   diagram.value = parseHardwareYaml(project.value!.yaml || '') as Diagram
   yamlDraft.value = project.value!.yaml || ''; yamlDirty.value = false; yamlError.value = ''; selectedNode.value = null; selectedEdge.value = null; panel.value = 'properties'; page.value = 'editor'; graphFromDiagram(); restoreDraftState(); void loadLatestVersions(); await Promise.all([loadRevisions(), loadProjectIcons(id)])
-}) }
+}
 async function openProjectWithSettings(id: string) { await openProject(id); if (project.value?.id === id) await openProjectSettings() }
 async function openProjectSettings() { if (!project.value) return; const id = project.value.id, actor = user.value?.id + ':' + user.value?.role; showInspector(); panel.value = 'settings'; await run(async () => { const [, jobs] = await Promise.all([settingsHistoryPages.first(), projectOwner.value ? api(`/projects/${id}/sync`) : Promise.resolve([])]); if (project.value?.id === id && actor === user.value?.id + ':' + user.value?.role) projectSyncJobs.value = jobs }); if (window.innerWidth < 1200) { await nextTick(); document.querySelector('.inspector')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) } }
 async function moreSettingsHistory() {
@@ -1301,12 +1315,39 @@ watch(() => startup.value === 'ready' && !user.value, signedOut => {
   if (signedOut && !registrationOpen.value && !recoveryOpen.value) void loadLoginOptions()
 })
 
+// History state survives reloads but stays local to this tab and navigation entry.
+watch([startup, page, () => user.value?.id, () => project.value?.id], () => {
+  if (startup.value !== 'ready') return
+  const state = { ...history.state }
+  if (page.value === 'editor' && user.value && project.value) {
+    state.sugarEditor = { owner: user.value.id, id: project.value.id }
+  } else if (state.sugarEditor) {
+    delete state.sugarEditor
+  } else return
+  history.replaceState(state, '')
+})
+
+async function restoreEditor(owner: string) {
+  const saved = history.state?.sugarEditor
+  if (saved?.owner !== owner || typeof saved.id !== 'string' ||
+      !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(saved.id)) return
+  try {
+    await loadEditor(saved.id, true)
+  } catch (error) {
+    const status = (error as { status?: number }).status
+    if (status !== 403 && status !== 404) throw error
+    // The project was removed or access was revoked. The ready watcher clears the entry.
+    page.value = 'projects'
+  }
+}
+
 async function restoreSession() {
   startup.value = 'checking'
   try {
     user.value = await api('/me', 'GET', undefined, false, AbortSignal.timeout(15000))
     await loadBasics()
     if (user.value && githubCallback.value) page.value = 'settings'
+    else if (user.value && !privacyOpen.value) await restoreEditor(user.value.id)
   } catch (error) {
     // A network or data-loading failure doesn't mean the session has expired.
     if ((error as { status?: number }).status !== 401) {

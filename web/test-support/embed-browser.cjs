@@ -134,6 +134,7 @@ async function json(response, status = 200) {
     await frame.locator('.embed-view').evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
     await frame.locator('.vue-flow__node').first().waitFor({ state: 'hidden' })
     await admin.reload()
+    await admin.locator('.breadcrumb button').click()
     await admin.locator('.project-card').filter({ has: admin.getByRole('heading', { name: prefix, exact: true }) }).getByRole('button', { name: 'Configuración', exact: true }).click()
     await admin.getByRole('button', { name: 'Incrustar HTML', exact: true }).click()
     const privateCode = await admin.getByRole('textbox', { name: 'Incrustar HTML', exact: true }).inputValue()

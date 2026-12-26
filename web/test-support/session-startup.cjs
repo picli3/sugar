@@ -10,6 +10,12 @@ async function test() {
     const base = 'http://localhost:8088'
     const user = { id: '22ff1d19-878b-42da-bd27-ac4caaee99bb', role: 'dev', language: 'es', email: 'demo@example.invalid', theme: 'dark' }
     const requests = []
+    const project = {
+      id: 'f6a5b219-2bab-4620-88ad-9a66c3cf0d82', name: 'Demo', revision: 1,
+      visibility: 'private', permissions: { canEdit: true, role: 'owner' },
+      yaml: JSON.stringify({ name: 'Demo', nodes: [], edges: [] }),
+    }
+    let detailStatus = 200
     let status = 200, projectsStatus = 200, resume
     const pending = new Promise(resolve => { resume = resolve })
     await page.route('**/api/**', async route => {
@@ -20,15 +26,18 @@ async function test() {
         return route.fulfill({ status, json: status === 200 ? user : { error: 'test' } })
       }
       if (path === '/registration' || path === '/recovery') return route.fulfill({ json: { enabled: true } })
-      if (path === '/projects/browse' && projectsStatus !== 200) return route.fulfill({ status: projectsStatus, json: { error: 'test' } })
+      if (path === '/projects/browse') return route.fulfill({ status: projectsStatus, json: { items: [project], nextCursor: null } })
+      if (path === '/projects/' + project.id) return route.fulfill({ status: detailStatus, json: project })
       return route.fulfill({ json: { items: [], nextCursor: null } })
     })
     // Check every DOM insertion, not just the final page after navigation.
     await page.addInitScript(() => {
       window.loginShown = false
+      window.listShown = false
       const selector = 'input[autocomplete="username"]'
       new MutationObserver(records => {
         for (const record of records) for (const node of record.addedNodes) {
+          if (node.matches?.('.projects-page') || node.querySelector?.('.projects-page')) window.listShown = true
           if (node.matches?.(selector) || node.querySelector?.(selector)) window.loginShown = true
         }
       }).observe(document, { childList: true, subtree: true })
@@ -47,6 +56,50 @@ async function test() {
     await noLogin()
     assert.equal(requests.filter(path => path === '/me').length, 2)
     assert.ok(!requests.some(path => ['/login', '/registration', '/recovery'].includes(path)))
+    const open = async () => {
+      await page.locator('.project-card h2 button').click()
+      await page.locator('.board-header').waitFor()
+    }
+    const expectEditor = async () => {
+      await page.locator('.board-header').waitFor()
+      await noLogin()
+      assert.equal(await page.evaluate(() => window.listShown), false)
+    }
+    await open()
+    await page.reload()
+    await expectEditor()
+    await page.keyboard.press('y')
+    const editor = page.locator('.yaml-content textarea')
+    await editor.fill('name: unfinished')
+    await page.reload()
+    await expectEditor()
+    await page.locator('.draft-actions .primary').click()
+    assert.equal(await editor.inputValue(), 'name: unfinished')
+    await page.locator('.breadcrumb button').click()
+    await workspace.waitFor()
+    await page.reload()
+    await workspace.waitFor()
+    await open()
+    detailStatus = 503
+    await page.reload()
+    await retry.waitFor()
+    detailStatus = 200
+    await retry.click()
+    await expectEditor()
+    detailStatus = 403
+    await page.reload()
+    await workspace.waitFor()
+    await noLogin()
+    detailStatus = 200
+    await page.reload()
+    await workspace.waitFor()
+    await open()
+    const previousRequests = requests.filter(path => path === '/projects/' + project.id).length
+    user.id = 'fb38b8c1-4632-4404-aa94-029283bc60ec'
+    await page.reload()
+    await workspace.waitFor()
+    assert.equal(requests.filter(path => path === '/projects/' + project.id).length, previousRequests)
+    console.log('Editor reload, draft recovery, project list, retry, permissions and account change OK')
     status = 503
     await page.reload()
     await retry.waitFor()

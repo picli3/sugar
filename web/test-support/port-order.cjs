@@ -43,12 +43,12 @@ async function test() {
     async function checkWire(pathElement = wire, portId = 'gpio') {
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
       for (const side of ['source', 'target']) {
-        const endpointY = await pathElement.evaluate((path, side) => {
+        // Read both coordinates in one frame, even while fitView adjusts zoom after reload.
+        const offset = await pathElement.evaluate((path, [side, portId]) => {
           const point = path.getPointAtLength(side === 'source' ? 0 : path.getTotalLength())
-          return point.matrixTransform(path.getScreenCTM()).y
-        }, side)
-        const box = await handle(side, portId).boundingBox()
-        const offset = endpointY - (box.y + box.height / 2)
+          const box = document.querySelector(`.vue-flow__handle.${side}[data-handleid="${portId}"]`).getBoundingClientRect()
+          return point.matrixTransform(path.getScreenCTM()).y - (box.y + box.height / 2)
+        }, [side, portId])
         assert.ok(Math.abs(offset) < 1, side + ' ' + portId + ' wire offset: ' + offset)
       }
     }
@@ -102,7 +102,6 @@ async function test() {
     assert.equal(result.nodes[1].visibleProperties, undefined)
     await page.locator('.save-cloud[data-state="projectSaved"]').waitFor()
     await page.reload()
-    await page.locator('.project-card h2 button').first().click()
     await properties.waitFor()
     await checkWire()
     for (const path of ['/?public=', '/embed/public/']) {
