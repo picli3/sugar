@@ -139,3 +139,16 @@ test('compatibleWith accepts custom protocols and rejects malformed or redundant
     assert.throws(() => check(value), /compatibleWith/)
   }
 })
+
+test('visible properties belong to each project node and can survive a missing library field', () => {
+  const block = { ...sensor, properties: { address: '0x40', voltage: '3.3 V' } }
+  const doc = { name: 'Demo', nodes: [node('a', block), node('b', structuredClone(block))], edges: [] }
+  doc.nodes[0].visibleProperties = ['address', 'old_field']
+  const saved = validateProject(stringify(doc))
+  assert.deepEqual(saved.nodes[0].visibleProperties, ['address', 'old_field'])
+  assert.equal(saved.nodes[1].visibleProperties, undefined)
+  for (const bad of [null, 'address', [true], ['notes'], ['urls'], ['url'], ['address', 'address'], ['x'.repeat(201)]]) {
+    doc.nodes[0].visibleProperties = bad
+    assert.throws(() => validateProject(stringify(doc)), /visibleProperties/)
+  }
+})

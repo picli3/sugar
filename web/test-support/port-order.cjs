@@ -10,7 +10,8 @@ async function test() {
     page.setDefaultTimeout(5000)
     const nodes = ['source', 'target'].map((id, index) => ({
       id, position: { x: index * 400, y: 0 },
-      block: { name: index ? 'ESP32-C3' : 'Sensor', function: 'Demo',
+      block: { name: index ? 'ESP32-C3' : 'Sensor', function: 'Demo', model: 'Demo',
+        properties: { I2C: '0x40', Vmax: '3.6 V', Clock: '400 kHz', notes: 'Demo' },
         ports: ['GPIO', 'ADC'].map(label => ({
           id: label.toLowerCase(), label, protocol: label === 'ADC' ? 'ANALOG' : 'GPIO',
           direction: index ? 'in' : 'out',
@@ -24,10 +25,15 @@ async function test() {
       '/me': { role: 'dev', id: '22ff1d19-878b-42da-bd27-ac4caaee99bb', language: 'es', theme: 'light', email: 'demo@example.invalid' },
       '/projects/browse': { items: [project], nextCursor: null },
       ['/projects/' + project.id]: project,
+      ['/public/projects/' + project.id]: project,
       ['/projects/' + project.id + '/sync']: [],
     }
     await page.route('**/api/**', route => {
       const path = new URL(route.request().url()).pathname.slice(4)
+      if (route.request().method() === 'PUT') {
+        project.yaml = route.request().postDataJSON().yaml
+        return route.fulfill({ json: { revision: ++project.revision } })
+      }
       return route.fulfill({ json: routes[path] || { items: [], nextCursor: null } })
     })
     await page.goto('http://localhost:8088')
@@ -76,7 +82,35 @@ async function test() {
     await page.keyboard.press('Control+s')
     const saved = YAML.parse((await save).postDataJSON().yaml)
     assert.deepEqual(saved.edges.map(e => [e.sourcePort, e.targetPort]), [['gpio', 'gpio'], ['adc', 'adc']])
-    console.log('Reordered GPIO and ADC endpoints OK')
+    await page.locator('[data-state="projectSaved"]').first().waitFor()
+    await page.locator('.vue-flow__node[data-id="source"] .node-header').click()
+    const properties = page.locator('.node-model + .node-properties')
+    const box = key => page.getByRole('checkbox', { name: 'Mostrar ' + key + ' en el bloque' })
+    assert.equal(await properties.count(), 0)
+    await box('I2C').check()
+    await box('Vmax').check()
+    await box('Clock').check()
+    await box('Vmax').uncheck()
+    assert.deepEqual(await properties.locator('dd').allTextContents(), ['0x40', '400 kHz'])
+    assert.equal(await properties.count(), 1)
+    await checkWire()
+    await checkWire(newWire, 'adc')
+    const update = page.waitForRequest(req => req.method() === 'PUT')
+    await page.keyboard.press('Control+s')
+    const result = YAML.parse((await update).postDataJSON().yaml)
+    assert.deepEqual(result.nodes[0].visibleProperties, ['I2C', 'Clock'])
+    assert.equal(result.nodes[1].visibleProperties, undefined)
+    await page.locator('.save-cloud[data-state="projectSaved"]').waitFor()
+    await page.reload()
+    await page.locator('.project-card h2 button').first().click()
+    await properties.waitFor()
+    await checkWire()
+    for (const path of ['/?public=', '/embed/public/']) {
+      await page.goto('http://localhost:8088' + path + project.id)
+      await properties.waitFor()
+      assert.deepEqual(await properties.locator('dd').allTextContents(), ['0x40', '400 kHz'])
+    }
+    console.log('Reordered ports, visible properties, project reload and shared views OK')
   } finally {
     await browser.close()
   }

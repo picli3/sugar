@@ -4,6 +4,7 @@ import { VueFlow, Handle, Position, useVueFlow } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import { ArrowTopRightOnSquareIcon, CpuChipIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import BlockSymbol from './BlockSymbol.vue'
+import NodeProperties from './NodeProperties.vue'
 import PropertyValue from './PropertyValue.vue'
 import CanvasControls from './CanvasControls.vue'
 import RoutedEdge from './RoutedEdge.vue'
@@ -27,7 +28,7 @@ const error = ref(''), loading = ref(true), selectedId = ref<string | null>(null
 const selected = computed(() => diagram.value?.nodes.find(node => node.id === selectedId.value))
 provide('imageUrl', (url: string) => sharedImageUrl(url, target?.shareToken || null))
 const nodes = computed(() => diagram.value?.nodes.map(node => ({
-  id: node.id, type: 'hardware', position: node.position, data: { block: node.block },
+  id: node.id, type: 'hardware', position: node.position, data: { block: node.block, visibleProperties: node.visibleProperties },
 })) || [])
 const edges = computed(() => {
   const doc = diagram.value
@@ -128,6 +129,7 @@ onUnmounted(() => {
               <strong>{{ data.block.name }}</strong>
             </div>
             <div class="node-model">{{ data.block.model || data.block.function }}</div>
+            <NodeProperties :properties="data.block.properties" :keys="data.visibleProperties" />
             <div v-for="port in data.block.ports" :key="port.id" class="node-port">
               <Handle v-if="port.direction !== 'out'" :id="port.id" type="target" :position="Position.Left" :style="safeHexColor(port.color) ? { backgroundColor: port.color } : undefined" />
               <span>{{ port.label }}</span><em>{{ port.protocol }}</em>

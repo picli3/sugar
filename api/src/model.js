@@ -147,6 +147,14 @@ export function validateProject(text) {
     if (!object(n) || !string(n.id) || !object(n.position) || !Number.isFinite(n.position.x) || !Number.isFinite(n.position.y) || !object(n.block)) fail('Nodo inválido')
     boundedText(n.id, documentLimits.identifierBytes, 'Identificador / Identifier')
     validateBlockValue(n.block)
+    if ('visibleProperties' in n) {
+      const keys = n.visibleProperties
+      if (!Array.isArray(keys) || keys.length > documentLimits.propertyKeys || new Set(keys).size !== keys.length ||
+          keys.some(key => typeof key !== 'string' || ['url', 'urls', 'notes'].includes(key))) {
+        fail('visibleProperties requiere una lista de propiedades sin repetir / Use a list of distinct property names in visibleProperties')
+      }
+      for (const key of keys) boundedText(key, documentLimits.propertyKeyBytes, 'visibleProperties')
+    }
     if (nodes.has(n.id)) fail(`Nodo duplicado: ${n.id}`)
     nodes.set(n.id, n)
   }

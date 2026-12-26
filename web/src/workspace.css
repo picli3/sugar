@@ -214,3 +214,14 @@
   .save-spin { animation: save-spin 0.85s linear infinite; transform-origin: 16px 14.5px; }
   @keyframes save-spin { to { transform: rotate(360deg); } }
 }
+
+.inspector-content label.block-property-row {
+  display: flex; align-items: center; gap: 9px; margin: 0;
+  min-height: 44px; font-weight: 400; cursor: pointer;
+}
+.inspector-content .block-property-row input[type="checkbox"] {
+  flex: none; margin: 0; padding: 0; width: 17px; height: 17px; min-height: 0;
+  accent-color: var(--accent); cursor: pointer;
+}
+.block-property-row strong { margin-left: auto; }
+.block-property-row:has(:checked) span { color: var(--text); }
