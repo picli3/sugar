@@ -17,6 +17,7 @@ async function test() {
           direction: index ? 'in' : 'out',
         })) },
     }))
+    nodes[0].block.ports.splice(1, 0, { id: 'sda', label: 'SDA', protocol: 'I2C', direction: 'bidirectional' })
     const edge = { id: 'existing', source: 'source', target: 'target', sourcePort: 'gpio', targetPort: 'gpio' }
     const doc = { name: 'Demo', nodes, edges: [edge] }
     const project = { id: 'f6a5b219-2bab-4620-88ad-9a66c3cf0d82', name: doc.name, revision: 1,
@@ -52,8 +53,28 @@ async function test() {
         assert.ok(Math.abs(offset) < 1, side + ' ' + portId + ' wire offset: ' + offset)
       }
     }
+    async function checkPortLayout() {
+      const layouts = await page.locator('.node-port').evaluateAll(rows => rows.map(row => {
+        const bounds = row.getBoundingClientRect()
+        const label = row.querySelector('span').getBoundingClientRect()
+        const protocols = [...row.querySelectorAll('em')].map(el => {
+          const range = document.createRange()
+          range.selectNodeContents(el)
+          const text = range.getBoundingClientRect()
+          return [el.textContent, text.right <= label.left ? 'left' : text.left >= label.right ? 'right' : 'overlap']
+        })
+        return { centered: Math.abs(label.left + label.right - bounds.left - bounds.right) < 1,
+          aligned: getComputedStyle(row.querySelector('span')).textAlign === 'center', protocols }
+      }))
+      const expected = nodes.flatMap(n => n.block.ports.map(p => ({
+        centered: true, aligned: true,
+        protocols: (p.direction === 'bidirectional' ? ['left', 'right'] : [p.direction === 'in' ? 'left' : 'right']).map(side => [p.protocol, side]),
+      })))
+      assert.deepEqual(layouts, expected)
+    }
     await wire.waitFor({ state: 'attached' })
     await checkWire()
+    await checkPortLayout()
     await page.keyboard.press('y')
     for (const node of nodes) node.block.ports.reverse()
     await page.locator('.yaml-content textarea').fill(YAML.stringify(doc))
@@ -107,6 +128,7 @@ async function test() {
     for (const path of ['/?public=', '/embed/public/']) {
       await page.goto('http://localhost:8088' + path + project.id)
       await properties.waitFor()
+      await checkPortLayout()
       assert.deepEqual(await properties.locator('dd').allTextContents(), ['0x40', '400 kHz'])
     }
     console.log('Reordered ports, visible properties, project reload and shared views OK')

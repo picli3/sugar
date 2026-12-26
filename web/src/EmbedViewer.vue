@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, provide, ref } from 'vue'
-import { VueFlow, Handle, Position, useVueFlow } from '@vue-flow/core'
+import { VueFlow, useVueFlow } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import { ArrowTopRightOnSquareIcon, CpuChipIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import BlockSymbol from './BlockSymbol.vue'
 import BoardAnnotation from './BoardAnnotation.vue'
+import NodePort from './NodePort.vue'
 import NodeProperties from './NodeProperties.vue'
 import PropertyValue from './PropertyValue.vue'
 import CanvasControls from './CanvasControls.vue'
@@ -131,11 +132,7 @@ onUnmounted(() => {
             </div>
             <div class="node-model">{{ data.block.model || data.block.function }}</div>
             <NodeProperties :properties="data.block.properties" :keys="data.visibleProperties" />
-            <div v-for="port in data.block.ports" :key="port.id" class="node-port">
-              <Handle v-if="port.direction !== 'out'" :id="port.id" type="target" :position="Position.Left" :style="safeHexColor(port.color) ? { backgroundColor: port.color } : undefined" />
-              <span>{{ port.label }}</span><em>{{ port.protocol }}</em>
-              <Handle v-if="port.direction !== 'in'" :id="port.id" type="source" :position="Position.Right" :style="safeHexColor(port.color) ? { backgroundColor: port.color } : undefined" />
-            </div>
+            <NodePort v-for="port in data.block.ports" :key="port.id" :port="port" />
           </div>
         </template>
       </VueFlow>
