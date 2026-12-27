@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { privacyContent } from './privacyContent'
+import HelpLinks from './HelpLinks.vue'
 
 const props = defineProps<{ language: 'es' | 'en' }>()
 const emit = defineEmits<{ close: [] }>()
@@ -17,6 +18,7 @@ const parts = (text: string) => text.split(/(https:\/\/[^\s)]*[^\s).,;]|[\w.+-]+
       <h1>{{ content.title }}</h1>
       <p class="privacy-status" role="note">{{ content.status }}</p>
       <p class="hint">{{ content.updated }}</p>
+      <HelpLinks :topics="['home', 'privacy']" :language="language" />
       <nav :aria-label="content.title"><a v-for="section in content.sections" :key="section.id" :href="'#privacy-' + section.id">{{ section.heading }}</a></nav>
       <section v-for="section in content.sections" :id="'privacy-' + section.id" :key="section.id">
         <h2>{{ section.heading }}</h2>

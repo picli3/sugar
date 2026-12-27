@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { electricalError, type Electrical } from './electrical.js'
 import type { Port } from './types'
+import HelpLinks from './HelpLinks.vue'
 
 const props = defineProps<{ port: Port; sources: Port[]; language: 'es' | 'en'; editable: boolean }>()
 const emit = defineEmits<{ change: [port: Port] }>()
@@ -54,6 +55,7 @@ function driveChanged() {
   <details class="electrical">
     <summary>{{ es ? 'Configuración eléctrica avanzada' : 'Advanced electrical settings' }}
       <small>{{ port.electrical ? (es ? 'Configurada' : 'Configured') : (es ? 'Opcional' : 'Optional') }}</small></summary>
+    <HelpLinks :topics="['electrical', 'margins']" :language="language" />
     <fieldset :disabled="!editable">
       <p>{{ es ? 'Para niveles iguales basta con el voltaje nominal. Añade límites en voltios solo si los necesitas.' : 'Matching nominal levels are enough. Add limits in volts only if needed.' }}</p>
       <label v-if="port.direction !== 'in'">{{ es ? 'Tipo de salida' : 'Output drive' }}

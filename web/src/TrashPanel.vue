@@ -3,6 +3,7 @@ import { onMounted, onUnmounted, ref } from 'vue'
 import { ArrowPathIcon, CubeIcon, PhotoIcon, RectangleGroupIcon, TrashIcon } from '@heroicons/vue/24/outline'
 import { sessionRequest } from './sessionRequest'
 import { messages } from './i18n'
+import HelpLinks from './HelpLinks.vue'
 
 type Kind = 'project' | 'block' | 'image'
 type Item = { kind: Kind; id: string; name: string; scope: string | null; owner: string | null; deleted_at: string; purgeable: boolean; purge_after: string; retentionDays: number }
@@ -54,6 +55,7 @@ onUnmounted(() => { generation++ })
 <template>
   <div class="trash-page">
     <p class="hint">{{ t('trashHint', { days: 30 }) }}</p>
+    <HelpLinks :topics="['trash', 'lifecycle']" :language="language" />
     <p v-if="error" class="message error" role="alert">{{ error }}</p>
     <p v-if="notice" class="message" role="status">{{ notice }}</p>
     <div v-if="!items.length && !busy && !error" class="empty-state"><TrashIcon class="ui-icon icon-empty" aria-hidden="true" /><h2>{{ t('trashEmpty') }}</h2></div>

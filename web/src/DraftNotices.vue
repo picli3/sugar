@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { messages } from './i18n'
 import type { Draft } from './drafts'
+import HelpLink from './HelpLink.vue'
 
 // Recovery and conflict decisions are always explicit (#27): nothing is merged or overwritten silently.
 const props = defineProps<{ language: 'es' | 'en'; draft: Draft | null; revision: number; conflict: { revision: number } | null; busy: boolean }>()
@@ -18,6 +19,7 @@ const when = computed(() => props.draft ? new Date(props.draft.savedAt).toLocale
       <button class="primary" type="button" :disabled="busy" @click="emit('keepMine')">{{ t('conflictKeepMine') }}</button>
       <button class="secondary" type="button" :disabled="busy" @click="emit('downloadMine')">{{ t('conflictDownload') }}</button>
       <button class="text-danger" type="button" :disabled="busy" @click="emit('loadServer')">{{ t('conflictLoadServer') }}</button>
+      <HelpLink topic="drafts" :language="language" variant="text" />
     </div>
   </div>
   <div v-else-if="draft" class="draft-notice" role="region" :aria-label="t('draftTitle')" aria-live="polite">
@@ -27,6 +29,7 @@ const when = computed(() => props.draft ? new Date(props.draft.savedAt).toLocale
     <div class="draft-actions">
       <button class="primary" type="button" :disabled="busy" @click="emit('recover')">{{ t('draftRecover') }}</button>
       <button class="secondary" type="button" :disabled="busy" @click="emit('discard')">{{ t('draftDiscard') }}</button>
+      <HelpLink topic="drafts" :language="language" variant="text" />
     </div>
   </div>
 </template>

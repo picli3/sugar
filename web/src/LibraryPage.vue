@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import { CubeIcon, PlusIcon, FolderIcon, PaperClipIcon, CodeBracketIcon, ClockIcon, MagnifyingGlassIcon } from '@heroicons/vue/24/outline'
 import { messages } from './i18n'
+import HelpLinks from './HelpLinks.vue'
 
 const props = defineProps<{
   language: 'es' | 'en'
@@ -40,6 +41,7 @@ watch(() => props.editable, () => { managing.value = false })
       <div>
         <div class="eyebrow">{{ text.reusable }}</div>
         <h1 class="font-display mt-1.5 text-3xl font-bold tracking-tight">{{ text.library }}</h1>
+        <HelpLinks :topics="editable ? ['catalog', 'blocks'] : ['catalog']" :language="language" />
       </div>
       <div class="sugar-ui flex flex-wrap gap-2">
         <UButton v-if="editable" color="neutral" :variant="managing ? 'soft' : 'outline'"
