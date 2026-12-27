@@ -33,7 +33,8 @@ async function session(browser, user) {
       [detail]: { ...project, text_authors: people }, ['/public' + detail]: anonymous, [detail + '/sync']: [] }
     return route.fulfill({ json: routes[path] || { items: [], nextCursor: null } })
   })
-  const open = async () => { await page.goto(base); await page.locator('.project-card .project-thumbnail').first().click(); await page.locator('.annotation-tools').waitFor() }
+  // The editor restores the open project from history.state on reload; start from the project list.
+  const open = async () => { await page.evaluate(() => history.replaceState(null, '')).catch(() => {}); await page.goto(base); await page.locator('.project-card .project-thumbnail').first().click(); await page.locator('.annotation-tools').waitFor() }
   const store = async () => { await page.locator('.canvas').press('Control+s'); await page.locator('.save-cloud[data-state="projectSaved"]').waitFor() }
   return { page, open, store }
 }
