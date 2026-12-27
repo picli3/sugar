@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { editorHelp } from './helpContent'
+import HelpIndex from './HelpIndex.vue'
 
 const props = defineProps<{ language: 'es' | 'en' }>()
 const emit = defineEmits<{ privacy: []; shortcuts: [] }>()
@@ -11,6 +12,7 @@ const help = computed(() => editorHelp[props.language])
   <div class="editor-help">
     <h2>{{ help.title }}</h2>
     <button class="secondary" @click="emit('shortcuts')">{{ language === 'es' ? 'Atajos de teclado' : 'Keyboard shortcuts' }} · ?</button>
+    <HelpIndex :language="language" />
     <section v-for="section in help.sections" :key="section.id">
       <h3>{{ section.heading }}</h3>
       <ul><li v-for="(item, index) in section.items" :key="index">{{ item }}</li></ul>

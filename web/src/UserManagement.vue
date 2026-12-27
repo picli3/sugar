@@ -9,6 +9,7 @@ import UModal from '@nuxt/ui/components/Modal.vue'
 import { ArrowPathIcon, UserPlusIcon, ChevronDownIcon } from '@heroicons/vue/24/outline'
 import type { Role, User } from './types'
 import { messages } from './i18n'
+import HelpLinks from './HelpLinks.vue'
 import { accountAction, type AccountAction } from './userAccess'
 
 const props = defineProps<{
@@ -60,6 +61,7 @@ function confirmChange() {
       <div>
         <div class="eyebrow">{{ t('teamAccess') }}</div>
         <h1 class="font-display text-3xl font-bold tracking-tight">{{ t('users') }}</h1>
+        <HelpLinks :topics="['roles']" :language="actor.language" />
       </div>
       <UButton variant="outline" color="neutral" class="min-h-11" :disabled="busy" @click="emit('reload')">
         <ArrowPathIcon class="size-5" aria-hidden="true" />{{ t('reloadUsers') }}

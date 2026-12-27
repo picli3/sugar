@@ -4,6 +4,7 @@ import { BoltIcon, ChevronRightIcon } from '@heroicons/vue/24/outline'
 import type { Diagram } from './types'
 import { checkLabel, diagnostics, severity, symbol, voltageText, volts, type VoltageTarget } from './voltageDiagnostics'
 import type { VoltageGraph } from './voltageGraph.js'
+import HelpLinks from './HelpLinks.vue'
 
 const props = defineProps<{ doc: Diagram; graph: VoltageGraph; language: 'es' | 'en'; edgeId?: string }>()
 const emit = defineEmits<{ locate: [target: VoltageTarget] }>()
@@ -39,6 +40,7 @@ function blur(event: FocusEvent) {
         <span v-if="!items.length">{{ t.clear }}</span>
         <span v-else>{{ t.faults }} {{ faults }} · {{ t.pending }} {{ pending }}</span>
       </header>
+      <HelpLinks class="report-help" :topics="['warnings', 'gpio', 'margins']" :language="language" />
       <article v-for="(item,i) in items" :key="i">
         <strong :class="severity(item.status)">{{ symbol(item.status) }} {{ t[item.status] }}</strong>
         <p v-if="t.tips[item.status]">{{ t.tips[item.status] }}</p>
@@ -73,6 +75,7 @@ header, article { padding: 12px; }
 header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; position: sticky; top: 0; background: var(--surface); }
 header span, p { font-size: 12px; color: var(--muted); margin: 0; }
 .floating article { border-top: 1px solid var(--border); }
+.reports .report-help { margin: 0; padding: 4px 12px; }
 .margins { font-size: 12px; padding: 8px 0; font-variant-numeric: tabular-nums; }
 .margins strong { display: block; margin: 6px 0 3px; }
 .fault { color: var(--danger); }

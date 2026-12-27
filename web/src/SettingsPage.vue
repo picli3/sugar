@@ -26,6 +26,8 @@ import { messages, settingsLabels } from './i18n'
 import type { User } from './types'
 import type { GithubCallback } from './github'
 import { settingsGroups, type SettingsSection } from './settingsSections'
+import HelpLinks from './HelpLinks.vue'
+import { settingsHelp } from './helpTopics'
 
 const props = defineProps<{ user: User; busy: boolean; callback: GithubCallback | null; sessionEpoch: number }>()
 const emit = defineEmits<{
@@ -97,6 +99,7 @@ function selectSection(value: string) {
         </USelect>
       </div>
       <div class="settings-body" role="region" :aria-label="labels[active]">
+        <HelpLinks :topics="settingsHelp[active]" :language="lang" />
         <div v-if="visited.has('profile')" v-show="active === 'profile'" class="settings-block">
           <section class="content-card sugar-ui">
             <h2>{{ labels.appearance }}</h2>

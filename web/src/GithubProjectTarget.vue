@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import type { ProjectItem } from './types'
+import HelpLink from './HelpLink.vue'
 import { githubRequest, githubText, type GithubStatus, type GithubTarget, type GithubInstallation, type GithubRepository, type GithubText } from './github'
 const props=defineProps<{project:ProjectItem;userId:string;language:'es'|'en'}>()
 const emit=defineEmits<{updated:[project:ProjectItem];refresh:[]}>()
@@ -50,7 +51,7 @@ onMounted(()=>run(refresh));onUnmounted(()=>{active=false;repositories.value=[];
 </script>
 <template>
   <section class="github-project-target">
-    <h3>{{ text('destination') }}</h3>
+    <div class="help-heading"><h3>{{ text('destination') }}</h3><HelpLink topic="github" :language="language" /></div>
     <p v-if="!own" class="hint">{{ text('ownerOnly') }}</p>
     <template v-else>
       <p v-if="failure" class="message error" role="alert">{{ failure }}</p><p v-if="notice" role="status">{{ notice }}</p>

@@ -3,7 +3,8 @@ import { ref } from 'vue'
 import { BoldIcon, ItalicIcon, ChevronDownIcon } from '@heroicons/vue/24/outline'
 import { scaleImage } from './annotationSize'
 import type { Annotation } from './types'
-const props = defineProps<{ value: Annotation; disabled: boolean; t: (key: string) => string }>()
+import HelpLink from './HelpLink.vue'
+const props = defineProps<{ value: Annotation; disabled: boolean; language: 'es' | 'en'; t: (key: string) => string }>()
 const emit = defineEmits<{ change: [patch: Partial<Annotation>]; remove: []; duplicate: [] }>()
 const alignments = ['left', 'center', 'right'] as const
 const regularWeight = ref(400)
@@ -33,7 +34,9 @@ function numeric(key: 'width' | 'height' | 'fontSize', event: Event) {
 </script>
 
 <template>
-  <h2>{{ t(value.kind === 'text' ? 'boardText' : 'boardImage') }}</h2>
+  <div class="help-heading">
+    <h2>{{ t(value.kind === 'text' ? 'boardText' : 'boardImage') }}</h2><HelpLink topic="annotations" :language="language" />
+  </div>
   <fieldset class="annotation-fields" :disabled="disabled">
     <template v-if="value.kind === 'text'">
       <label class="full">{{ t('noteContent') }}
