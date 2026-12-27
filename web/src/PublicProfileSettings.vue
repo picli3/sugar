@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue'
 import { sessionRequest } from './sessionRequest'
 import { messages } from './i18n'
+import ProfilePhoto from './ProfilePhoto.vue'
 
 const props = defineProps<{ language: 'es' | 'en'; displayName: string | null | undefined }>()
 const emit = defineEmits<{ saved: [displayName: string | null] }>()
@@ -28,6 +29,7 @@ async function save() {
   <section class="content-card">
     <h2>{{ t('publicProfile') }}</h2>
     <p class="hint">{{ t('publicProfileHint') }}</p>
+    <ProfilePhoto :language="language" :display-name="displayName" />
     <form @submit.prevent="save">
       <label>{{ t('publicName') }}<input v-model="value" maxlength="60" autocomplete="nickname" :placeholder="t('sugarUser')" :disabled="busy"></label>
       <p v-if="error" class="message error" role="alert">{{ error }}</p>

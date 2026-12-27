@@ -22,7 +22,7 @@ export const privacyContent: Record<'es' | 'en', PrivacyContent> = {
       ] },
       { id: 'data', heading: 'Qué datos guarda Sugar', paragraphs: ['Sólo lo necesario para que la aplicación funcione:'], items: [
         'Guardamos tus preferencias de novedades y el estado de lectura. Puedes cambiar los correos en Configuración → Notificaciones o darte de baja desde cada mensaje.',
-        'Cuenta: correo, contraseña almacenada sólo como hash, rol, idioma, tema y un nombre público opcional.',
+        'Cuenta: correo, contraseña almacenada sólo como hash, rol, idioma, tema y, si los añades, un nombre público y una foto de perfil reducida. Puedes quitar la foto cuando quieras y se borra al cerrar la cuenta.',
         'Contenido: tus proyectos, bloques, categorías e imágenes, con su historial de revisiones y versiones, y los análisis de IA que solicites.',
         'Seguridad: sesiones con sus fechas de inicio y caducidad, y un registro de operaciones sensibles con el identificador de la cuenta, la operación y su resultado (sin dirección IP ni correo), que se conserva 180 días.',
         'Las imágenes subidas se vuelven a codificar y se eliminan sus metadatos (por ejemplo, ubicación o cámara).',
@@ -76,7 +76,7 @@ export const privacyContent: Record<'es' | 'en', PrivacyContent> = {
       ] },
       { id: 'data', heading: 'What data Sugar keeps', paragraphs: ['Only what the application needs to work:'], items: [
         'We store news preferences and read status. Change emails in Settings → Notifications or unsubscribe from a message.',
-        'Account: email, password stored only as a hash, role, language, theme and an optional public name.',
+        'Account: email, password stored only as a hash, role, language, theme and, if you add them, a public name and a reduced profile photo. You can remove the photo at any time and it is erased when you close the account.',
         'Content: your projects, blocks, categories and images, with their revision and version history, and the AI analyses you request.',
         'Security: sessions with their start and expiry times, and a log of sensitive operations with the account identifier, the operation and its result (no IP address or email), kept for 180 days.',
         'Uploaded images are re-encoded and their metadata (for example location or camera) is removed.',

@@ -8,6 +8,7 @@ const readme = `Sugar — exportación de cuenta / account export
 
 account.json        Datos de la cuenta, sesiones (sin identificadores) / account data, sessions (no identifiers)
 collaborations.json Proyectos ajenos en los que colaboras (sólo metadatos) / other people's projects you collaborate on (metadata only)
+avatar.webp         Tu foto de perfil, si la añadiste / your profile photo, if you added one
 security-log.json   Tu registro de operaciones sensibles (180 días) / your sensitive-operation log (180 days)
 github.json         Cuenta GitHub y destinos propios, sin credenciales / own GitHub account and targets, no credentials
 categories.json     Tus categorías / your categories
@@ -42,6 +43,8 @@ export function createAccountExport({ transaction, maxConcurrent = 2 }) {
         const sessions = await rows('SELECT created_at,expires_at,revoked_at FROM user_sessions WHERE user_id=$1 ORDER BY created_at', [user.id])
         await zip.add('README.txt', readme, now)
         await zip.add('account.json', json({ exported_at: now.toISOString(), account, sessions }), now)
+        const [photo] = await rows('SELECT image,updated_at FROM user_avatars WHERE user_id=$1', [user.id])
+        if (photo) await zip.add('avatar.webp', Buffer.from(photo.image.split(',')[1], 'base64'), photo.updated_at)
         await zip.add('security-log.json', json(await rows(`SELECT at,request_id,operation,result,status,resource FROM audit_events
           WHERE actor=$1 ORDER BY id`, [user.id])), now)
         await zip.add('github.json', json({

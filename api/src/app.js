@@ -1,3 +1,4 @@
+import { registerAvatarRoutes } from './profile/avatar.js'
 import { createLibraryUpdates, recordLibraryReferences } from './projects/library-references.js'
 import { registerNews } from './news/routes.js'
 import { createSchematicRepository } from './schematics/repository.js'
@@ -131,6 +132,7 @@ export function createApp({ q, transaction, secret, enqueue, syncOne, callProvid
   registerOptOut(app, q)
   app.use('/api', authenticate(auth))
   registerPreferences(app, q)
+  registerAvatarRoutes(app, { q, transaction })
   registerNews(app, { q, transaction, mail, config: { ...newsConfig, origin: newsConfig.origin || publicOrigin(origin) }, secret, gate: controls.credentials })
 
   app.post('/api/me/password', controls.credentials)
