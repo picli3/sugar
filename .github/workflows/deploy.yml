@@ -59,6 +59,8 @@ jobs:
         working-directory: api
         env:
           DATABASE_URL: postgres://designer:ci-password@127.0.0.1:5432/sugar_ai
+          # All integration suites share one loopback address on the disposable runner.
+          API_IP_LIMIT: '2000'
           AUTH_IP_LIMIT: '1000'
           AUTH_ACCOUNT_LIMIT: '100'
           AUTH_GLOBAL_LIMIT: '10000'
