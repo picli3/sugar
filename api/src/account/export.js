@@ -1,5 +1,6 @@
 import { error } from '../shared/http.js'
 import { person, people } from '../shared/identity.js'
+import { withoutTextAuthors } from '../projects/text-authorship.js'
 import { createZipWriter } from './zip.js'
 
 const extensions = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }
@@ -8,6 +9,7 @@ const readme = `Sugar — exportación de cuenta / account export
 
 account.json        Datos de la cuenta, sesiones (sin identificadores) / account data, sessions (no identifiers)
 collaborations.json Proyectos ajenos en los que colaboras (sólo metadatos) / other people's projects you collaborate on (metadata only)
+avatar.webp         Tu foto de perfil, si la añadiste / your profile photo, if you added one
 security-log.json   Tu registro de operaciones sensibles (180 días) / your sensitive-operation log (180 days)
 github.json         Cuenta GitHub y destinos propios, sin credenciales / own GitHub account and targets, no credentials
 categories.json     Tus categorías / your categories
@@ -42,6 +44,8 @@ export function createAccountExport({ transaction, maxConcurrent = 2 }) {
         const sessions = await rows('SELECT created_at,expires_at,revoked_at FROM user_sessions WHERE user_id=$1 ORDER BY created_at', [user.id])
         await zip.add('README.txt', readme, now)
         await zip.add('account.json', json({ exported_at: now.toISOString(), account, sessions }), now)
+        const [photo] = await rows('SELECT image,updated_at FROM user_avatars WHERE user_id=$1', [user.id])
+        if (photo) await zip.add('avatar.webp', Buffer.from(photo.image.split(',')[1], 'base64'), photo.updated_at)
         await zip.add('security-log.json', json(await rows(`SELECT at,request_id,operation,result,status,resource FROM audit_events
           WHERE actor=$1 ORDER BY id`, [user.id])), now)
         await zip.add('github.json', json({
@@ -63,13 +67,13 @@ export function createAccountExport({ transaction, maxConcurrent = 2 }) {
           FROM projects WHERE created_by=$1 ORDER BY created_at,id`, [user.id])) {
           const base = `projects/${project.id}/`, { yaml, ...metadata } = project
           await zip.add(base + 'project.json', json(metadata), now)
-          await zip.add(base + 'current.yaml', yaml, now)
+          await zip.add(base + 'current.yaml', withoutTextAuthors(yaml), now)
           const revisions = []
           for (const { revision } of await rows('SELECT revision FROM project_revisions WHERE project_id=$1 ORDER BY revision', [project.id])) {
             const [row] = await rows(`SELECT r.revision,r.summary,r.created_at,r.yaml,${author('r')} FROM project_revisions r LEFT JOIN users u ON u.id=r.author_id WHERE r.project_id=$1 AND r.revision=$2`, [project.id, revision])
             const { yaml: content, ...info } = person(row, user, 'author')
             revisions.push(info)
-            await zip.add(`${base}revisions/${revision}.yaml`, content, row.created_at)
+            await zip.add(`${base}revisions/${revision}.yaml`, withoutTextAuthors(content), row.created_at)
           }
           await zip.add(base + 'revisions.json', json(revisions), now)
           await zip.add(base + 'settings-history.json', json(people(await rows(`SELECT h.before,h.after,h.created_at,${author('h')} FROM project_settings_history h

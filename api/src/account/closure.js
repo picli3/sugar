@@ -33,6 +33,8 @@ export function createAccountClosure({ query, transaction, runCredential = task 
         const closed = (await tx('UPDATE users SET active=false,closed_at=now(),auth_version=auth_version+1 WHERE id=$1 RETURNING closed_at', [user.id])).rows[0].closed_at
         await tx('UPDATE user_sessions SET revoked_at=now() WHERE user_id=$1 AND revoked_at IS NULL', [user.id])
         await tx('DELETE FROM account_actions WHERE user_id=$1', [user.id])
+        // The profile photo has no use without the account: it is erased, not trashed.
+        await tx('DELETE FROM user_avatars WHERE user_id=$1', [user.id])
         // now() is the transaction timestamp, so trashed rows carry exactly closed_at.
         await tx('UPDATE projects SET deleted_at=now(),share_token=NULL,share_expires_at=NULL WHERE created_by=$1 AND deleted_at IS NULL', [user.id])
         await tx('UPDATE blocks SET deleted_at=now() WHERE owner_id=$1 AND deleted_at IS NULL', [user.id])

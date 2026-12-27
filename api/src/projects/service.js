@@ -3,24 +3,42 @@ import crypto from 'node:crypto'
 import { documentDiff } from '../shared/document-diff.js'
 import { error, requiredText } from '../shared/http.js'
 import { requireEdit, requireProjectAccess, projectPermissions } from '../auth/policies.js'
-import { normalizeColorLiterals, stringify, validateProject, revisionSummary } from '../model.js'
+import { normalizeColorLiterals, parseYaml, stringify, validateProject, revisionSummary } from '../model.js'
 import { repositorySettings } from './validation.js'
 import { revisionPageInput, revisionPageResult, bigintPageInput, identifierPageInput, identifierPageResult } from '../shared/pagination.js'
 import { projectPageInput, projectPageResult } from './pagination.js'
+import { authorProfiles, recoverTextAuthors, textAuthors, verifyTextAuthors, withoutTextAuthors } from './text-authorship.js'
 
 export function createProjectService({ projects, recordLibraryReferences, libraryUpdates, transaction, storage, enqueue, categoryIcons, replaceEmbeddedImages, attachImages = async () => {}, attachSchematics = async () => {}, syncTargets }) {
   const get = async (id, user, options, tx, lock = false) => {
     const project = requireProjectAccess(await projects.find(id, user.id, tx, lock), user, options)
-    return person({ ...project, permissions: projectPermissions(project, user) }, user, 'creator')
+    const yaml = isTeam(project, user) ? project.yaml : withoutTextAuthors(project.yaml)
+    return person({ ...project, yaml, permissions: projectPermissions(project, user) }, user, 'creator')
   }
+  // Signed-in visitors of a public project are readers, but not part of its team.
+  const isTeam = (project, user) => project.created_by === user.id || user.role === 'Admin' || ['editor', 'reader'].includes(project.member_role)
+  const profiles = async (id, authors, tx) => {
+    const ids = [...new Set(authors)].filter(Boolean)
+    return ids.length ? authorProfiles(await projects.textAuthors(ids, tx), id) : {}
+  }
+  // The same document without author IDs is what leaves Sugar for GitHub.
+  const synchronize = (id, revision, yaml, tx, target) => enqueue('project', id, revision, withoutTextAuthors(yaml), tx, target)
   const publicResult = async project => {
     // Anonymous and link readers only ever see the optional public name.
     const { id, name, yaml, revision, creator, visibility } = person(project, null, 'creator')
-    return { id, name, yaml, revision, creator, visibility, category_icons: await categoryIcons(yaml) }
+    return { id, name, yaml: withoutTextAuthors(yaml), revision, creator, visibility, category_icons: await categoryIcons(yaml) }
   }
   const write = (id, action) => storage ? storage.write('project', id, action) : transaction(action)
   return {
     get,
+    // The editor also needs the public identity of the people who signed texts. Only the team gets it.
+    async open(id, user) {
+      const project = await get(id, user)
+      if (!isTeam(project, user)) return project
+      const authors = project.yaml.includes('author') ? [...textAuthors(parseYaml(project.yaml)).values()] : []
+      return { ...project, text_authors: await profiles(id, project.permissions.canEdit ? [...authors, user.id] : authors) }
+    },
+    async exported(id, user) { return withoutTextAuthors((await get(id, user)).yaml) },
     async browse(user, query) {
       const page = await projects.browse(user, query)
       return libraryUpdates ? libraryUpdates(page, user) : page
@@ -87,8 +105,12 @@ export function createProjectService({ projects, recordLibraryReferences, librar
     },
     async create(user, input) {
       requireEdit(user)
-      const yaml = normalizeColorLiterals(requiredText(input.yaml || stringify({ name: input.name || 'Nuevo proyecto', nodes: [], edges: [] }), 'YAML'))
-      const project = validateProject(yaml, { previousYaml: null }), id = crypto.randomUUID(), summary = revisionSummary(input.summary, 'Proyecto creado')
+      const submitted = normalizeColorLiterals(requiredText(input.yaml || stringify({ name: input.name || 'Nuevo proyecto', nodes: [], edges: [] }), 'YAML'))
+      const project = validateProject(submitted, { previousYaml: null })
+      // Whoever imports a document adds its texts; authors claimed in the file are not evidence.
+      const { yaml } = await verifyTextAuthors({ yaml: submitted, project, userId: user.id })
+      if (yaml !== submitted) parseYaml(yaml)
+      const id = crypto.randomUUID(), summary = revisionSummary(input.summary, 'Proyecto creado')
       await write(id, async tx => {
         await projects.create(id, project.name, yaml, user.id, tx)
         await attachImages(yaml, 'project', id, user, tx)
@@ -124,7 +146,7 @@ export function createProjectService({ projects, recordLibraryReferences, librar
           if (changedTarget && syncTargets) await syncTargets.save(tx, id, grant)
           await projects.addSettingsHistory(id, user.id, before, after, tx)
           if (changedTarget) await projects.skipPendingSync(id, tx)
-          if (repository && changedTarget) await enqueue('project', id, saved.revision, saved.yaml, tx, { repository, branch })
+          if (repository && changedTarget) await synchronize(id, saved.revision, saved.yaml, tx, { repository, branch })
         })
       }
       return get(id, user)
@@ -155,12 +177,17 @@ export function createProjectService({ projects, recordLibraryReferences, librar
     async revokeShare(id, user) { await get(id, user, { ownerOnly: true }); await projects.revokeShare(id) },
     async save(id, user, input) {
       const previous = await get(id, user, { edit: true })
-      const yaml = normalizeColorLiterals(requiredText(input.yaml, 'YAML'))
-      const project = validateProject(yaml, { previousYaml: previous.yaml }), expected = Number(input.expectedRevision)
+      const submitted = normalizeColorLiterals(requiredText(input.yaml, 'YAML'))
+      const project = validateProject(submitted, { previousYaml: previous.yaml }), expected = Number(input.expectedRevision)
       if (!Number.isInteger(expected) || expected < 1) error(400, 'Revisión esperada inválida')
       const summary = revisionSummary(input.summary, 'Proyecto actualizado')
-      const revision = await write(id, async tx => {
+      return write(id, async tx => {
         const current = await get(id, user, { edit: true }, tx, true)
+        if (current.revision !== expected) error(409, 'El proyecto cambió; recarga antes de guardar')
+        // Compare with the locked document: it holds the last authors the server verified.
+        const { yaml, authors } = await verifyTextAuthors({ yaml: submitted, project, previous: current.yaml, userId: user.id,
+          recover: ids => recoverTextAuthors(ids, nodeId => projects.revisionMentioning(id, nodeId, tx)) })
+        if (yaml !== submitted) parseYaml(yaml) // Added authors count toward the document limits.
         const saved = await projects.save(id, expected, project.name, yaml, tx)
         if (!saved) error(409, 'El proyecto cambió; recarga antes de guardar')
         const revision = saved.revision
@@ -168,10 +195,10 @@ export function createProjectService({ projects, recordLibraryReferences, librar
         await attachSchematics(project, 'project', id, user, tx)
         await recordLibraryReferences?.(tx, id, revision, project)
         await projects.addRevision(id, revision, yaml, user.id, summary, tx)
-        if (current.sync_repository) await enqueue('project', id, revision, yaml, tx, { repository: current.sync_repository, branch: current.sync_branch })
-        return revision
+        if (current.sync_repository) await synchronize(id, revision, yaml, tx, { repository: current.sync_repository, branch: current.sync_branch })
+        // The editor reconciles its open copy with the authors that were actually stored.
+        return authors.size ? { revision, annotation_authors: Object.fromEntries(authors), text_authors: await profiles(id, authors.values(), tx) } : { revision }
       })
-      return { revision }
     },
     async revisions(id, user) { await get(id, user); return people(await projects.revisions(id), user, 'author') },
     async revisionsPage(id, user, query) {
@@ -181,19 +208,19 @@ export function createProjectService({ projects, recordLibraryReferences, librar
       return revisionPageResult(people(page.rows, user, 'author'), input.limit, 'revision', page.more)
     },
     async revision(id, user, revision) {
-      await get(id, user)
+      const project = await get(id, user)
       const saved = await projects.revision(id, revision)
       if (!saved) error(404, 'Revisión no encontrada')
-      return saved.yaml
+      return isTeam(project, user) ? saved.yaml : withoutTextAuthors(saved.yaml)
     },
     async diff(id, user, input) {
-      await get(id, user)
+      const project = await get(id, user), visible = yaml => isTeam(project, user) ? yaml : withoutTextAuthors(yaml)
       const a = Number(input.from), b = Number(input.to)
       if (!Number.isInteger(a) || !Number.isInteger(b)) error(400, 'Selecciona dos revisiones')
       const rows = await projects.comparison(id, a, b)
       const one = rows.find(r => r.revision === a), two = rows.find(r => r.revision === b)
       if (!one || !two) error(404, 'Revisión no encontrada')
-      return documentDiff('project.yaml', one.yaml, two.yaml, `revision ${a}`, `revision ${b}`)
+      return documentDiff('project.yaml', visible(one.yaml), visible(two.yaml), `revision ${a}`, `revision ${b}`)
     },
     async restore(id, user, input) {
       await get(id, user, { edit: true })
@@ -212,7 +239,7 @@ export function createProjectService({ projects, recordLibraryReferences, librar
         await attachSchematics(doc, 'project', id, user, tx)
         await recordLibraryReferences?.(tx, id, revision, doc)
         await projects.addRevision(id, revision, yaml, user.id, `Restaurada revisión ${wanted}`, tx)
-        if (current.sync_repository) await enqueue('project', id, revision, yaml, tx, { repository: current.sync_repository, branch: current.sync_branch })
+        if (current.sync_repository) await synchronize(id, revision, yaml, tx, { repository: current.sync_repository, branch: current.sync_branch })
         return revision
       })
       return { revision }

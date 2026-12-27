@@ -183,6 +183,9 @@ function validateAnnotation(node) {
       !['left', 'center', 'right'].includes(a.align) ||
       (a.color !== '' && (typeof a.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(a.color)))) fail('Formato de texto inválido / Invalid text format')
   boundedText(a.text, documentLimits.descriptionBytes, 'Texto / Text')
+  if ('showAuthor' in a && typeof a.showAuthor !== 'boolean') fail('showAuthor debe ser true o false / showAuthor must be true or false')
+  // `author` is not evidence of anything here: projects/text-authorship.js decides it on every save.
+  if (a.author != null && (typeof a.author !== 'string' || a.author.length > 64)) fail('author inválido / Invalid author')
 }
 
 export function validateProject(text, { connecting, previousYaml } = {}) {
