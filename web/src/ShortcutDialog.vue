@@ -94,7 +94,7 @@ dialog::backdrop { background: #15120f88; }
 header, dl > div, dd { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 header { position: sticky; top: 0; background: var(--surface); padding: 14px 0; }
 header button { padding: 0; width: 44px; height: 44px; justify-content: center; }
-h2 { font: 700 21px 'Space Grotesk', sans-serif; }
+h2 { font: 700 21px 'Inter', sans-serif; }
 h3 { color: var(--accent); font-weight: 700; margin-bottom: 6px; }
 .shortcut-groups { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,275px),1fr)); gap: 22px 34px; }
 dl > div { border-bottom: 1px solid var(--border); min-height: 42px; padding: 6px 0; }

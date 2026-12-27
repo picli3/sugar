@@ -132,7 +132,7 @@ onUnmounted(() => {
 .news-panel.expanded { width: min(720px, 100vw - 32px); margin: auto; max-height: 92dvh; }
 .news-panel::backdrop { background: #0007; }
 .news-panel header { position: sticky; top: 0; background: var(--surface); padding: 12px 0; display: flex; justify-content: space-between; align-items: center; }
-.news-panel h2 { font: bold 22px 'Space Grotesk'; }
+.news-panel h2 { font: bold 22px 'Inter'; }
 .news-panel :is(button, select) { min-height: 44px; white-space: normal; font-size: 14px; max-width: 100%; }
 .news-entry { display: grid; width: 100%; text-align: left; gap: 6px; padding-block: 16px; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
 .news-entry small, .news-entry span { color: var(--muted); }

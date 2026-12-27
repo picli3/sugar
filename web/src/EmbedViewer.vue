@@ -45,8 +45,8 @@ const edges = computed(() => {
       id: edge.id, source: edge.source, target: edge.target, sourceHandle: edge.sourcePort, targetHandle: edge.targetPort,
       type: 'routed', label: source?.protocol || '', data: {
         route: edge.route, editable: false, bidirectional: isBidirectionalEdge(edge, doc),
-        labelColor: theme === 'light' ? '#28241f' : '#f2ece5',
-        color: safeHexColor(source?.color) || safeHexColor(destination?.color) || (theme === 'light' ? '#c95016' : '#f28b45'),
+        labelColor: theme === 'light' ? '#111827' : '#F3F4F6',
+        color: safeHexColor(source?.color) || safeHexColor(destination?.color) || (theme === 'light' ? '#1D4ED8' : '#60A5FA'),
       },
     }
   })
@@ -124,7 +124,7 @@ onUnmounted(() => {
     <div ref="frame" class="embed-canvas">
       <VueFlow v-if="project" :nodes="nodes" :edges="edges" :nodes-draggable="false" :nodes-connectable="false" :elements-selectable="true"
         :delete-key-code="null" :min-zoom="0.05" fit-view-on-init @node-click="selectedId=$event.node.id" @pane-click="selectedId=null">
-        <Background pattern-color="#8b95a8" :gap="20" :size="1" />
+        <Background :pattern-color="theme === 'light' ? '#D1D5DB' : '#353A45'" :gap="16" :size="1" />
         <CanvasControls :language="language" :show-interactive="false" />
         <template #edge-routed="edgeProps"><RoutedEdge :language="language" v-bind="edgeProps" :voltage-check="voltages?.edges.get(edgeProps.id)" /></template>
         <template #node-annotation="{ data }"><BoardAnnotation :annotation="data.annotation" :block="data.block" /></template><template #node-hardware="{ data, id }">
