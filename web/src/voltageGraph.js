@@ -1,3 +1,5 @@
+import { busIndex, electricalCheck } from './electrical.js'
+
 export function isDigital(protocol) {
   return /^(?:I2C|SPI|QSPI|UART|USART|GPIO|PWM|I2S|DIGITAL|1WIRE|ONEWIRE|SWD|JTAG|ENABLE|RESET|INTERRUPT|IRQ)\d*(?:[ ._:/-].+)?$/.test(
     protocol.trim().toUpperCase().replaceAll('²', '2').replace(/^1-WIRE/, '1WIRE'))
@@ -66,6 +68,7 @@ export function resolveVoltages(doc) {
       entry.logic = ref ? reading(ref) : port.logicVoltage === undefined ? { status: 'unknown' } : { status: 'resolved', value: port.logicVoltage }
     }
   }
+  const buses = busIndex(doc, get)
   for (const edge of doc.edges) {
     const a = get(edge.source, edge.sourcePort), b = get(edge.target, edge.targetPort)
     if (!a || !b) continue
@@ -74,9 +77,19 @@ export function resolveVoltages(doc) {
     const from = power ? a.power : a.logic, to = power ? b.power : b.logic
     const missing = from.value === undefined || to.value === undefined
     const incomplete = !power && missing && from.value !== to.value
-    const status = [to, from].find(r => r.status !== 'resolved' && r.status !== 'unknown')?.status
-      ?? (incomplete ? 'incomplete' : missing ? 'unknown' : from.value === to.value ? 'resolved' : 'mismatch')
-    edges.set(edge.id, { status, from, to, digital: !power })
+    const upstream = [to, from].find(r => r.status !== 'resolved' && r.status !== 'unknown')?.status
+    const nominal = incomplete ? 'incomplete' : missing ? 'unknown' : from.value === to.value ? 'resolved' : 'mismatch'
+    const unpowered = [a,b].some(p => p.port.logicVoltageFrom && p.logic.status !== 'resolved')
+    const electrical = !power && !unpowered && !upstream ? electricalCheck(a, b, buses.get(a) || buses.get(b)) : undefined
+    let status = upstream || nominal
+    if (electrical) {
+      if (electrical.fault) status = 'electricalFault'
+      else if (!electrical.pending) status = 'resolved'
+      else if (nominal !== 'incomplete') status = 'unverified'
+    }
+    edges.set(edge.id, { status, from, to, digital: !power, electrical, nominal })
+    if (status === 'electricalFault') a.fault = b.fault = true
+    if (status === 'unverified') a.unverified = b.unverified = true
     if (status === 'incomplete') a.incomplete = b.incomplete = true
     if (status === 'mismatch') a.mismatch = b.mismatch = true
   }
@@ -111,7 +124,7 @@ export function resolveVoltages(doc) {
     },
     port(node, id) {
       const entry = get(node, id)
-      if (entry) return { power: entry.power, logic: entry.logic, mismatch: !!entry.mismatch, incomplete: !!entry.incomplete }
+      if (entry) return { power: entry.power, logic: entry.logic, fault: !!entry.fault, unverified: !!entry.unverified, mismatch: !!entry.mismatch, incomplete: !!entry.incomplete }
     },
   }
 }

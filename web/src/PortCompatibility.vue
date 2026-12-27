@@ -4,6 +4,8 @@ import { PlusIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import type { PortReading } from './voltageGraph.js'
 import type { Port } from './types'
 import { messages } from './i18n'
+import ElectricalFields from './ElectricalFields.vue'
+import { voltageText } from './voltageDiagnostics'
 import PowerFields from './PowerFields.vue'
 import { portVoltage, logicLevels, supportsLogic, withProtocols, withVoltage } from './portCompatibility'
 import { safeHexColor } from './blockAppearance'
@@ -25,6 +27,8 @@ const logicSummary = computed(() => {
   return '↳ ' + port.logicVoltageFrom + (reading?.logic.value ? ' · ' + reading.logic.value + ' V' : '')
 })
 const status = computed(() => {
+  if (props.reading?.fault) return voltageText[props.language].electricalFault
+  if (props.reading?.unverified) return voltageText[props.language].unverified
   if (props.reading?.incomplete) return text.value.incompleteSignal
   if (props.reading?.mismatch) return text.value.signalMismatch
   const state = props.port.protocol.trim() === 'POWER' ? props.reading?.power : props.reading?.logic
@@ -80,6 +84,7 @@ function setVoltage(event: Event) {
         </select>
       </label>
       <slot v-if="expanded" />
+      <ElectricalFields v-if="expanded && supportsLogic(port)" :port="port" :language="language" :editable="editable" :sources="sources" @change="emit('change', $event)" />
       <strong>{{ text.compatibleProtocols }}</strong>
       <div class="chips">
         <span v-if="!names.length" class="hint">{{ text.primaryOnly }}</span>

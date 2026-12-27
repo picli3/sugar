@@ -73,7 +73,7 @@ import { resolveVoltages } from './voltageGraph.js'
 import VoltageDetails from './VoltageDetails.vue'
 import VoltageReport from './VoltageReport.vue'
 import VoltageTrace from './VoltageTrace.vue'
-import type { VoltageTarget } from './voltageDiagnostics'
+import { checkLabel, voltageText, type VoltageTarget } from './voltageDiagnostics'
 import NodePort from './NodePort.vue'
 import NodeProperties from './NodeProperties.vue'
 import { blockProperties, formatProperty } from './propertyDisplay'
@@ -882,7 +882,16 @@ async function connect(edge: Connection) {
   if (!editable.value || !edge.source || !edge.target || !edge.sourceHandle || !edge.targetHandle) return
   const source = diagram.value.nodes.find(n => n.id === edge.source)?.block.ports.find(p => p.id === edge.sourceHandle)
   const target = diagram.value.nodes.find(n => n.id === edge.target)?.block.ports.find(p => p.id === edge.targetHandle)
-  if (source && target && (source.protocol.trim() === target.protocol.trim() ||
+  const candidate = { id: crypto.randomUUID(), source: edge.source, target: edge.target, sourcePort: edge.sourceHandle, targetPort: edge.targetHandle }
+  const next = { ...diagram.value, edges: [...diagram.value.edges, candidate] }
+  const check = resolveVoltages(next).edges.get(candidate.id)
+  if (check?.electrical?.fault || check?.status === 'unverified' && check.nominal === 'mismatch') {
+    const result = check.electrical
+    const cause = result?.fault ?? result?.checks.find(c => c.margin === undefined)
+    errorMessage.value = [voltageText[lang.value][check.status], cause && checkLabel(cause, lang.value, result?.pull)].filter(Boolean).join(' · ')
+    return
+  }
+  if ((!check?.electrical || check.status === 'incomplete') && source && target && (source.protocol.trim() === target.protocol.trim() ||
     source.compatibleWith?.some(p => p.trim() === target.protocol.trim()) ||
     target.compatibleWith?.some(p => p.trim() === source.protocol.trim()))) {
     const a = voltages.value.port(edge.source, source.id)
@@ -901,8 +910,6 @@ async function connect(edge: Connection) {
     const message = voltageError(from, to)
     if (message) { errorMessage.value = message; return }
   }
-  const candidate = { id: crypto.randomUUID(), source: edge.source, target: edge.target, sourcePort: edge.sourceHandle, targetPort: edge.targetHandle }
-  const next = { ...diagram.value, edges: [...diagram.value.edges, candidate] }
   await run(async () => { await api('/validate', 'POST', { kind: 'project', projectId: project.value?.id, yaml: YAML.stringify(next), connecting: candidate.id }); diagram.value.edges.push(candidate); flowEdges.value.push({ id: candidate.id, source: candidate.source, target: candidate.target, sourceHandle: candidate.sourcePort, targetHandle: candidate.targetPort, type: 'routed', domAttributes: { tabindex: 0 }, label: findProtocol(candidate), data: { editable: editable.value, labelColor: edgeLabelColor(), color: findEdgeColor(candidate), bidirectional: isBidirectionalEdge(candidate) } }); selectedEdge.value = candidate.id; selectedNode.value = null })
 }
 const board = ref<HTMLElement>()
@@ -1232,7 +1239,7 @@ function setProjectPort(index: number, port: Port) {
     return
   }
   const peers = connectedPorts(diagram.value, node.id, port)
-  const incompatible = peers.find(other => voltageIssue(port, other) === 'voltageMismatch')
+  const incompatible = peers.find(other => !port.electrical && !other.electrical && voltageIssue(port, other) === 'voltageMismatch')
   if (incompatible) {
     errorMessage.value = voltageError(port, incompatible)
     return

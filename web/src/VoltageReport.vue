@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { BoltIcon, ChevronRightIcon } from '@heroicons/vue/24/outline'
 import type { Diagram } from './types'
-import { diagnostics, severity, symbol, voltageText, volts, type VoltageTarget } from './voltageDiagnostics'
+import { checkLabel, diagnostics, severity, symbol, voltageText, volts, type VoltageTarget } from './voltageDiagnostics'
 import type { VoltageGraph } from './voltageGraph.js'
 
 const props = defineProps<{ doc: Diagram; graph: VoltageGraph; language: 'es' | 'en'; edgeId?: string }>()
@@ -42,6 +42,17 @@ function blur(event: FocusEvent) {
       <article v-for="(item,i) in items" :key="i">
         <strong :class="severity(item.status)">{{ symbol(item.status) }} {{ t[item.status] }}</strong>
         <p v-if="t.tips[item.status]">{{ t.tips[item.status] }}</p>
+        <section v-if="item.electrical" class="margins">
+          <b>{{ t.margins }}</b>
+          <template v-for="end in item.ends" :key="end.node">
+            <p v-if="end.conditions">{{ end.label }} · {{ end.conditions }}</p>
+          </template>
+          <div v-if="item.electrical.pull !== undefined">Pull-up · {{ item.electrical.pull }} V</div>
+          <template v-for="(check,j) in item.electrical.checks" :key="j">
+            <strong v-if="!j || check.reverse !== item.electrical.checks[j-1].reverse">{{ item.ends[check.reverse ? 1 : 0].label }} → {{ item.ends[check.reverse ? 0 : 1].label }}</strong>
+            <div :class="{ fault: check.margin !== undefined && check.margin < 0 || check === item.electrical.fault }">{{ checkLabel(check, language, item.electrical.pull) }}</div>
+          </template>
+        </section>
         <button v-for="end in item.ends" :key="end.node" type="button" class="endpoint"
           :title="t.go" @click="opened = false; emit('locate', end)">
           <span>{{ end.label }}</span><b>{{ volts(end.reading) }}</b><ChevronRightIcon class="ui-icon" aria-hidden="true" />
@@ -62,6 +73,8 @@ header, article { padding: 12px; }
 header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; position: sticky; top: 0; background: var(--surface); }
 header span, p { font-size: 12px; color: var(--muted); margin: 0; }
 .floating article { border-top: 1px solid var(--border); }
+.margins { font-size: 12px; padding: 8px 0; font-variant-numeric: tabular-nums; }
+.margins strong { display: block; margin: 6px 0 3px; }
 .fault { color: var(--danger); }
 .pending { color: var(--accent); }
 .voltage-report .endpoint { width: 100%; padding: 6px 8px; margin-top: 5px; background: var(--bg); border-radius: 8px; text-align: left; white-space: normal; }

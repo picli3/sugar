@@ -29,6 +29,7 @@ export function withProtocols(port: Port, names: string[]): Port {
   else delete updated.compatibleWith
   if (!supportsLogic(updated)) {
     delete updated.logicVoltage
+    delete updated.electrical
     delete updated.logicVoltageFrom
   }
   return updated

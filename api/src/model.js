@@ -1,3 +1,4 @@
+import { electricalError } from './electrical.js'
 import { isDigital, supportsLogic, logicLevels } from './logicVoltage.js'
 import { resolveVoltages } from './voltageGraph.js'
 import YAML from 'yaml'
@@ -147,6 +148,10 @@ function validateBlockValue(b, annotation = false) {
         fail(`Rango inválido en ${b.name} · ${p.label}. Usa voltageRange en una entrada POWER / Use voltageRange on a POWER input (0 ≤ min ≤ max, max > 0)`)
       }
     }
+    if ('electrical' in p) {
+      const invalid = supportsLogic(p) ? electricalError(p, b.ports) : 'protocol'
+      if (invalid) fail(`${b.name} · ${p.label}: electrical inválido / Invalid electrical specification (${invalid})`)
+    }
     if ('logicVoltage' in p && (!supportsLogic(p) || !logicLevels.includes(p.logicVoltage))) {
       fail(`Nivel lógico inválido en ${b.name} · ${p.label}. Usa logicVoltage en voltios para señales digitales / Invalid digital logic voltage (${logicLevels.join(', ')} V)`)
     }
@@ -222,7 +227,7 @@ export function validateProject(text, { connecting, previousYaml } = {}) {
     if (ap.voltage !== undefined && range && (ap.voltage < range.min || ap.voltage > range.max)) {
       fail(`Voltaje fuera de rango / Voltage outside range: ${where(a, ap)} (${ap.voltage} V) → ${where(b, bp)} (${range.min}–${range.max} V)`)
     }
-    if (isDigital(ap.protocol) || isDigital(bp.protocol)) {
+    if (!ap.electrical && !bp.electrical && (isDigital(ap.protocol) || isDigital(bp.protocol))) {
       const left = ap.logicVoltage, right = bp.logicVoltage
       if (left !== undefined && right !== undefined && left !== right) {
         fail(`Niveles lógicos incompatibles: ${where(a, ap)} (${left} V) → ${where(b, bp)} (${right} V). Usa un conversor de nivel (level shifter) / Logic voltage mismatch. Use a level shifter`)
@@ -247,6 +252,14 @@ export function validateProject(text, { connecting, previousYaml } = {}) {
       if (connecting === undefined && previousYaml) {
         existing ??= new Set(parseYaml(previousYaml).edges.map(signature))
         if (existing.has(signature(edge))) continue
+      }
+      if (result.status === 'electricalFault') {
+        const { reason, margin } = result.electrical.fault
+        fail(`Incompatibilidad eléctrica / Electrical mismatch (${reason}${margin === undefined ? '' : ', ' + Number(margin.toPrecision(6)) + ' V'})`)
+      }
+      if (result.status === 'unverified') {
+        if (result.nominal === 'mismatch') fail('Faltan garantías para conectar niveles distintos / Missing guarantees for different voltages')
+        continue
       }
       if (result.status === 'incomplete') {
         const source = result.from.status === 'unknown'

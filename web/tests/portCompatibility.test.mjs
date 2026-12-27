@@ -97,3 +97,14 @@ test('voltage reports distinguish pending wires, mismatches and unconnected cycl
   doc.nodes.push(loop)
   assert.deepEqual(issues().map(i => i.status), ['cycle','cycle'])
 })
+
+test('electrical rules match the API and margins are localized', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const code = file => readFile(new URL(file, import.meta.url), 'utf8')
+  assert.equal(await code('../src/electrical.js'),await code('../../api/src/electrical.js'))
+  const { severity, checkLabel } = await import('../src/voltageDiagnostics.ts')
+  assert.equal(severity('unverified'),'pending')
+  assert.equal(severity('electricalFault'),'fault')
+  assert.match(checkLabel({reason:'high',margin:-0.200000000000001},'es'), /-0.2 V/)
+  assert.match(checkLabel({reason:'pullMissing'},'en'), /pull-up/)
+})

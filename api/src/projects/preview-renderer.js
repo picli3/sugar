@@ -53,7 +53,7 @@ function hardware(node, image, detail) {
       const power = port.protocol.trim() === 'POWER'
       const reading = power ? port.reading.power : port.reading.logic
       const inherited = power ? port.voltage === undefined : !!port.logicVoltageFrom
-      const marker = port.reading.mismatch ? '≠' : port.reading.incomplete ? '⚠'
+      const marker = port.reading.fault ? '⚠' : port.reading.unverified ? '?' : port.reading.mismatch ? '≠' : port.reading.incomplete ? '⚠'
         : reading.status === 'cycle' ? '↻' : reading.status === 'conflict' ? '⇄'
         : reading.status === 'range' ? '⚠' : inherited && reading.value !== undefined ? '↳' : ''
       const voltage = reading.value !== undefined ? marker + reading.value + ' V'
@@ -136,7 +136,7 @@ export async function renderDiagram(doc, load) {
     include(x,y)
     include(end,y)
     const status = graph.edges.get(edge.id)?.status
-    const pending = status === 'unknown' || status === 'incomplete'
+    const pending = status === 'unverified' || status === 'unknown' || status === 'incomplete'
     const fault = status && status !== 'resolved' && !pending
     const stroke = fault ? '#be2433' : pending ? '#a35b04' : color(out.color) || color(input.color) || accent
     const dash = fault ? '7 3' : pending ? '2 4' : 'none'

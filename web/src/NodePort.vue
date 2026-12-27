@@ -12,7 +12,7 @@ const input = computed(() => portVoltage(props.port, 'in', props.reading))
 const output = computed(() => portVoltage(props.port, 'out', props.reading))
 const power = computed(() => props.port.protocol.trim() === 'POWER')
 const state = computed(() => power.value ? props.reading?.power : props.reading?.logic)
-const status = computed(() => props.reading?.mismatch ? 'mismatch' : props.reading?.incomplete ? 'incomplete' : state.value?.status || 'unknown')
+const status = computed(() => props.reading?.fault ? 'electricalFault' : props.reading?.unverified ? 'unverified' : props.reading?.mismatch ? 'mismatch' : props.reading?.incomplete ? 'incomplete' : state.value?.status || 'unknown')
 const inherited = computed(() => power.value ? !!props.port.voltageFrom || (props.port.voltage === undefined && state.value?.value !== undefined) : !!props.port.logicVoltageFrom)
 const description = computed(() => {
   if (!input.value && !output.value) return ''
@@ -32,7 +32,7 @@ const handleStyle = computed(() => ({ backgroundColor: safeHexColor(props.port.c
       <Handle :id="port.id" type="target" :position="Position.Left" :style="handleStyle" />
       <em class="input-protocol">{{ port.protocol }}<small v-if="input" :class="{ missing: input === '? V' }">{{ marker }}{{ input }}</small></em>
     </template>
-    <span>{{ port.label }}{{ reading?.mismatch || reading?.incomplete ? ' ' + symbol(status) : '' }}</span>
+    <span>{{ port.label }}{{ reading?.fault || reading?.unverified || reading?.mismatch || reading?.incomplete ? ' ' + symbol(status) : '' }}</span>
     <template v-if="port.direction !== 'in'">
       <em class="output-protocol">{{ port.protocol }}<small v-if="output" :class="{ missing: output === '? V' }">{{ marker }}{{ output }}</small></em>
       <Handle :id="port.id" type="source" :position="Position.Right" :style="handleStyle" />

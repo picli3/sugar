@@ -2,6 +2,8 @@
 
 Web application for high-level hardware block diagrams. It includes a reusable versioned block library, typed ports, YAML editing, project history, team roles, English/Spanish and light/dark themes. The Vue interface uses Tailwind CSS for utilities and component styling, with a small amount of custom CSS for the diagram canvas. The application is independent from Antmicro's Visual System Designer.
 
+See [Límites eléctricos en Sugar](docs/limites-electricos.md) for digital port YAML, thresholds and pull-up rules.
+
 ## Start
 
 From this directory, run:
