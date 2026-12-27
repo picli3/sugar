@@ -1,5 +1,5 @@
 import type { ElectricalResult } from './electrical.js'
-import type { Diagram } from './types'
+import type { Diagram, Port } from './types'
 export type VoltageReading = { status: 'resolved' | 'unknown' | 'range' | 'cycle' | 'conflict'; value?: number }
 export type PortReading = { power: VoltageReading; logic: VoltageReading; fault: boolean; unverified: boolean; mismatch: boolean; incomplete: boolean }
 export type VoltageStep = {
@@ -15,3 +15,4 @@ export function resolveVoltages(doc: Diagram): {
   trace(node: string, id: string, logic?: boolean): VoltageStep[]
 }
 export function isDigital(protocol: string): boolean
+export function usesOutputRail(port: Port): boolean

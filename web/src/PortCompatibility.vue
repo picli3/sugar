@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { PlusIcon, XMarkIcon } from '@heroicons/vue/24/outline'
-import type { PortReading } from './voltageGraph.js'
+import { usesOutputRail, type PortReading } from './voltageGraph.js'
 import type { Port } from './types'
 import { messages } from './i18n'
 import ElectricalFields from './ElectricalFields.vue'
@@ -66,14 +66,14 @@ function setVoltage(event: Event) {
       <strong>{{ port.label }}</strong>
       <code>{{ port.protocol }} · {{ port.direction }}{{ port.color ? ' · ' + port.color : '' }}</code>
       <span v-if="port.protocol.trim() === 'POWER'" class="extra">{{ powerSummary }}</span>
-      <span v-if="supportsLogic(port)" class="extra">{{ logicSummary }}</span>
+      <span v-if="supportsLogic(port) && !usesOutputRail(port)" class="extra">{{ logicSummary }}</span>
       <span v-if="port.voltageFrom" class="extra">↳ {{ port.voltageFrom }}</span>
       <span v-if="status" class="extra">⚠ {{ status }}</span>
       <span v-if="names.length" class="extra">+{{ names.length }}</span>
     </summary>
     <div class="options">
       <PowerFields :sources="sources" v-if="port.protocol.trim() === 'POWER'" :port="port" :language="language" :editable="editable" @change="emit('change', $event)" />
-      <label v-if="supportsLogic(port)" class="logic-level">
+      <label v-if="supportsLogic(port) && !usesOutputRail(port)" class="logic-level">
         {{ text.logicVoltage }}
         <select :disabled="!editable" :value="level" @change="setVoltage">
           <option value="">{{ text.unspecifiedVoltage }}</option>
@@ -83,6 +83,9 @@ function setVoltage(event: Event) {
           <option v-for="v in logicLevels" :key="v" :value="v">{{ v }} V</option>
         </select>
       </label>
+      <span v-if="supportsLogic(port) && usesOutputRail(port)" class="hint">
+        {{ language === 'es' ? 'El nivel lógico sigue al voltaje de salida.' : 'Logic level follows the output voltage.' }}
+      </span>
       <slot v-if="expanded" />
       <ElectricalFields v-if="expanded && supportsLogic(port)" :port="port" :language="language" :editable="editable" :sources="sources" @change="emit('change', $event)" />
       <strong>{{ text.compatibleProtocols }}</strong>

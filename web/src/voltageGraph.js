@@ -5,6 +5,13 @@ export function isDigital(protocol) {
     protocol.trim().toUpperCase().replaceAll('²', '2').replace(/^1-WIRE/, '1WIRE'))
 }
 
+// A POWER output drives its actual rail even when the receiver calls it GPIO.
+// Preserve legacy signal-only definitions until an output supply is specified.
+export function usesOutputRail(port) {
+  return port.protocol.trim() === 'POWER' && port.direction !== 'in' &&
+    (port.voltage !== undefined || !!port.voltageFrom || (port.logicVoltage === undefined && !port.logicVoltageFrom))
+}
+
 // Kept identical in web/src and api/src (separate Docker contexts). See parity test.
 // All results belong to a diagram snapshot, never to the block definitions.
 export function resolveVoltages(doc) {
@@ -65,7 +72,7 @@ export function resolveVoltages(doc) {
       const { port } = entry
       const ref = ports.get(port.logicVoltageFrom)
       entry.power = reading(entry)
-      entry.logic = ref ? reading(ref) : port.logicVoltage === undefined ? { status: 'unknown' } : { status: 'resolved', value: port.logicVoltage }
+      entry.logic = usesOutputRail(port) ? entry.power : ref ? reading(ref) : port.logicVoltage === undefined ? { status: 'unknown' } : { status: 'resolved', value: port.logicVoltage }
     }
   }
   const buses = busIndex(doc, get)
@@ -76,7 +83,7 @@ export function resolveVoltages(doc) {
     if (!power && !isDigital(a.port.protocol) && !isDigital(b.port.protocol)) continue
     const from = power ? a.power : a.logic, to = power ? b.power : b.logic
     const missing = from.value === undefined || to.value === undefined
-    const incomplete = !power && missing && from.value !== to.value
+    const incomplete = !power && missing && (from.value !== to.value || usesOutputRail(a.port))
     const upstream = [to, from].find(r => r.status !== 'resolved' && r.status !== 'unknown')?.status
     const nominal = incomplete ? 'incomplete' : missing ? 'unknown' : from.value === to.value ? 'resolved' : 'mismatch'
     const unpowered = [a,b].some(p => p.port.logicVoltageFrom && p.logic.status !== 'resolved')
@@ -103,7 +110,7 @@ export function resolveVoltages(doc) {
       const start = get(node, id)
       if (!start) return []
       const steps = [], seen = new Set()
-      const stack = [{ entry: start, logic }]
+      const stack = [{ entry: start, logic: logic && !usesOutputRail(start.port) }]
       while (stack.length) {
         const { entry, logic, feeds } = stack.pop()
         const { port, node } = entry

@@ -1,6 +1,6 @@
 import { electricalError } from './electrical.js'
 import { isDigital, supportsLogic, logicLevels } from './logicVoltage.js'
-import { resolveVoltages } from './voltageGraph.js'
+import { resolveVoltages, usesOutputRail } from './voltageGraph.js'
 import YAML from 'yaml'
 import { schematicUrlId } from './schematics/format.js'
 
@@ -228,7 +228,8 @@ export function validateProject(text, { connecting, previousYaml } = {}) {
       fail(`Voltaje fuera de rango / Voltage outside range: ${where(a, ap)} (${ap.voltage} V) → ${where(b, bp)} (${range.min}–${range.max} V)`)
     }
     if (!ap.electrical && !bp.electrical && (isDigital(ap.protocol) || isDigital(bp.protocol))) {
-      const left = ap.logicVoltage, right = bp.logicVoltage
+      const left = usesOutputRail(ap) ? ap.voltage : ap.logicVoltage
+      const right = usesOutputRail(bp) ? bp.voltage : bp.logicVoltage
       if (left !== undefined && right !== undefined && left !== right) {
         fail(`Niveles lógicos incompatibles: ${where(a, ap)} (${left} V) → ${where(b, bp)} (${right} V). Usa un conversor de nivel (level shifter) / Logic voltage mismatch. Use a level shifter`)
       }
@@ -265,7 +266,9 @@ export function validateProject(text, { connecting, previousYaml } = {}) {
         const source = result.from.status === 'unknown'
         const node = nodes.get(source ? edge.source : edge.target)
         const port = node.block.ports.find(p => p.id === (source ? edge.sourcePort : edge.targetPort))
-        const ref = node.block.ports.find(p => p.id === port.logicVoltageFrom)
+        const ref = usesOutputRail(port)
+          ? node.block.ports.find(p => p.id === port.voltageFrom) || port
+          : node.block.ports.find(p => p.id === port.logicVoltageFrom)
         fail(`${node.block.name} · ${port.label}: ${ref ? 'define la alimentación de ' + ref.label : 'define el nivel lógico'} antes de conectar / Set the missing logic voltage before connecting`)
       }
       if (result.status === 'mismatch') fail(`Niveles lógicos incompatibles: ${result.from.value} V → ${result.to.value} V / Logic voltage mismatch. Use a level shifter`)

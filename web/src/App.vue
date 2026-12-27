@@ -69,7 +69,7 @@ import type { Annotation } from './types'
 import AnnotationInspector from './AnnotationInspector.vue'
 import AnnotationTools from './AnnotationTools.vue'
 import BoardAnnotation from './BoardAnnotation.vue'
-import { resolveVoltages } from './voltageGraph.js'
+import { usesOutputRail, resolveVoltages } from './voltageGraph.js'
 import VoltageDetails from './VoltageDetails.vue'
 import VoltageReport from './VoltageReport.vue'
 import VoltageTrace from './VoltageTrace.vue'
@@ -898,10 +898,12 @@ async function connect(edge: Connection) {
     const b = voltages.value.port(edge.target, target.id)
     const from = { ...source, voltage: a?.power.value, logicVoltage: a?.logic.value }
     const to = { ...target, logicVoltage: b?.logic.value }
-    if (voltageIssue(from, to) === 'missingVoltage') {
+    if (check?.status === 'incomplete' || voltageIssue(from, to) === 'missingVoltage') {
       const missing = a?.logic.value === undefined ? source : target
       const node = diagram.value.nodes.find(n => n.id === (missing === source ? edge.source : edge.target))
-      const ref = node?.block.ports.find(p => p.id === missing.logicVoltageFrom)
+      const ref = usesOutputRail(missing)
+        ? node?.block.ports.find(p => p.id === missing.voltageFrom) || missing
+        : node?.block.ports.find(p => p.id === missing.logicVoltageFrom)
       errorMessage.value = t(ref ? 'missingSupply' : 'missingSignal')
         .replace('{port}', () => missing.label).replace('{block}', () => node?.block.name || '')
         .replace('{ref}', () => ref?.label || '')
@@ -1239,7 +1241,7 @@ function setProjectPort(index: number, port: Port) {
     return
   }
   const peers = connectedPorts(diagram.value, node.id, port)
-  const incompatible = peers.find(other => !port.electrical && !other.electrical && voltageIssue(port, other) === 'voltageMismatch')
+  const incompatible = peers.find(other => !port.electrical && !other.electrical && !usesOutputRail(port) && !usesOutputRail(other) && voltageIssue(port, other) === 'voltageMismatch')
   if (incompatible) {
     errorMessage.value = voltageError(port, incompatible)
     return

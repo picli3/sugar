@@ -237,3 +237,33 @@ test('POWER ratings are optional, directional and finite, with inclusive bounds'
   wire({ voltage: 1.8 }, { voltageRange: { min: 1.8, max: 1.8 } })
   for (const voltage of [0.7,5]) assert.throws(() => wire({ voltage }, { voltageRange: { min: 0.8, max: 3.6 } }), /Voltaje fuera de rango/)
 })
+
+test('POWER driving GPIO follows the output rail, including legacy conflicting signal metadata', () => {
+  const vin = { id: 'vin', label: 'VIN', protocol: 'POWER', direction: 'in' }
+  const out = { id: 'out', label: 'VOUT', protocol: 'POWER', direction: 'out', compatibleWith: ['GPIO'], voltageFrom: 'vin' }
+  const rail = { id: 'v', label: 'V', protocol: 'POWER', direction: 'out', voltage: 3.3 }
+  const a = { id: 'a', label: 'A', protocol: 'GPIO', direction: 'in', logicVoltageFrom: 'vin' }
+  const doc = { name: 'TPS22917', nodes: [
+    node('source', { ...controller, ports: [rail] }),
+    node('switch', { ...controller, ports: [vin, out] }),
+    node('gate', { ...sensor, ports: [vin, a] })
+  ], edges: [
+    { id: 's', source: 'source', sourcePort: 'v', target: 'switch', targetPort: 'vin' },
+    { id: 'g', source: 'source', sourcePort: 'v', target: 'gate', targetPort: 'vin' },
+    { id: 'signal', source: 'switch', sourcePort: 'out', target: 'gate', targetPort: 'a' }
+  ] }
+  const check = () => validateProject(stringify(doc), { connecting: 'signal' })
+  assert.doesNotThrow(check)
+  out.logicVoltage = 5
+  assert.doesNotThrow(check)
+  delete a.logicVoltageFrom
+  a.logicVoltage = 5
+  assert.throws(check, /3.3 V.*5 V/)
+  doc.edges.shift()
+  assert.throws(check, /alimentación de VIN/)
+  delete out.voltageFrom
+  out.voltage = 3.3
+  assert.throws(check, /3.3 V.*5 V/)
+  a.logicVoltage = 3.3
+  assert.doesNotThrow(check)
+})
