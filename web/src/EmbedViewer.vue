@@ -125,7 +125,7 @@ onUnmounted(() => {
         :delete-key-code="null" :min-zoom="0.05" fit-view-on-init @node-click="selectedId=$event.node.id" @pane-click="selectedId=null">
         <Background pattern-color="#8b95a8" :gap="20" :size="1" />
         <CanvasControls :language="language" :show-interactive="false" />
-        <template #edge-routed="edgeProps"><RoutedEdge v-bind="edgeProps" /></template>
+        <template #edge-routed="edgeProps"><RoutedEdge v-bind="edgeProps" :voltage-check="voltages?.edges.get(edgeProps.id)" /></template>
         <template #node-annotation="{ data }"><BoardAnnotation :annotation="data.annotation" :block="data.block" /></template><template #node-hardware="{ data, id }">
           <div class="hardware-node">
             <div class="node-header" :class="{ 'has-custom-color': !!safeHexColor(data.block.color) }" :style="headerStyle(data.block.color)">

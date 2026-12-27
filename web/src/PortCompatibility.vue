@@ -25,6 +25,7 @@ const logicSummary = computed(() => {
   return '↳ ' + port.logicVoltageFrom + (reading?.logic.value ? ' · ' + reading.logic.value + ' V' : '')
 })
 const status = computed(() => {
+  if (props.reading?.incomplete) return text.value.incompleteSignal
   if (props.reading?.mismatch) return text.value.signalMismatch
   const state = props.port.protocol.trim() === 'POWER' ? props.reading?.power : props.reading?.logic
   if (state?.status === 'conflict') return text.value.sourceConflict

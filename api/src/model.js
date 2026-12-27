@@ -180,7 +180,7 @@ function validateAnnotation(node) {
   boundedText(a.text, documentLimits.descriptionBytes, 'Texto / Text')
 }
 
-export function validateProject(text, { connecting } = {}) {
+export function validateProject(text, { connecting, previousYaml } = {}) {
   const p = parseYaml(text)
   if (!object(p) || !string(p.name) || !Array.isArray(p.nodes) || !Array.isArray(p.edges)) fail('El proyecto requiere name, nodes y edges')
   boundedText(p.name, documentLimits.nameBytes, 'Nombre / Name')
@@ -234,12 +234,31 @@ export function validateProject(text, { connecting } = {}) {
       counts.set(key, count)
     }
   }
-  // Indirect faults can arise after wiring, even before the first save.
-  // Reject incompatible new gestures but retain the editable diagram on save.
-  if (connecting !== undefined) {
-    const result = resolveVoltages(p).edges.get(connecting)
-    if (result?.status === 'mismatch') fail(`Niveles lógicos incompatibles: ${result.from.value} V → ${result.to.value} V / Logic voltage mismatch. Use a level shifter`)
-    if (result?.status === 'range') fail('Voltaje fuera de rango / Voltage outside range')
+  // Reads and restores must preserve unresolved wiring. For an edit only the
+  // same wire between the same endpoints can survive loss of its supply.
+  if (connecting !== undefined || previousYaml !== undefined) {
+    const graph = resolveVoltages(p)
+    const signature = e => JSON.stringify([e.id, e.source, e.sourcePort, e.target, e.targetPort])
+    let existing
+    for (const edge of p.edges) {
+      if (connecting !== undefined && edge.id !== connecting) continue
+      const result = graph.edges.get(edge.id)
+      if (!result || result.status === 'resolved' || result.status === 'unknown') continue
+      if (connecting === undefined && previousYaml) {
+        existing ??= new Set(parseYaml(previousYaml).edges.map(signature))
+        if (existing.has(signature(edge))) continue
+      }
+      if (result.status === 'incomplete') {
+        const source = result.from.status === 'unknown'
+        const node = nodes.get(source ? edge.source : edge.target)
+        const port = node.block.ports.find(p => p.id === (source ? edge.sourcePort : edge.targetPort))
+        const ref = node.block.ports.find(p => p.id === port.logicVoltageFrom)
+        fail(`${node.block.name} · ${port.label}: ${ref ? 'define la alimentación de ' + ref.label : 'define el nivel lógico'} antes de conectar / Set the missing logic voltage before connecting`)
+      }
+      if (result.status === 'mismatch') fail(`Niveles lógicos incompatibles: ${result.from.value} V → ${result.to.value} V / Logic voltage mismatch. Use a level shifter`)
+      if (result.status === 'range') fail('Voltaje fuera de rango / Voltage outside range')
+      if (result.digital) fail('Resuelve el ciclo o conflicto de alimentación antes de conectar / Resolve the power cycle or conflict before connecting')
+    }
   }
   return p
 }

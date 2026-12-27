@@ -3,7 +3,9 @@ import { computed, onBeforeUnmount } from 'vue'
 import { BaseEdge, useVueFlow, type EdgeProps } from '@vue-flow/core'
 
 import { resolveRoute, routePoints, routeControls, moveRoute, arrowHead, type Point, type EdgeRoute, type ResolvedRoute, type RouteControl } from './edgeRouting'
-const props = defineProps<EdgeProps<{ route?: EdgeRoute; editable?: boolean; color?: string; labelColor?: string; bidirectional?: boolean }>>()
+const props = defineProps<EdgeProps<{ route?: EdgeRoute; editable?: boolean; color?: string; labelColor?: string; bidirectional?: boolean }> & { voltageCheck?: { digital: boolean; status: string } }>()
+const warning = computed(() => props.voltageCheck?.digital && props.voltageCheck.status !== 'resolved')
+const invalid = computed(() => warning.value && props.voltageCheck?.status !== 'unknown')
 const { screenToFlowCoordinate, updateEdgeData } = useVueFlow()
 
 // Preserve legacy routes and allow each vertical leg to move independently.
@@ -68,7 +70,7 @@ onBeforeUnmount(stop)
 </script>
 
 <template>
-  <BaseEdge :id="id" :path="path" fill="none" :label="label" :label-style="{ fill: data?.labelColor || '#28241f' }" :label-x="labelPoint.x" :label-y="labelPoint.y - 18" :interaction-width="24" :style="data?.color ? { stroke: data.color } : undefined" />
+  <BaseEdge :id="id" :path="path" fill="none" :label="warning ? '⚠ ' + label : label" :label-style="{ fill: data?.labelColor || '#28241f' }" :label-x="labelPoint.x" :label-y="labelPoint.y - 18" :interaction-width="24" :style="invalid ? { stroke: '#dc2626', strokeDasharray: '6 3' } : data?.color ? { stroke: data.color } : undefined" />
   <polygon v-if="targetArrow" :points="targetArrow" :fill="data?.color || 'currentColor'" data-arrow-end="target" pointer-events="none" aria-hidden="true" />
   <polygon v-if="sourceArrow" :points="sourceArrow" :fill="data?.color || 'currentColor'" data-arrow-end="source" pointer-events="none" aria-hidden="true" />
   <template v-if="data?.editable && selected">

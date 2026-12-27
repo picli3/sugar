@@ -8,8 +8,8 @@ export function registerDocumentRoutes(app, query, projects) {
   app.get('/api/document-limits', noStore, (_req, res) => res.json(documentLimits))
   app.post('/api/validate', asyncRoute(async (req, res) => {
     if (req.body.kind === 'project') {
-      if (req.body.projectId) await projects.get(req.body.projectId, req.user, { edit: true })
-      validateProject(req.body.yaml, { connecting: req.body.connecting })
+      const previous = req.body.projectId ? await projects.get(req.body.projectId, req.user, { edit: true }) : null
+      validateProject(req.body.yaml, { connecting: req.body.connecting, previousYaml: previous?.yaml ?? null })
     } else if (req.body.kind === 'block') {
       let ownerId = req.body.scope === 'catalog' ? null : req.user.id
       if (req.body.blockId) ownerId = requireLibraryAccess(await createBlockRepository(query).find(req.body.blockId), req.user).owner_id

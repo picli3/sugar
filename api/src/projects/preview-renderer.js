@@ -52,7 +52,7 @@ function hardware(node, image, detail) {
       const range = port.voltageRange
       const power = port.protocol.trim() === 'POWER'
       const reading = power ? port.reading.power : port.reading.logic
-      const voltage = port.reading.mismatch || !['unknown', 'resolved'].includes(reading.status) ? '⚠'
+      const voltage = port.reading.mismatch || port.reading.incomplete || !['unknown', 'resolved'].includes(reading.status) ? '⚠'
         : reading.value !== undefined ? reading.value + ' V'
         : power ? (!side && range ? `${range.min}–${range.max} V` : side && port.voltageFrom ? '? V' : '')
         : supportsLogic(port) ? '? V' : ''

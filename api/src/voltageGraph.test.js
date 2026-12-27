@@ -74,3 +74,41 @@ test('cycles, converging supplies and deep chains are bounded and independent of
   }
   assert.equal(read({ name:'chain', nodes, edges }).port('498','out').power.value,3.3)
 })
+
+test('losing VCC marks an existing GPIO wire but prevents a new or rewired connection', () => {
+  const doc = { name: 'Gate', nodes: [source('src', 3.3), gate('gate'),
+    node('fixed', pin('in', 'in', { logicVoltage: 3.3 }, 'GPIO'))],
+    edges: [wire('gate','fixed','y'), wire('src','gate')] }
+  const connecting = doc.edges[0].id
+  const previousYaml = stringify(doc)
+  validateProject(previousYaml, { connecting })
+  const supply = doc.edges.pop()
+  const yaml = stringify(doc)
+  const graph = resolveVoltages(validateProject(yaml, { previousYaml }))
+  assert.equal(graph.edges.get(connecting).status, 'incomplete')
+  assert.equal(graph.port('gate','y').incomplete, true)
+  assert.equal(graph.port('fixed','in').incomplete, true)
+  assert.throws(() => validateProject(yaml, { connecting, previousYaml }), /gate · y: define la alimentación de in/)
+  assert.throws(() => validateProject(yaml, { previousYaml: null }), /alimentación/)
+  doc.edges[0].id = 'replacement'
+  assert.throws(() => validateProject(stringify(doc), { previousYaml }), /alimentación/)
+  doc.edges.push(supply)
+  assert.equal(read(doc).edges.get('replacement').status, 'resolved')
+  assert.equal(read(doc).port('gate','y').incomplete, false)
+})
+
+test('unknown digital levels must be paired, regardless of direction or compatible protocols', () => {
+  const pinA = pin('out','out',{ compatibleWith: ['PWM'] },'GPIO')
+  const pinB = pin('in','in',{},'PWM')
+  const doc = { name:'GPIO', nodes:[node('a',pinA),node('b',pinB)], edges:[wire('a','b')] }
+  const connecting = doc.edges[0].id
+  validateProject(stringify(doc), { connecting })
+  assert.equal(read(doc).edges.get(connecting).status,'unknown')
+  for (const port of [pinA,pinB]) {
+    port.logicVoltage = 3.3
+    assert.throws(() => validateProject(stringify(doc), { connecting }), /define el nivel lógico/)
+    delete port.logicVoltage
+  }
+  const power = { name:'POWER', nodes:[source('a',3.3),sw('b')], edges:[wire('a','b')] }
+  validateProject(stringify(power), { connecting })
+})

@@ -71,16 +71,19 @@ export function resolveVoltages(doc) {
     const power = a.port.protocol.trim() === 'POWER' && b.port.protocol.trim() === 'POWER'
     if (!power && !isDigital(a.port.protocol) && !isDigital(b.port.protocol)) continue
     const from = power ? a.power : a.logic, to = power ? b.power : b.logic
+    const missing = from.value === undefined || to.value === undefined
+    const incomplete = !power && missing && from.value !== to.value
     const status = [to, from].find(r => r.status !== 'resolved' && r.status !== 'unknown')?.status
-      ?? (from.value === undefined || to.value === undefined ? 'unknown' : from.value === to.value ? 'resolved' : 'mismatch')
-    edges.set(edge.id, { status, from, to })
+      ?? (incomplete ? 'incomplete' : missing ? 'unknown' : from.value === to.value ? 'resolved' : 'mismatch')
+    edges.set(edge.id, { status, from, to, digital: !power })
+    if (status === 'incomplete') a.incomplete = b.incomplete = true
     if (status === 'mismatch') a.mismatch = b.mismatch = true
   }
   return {
     edges,
     port(node, id) {
       const entry = get(node, id)
-      if (entry) return { power: entry.power, logic: entry.logic, mismatch: !!entry.mismatch }
+      if (entry) return { power: entry.power, logic: entry.logic, mismatch: !!entry.mismatch, incomplete: !!entry.incomplete }
     },
   }
 }

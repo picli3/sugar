@@ -35,7 +35,9 @@ test('logic level options and digital protocols agree with the API', async () =>
     assert.equal(ui.isDigital(protocol), api.isDigital(protocol))
   }
   const a = { ...output, protocol: 'GPIO' }, b = { ...input, protocol: 'GPIO' }
-  assert.equal(ui.voltageIssue(a,b), 'missingVoltage')
+  assert.equal(ui.voltageIssue(a,b), 'pendingVoltage')
+  assert.equal(ui.voltageIssue(ui.withVoltage(a,3.3),b), 'missingVoltage')
+  assert.equal(ui.voltageIssue(a,ui.withVoltage(b,3.3)), 'missingVoltage')
   assert.equal(ui.voltageIssue(ui.withVoltage(a,3.3),ui.withVoltage(b,1.8)), 'voltageMismatch')
   assert.equal(ui.voltageIssue(ui.withVoltage(a,3.3),ui.withVoltage(b,3.3)), undefined)
   assert.deepEqual(ui.withVoltage(ui.withVoltage(a,5)),a)

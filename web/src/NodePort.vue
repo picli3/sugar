@@ -18,7 +18,7 @@ const handleStyle = computed(() => ({ backgroundColor: safeHexColor(props.port.c
       <Handle :id="port.id" type="target" :position="Position.Left" :style="handleStyle" />
       <em class="input-protocol">{{ port.protocol }}<small v-if="input" :class="{ missing: input === '? V' }">{{ input }}</small></em>
     </template>
-    <span>{{ port.label }}{{ reading?.mismatch ? " ⚠" : "" }}</span>
+    <span>{{ port.label }}{{ reading?.mismatch || reading?.incomplete ? " ⚠" : "" }}</span>
     <template v-if="port.direction !== 'in'">
       <em class="output-protocol">{{ port.protocol }}<small v-if="output" :class="{ missing: output === '? V' }">{{ output }}</small></em>
       <Handle :id="port.id" type="source" :position="Position.Right" :style="handleStyle" />

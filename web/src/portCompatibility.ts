@@ -18,6 +18,7 @@ export function withVoltage(port: Port, voltage?: number): Port {
 
 export function voltageIssue(a: Port, b: Port) {
   if (!isDigital(a.protocol) && !isDigital(b.protocol)) return
+  if (a.logicVoltage === undefined && b.logicVoltage === undefined) return 'pendingVoltage'
   if (a.logicVoltage === undefined || b.logicVoltage === undefined) return 'missingVoltage'
   if (a.logicVoltage !== b.logicVoltage) return 'voltageMismatch'
 }
