@@ -2,10 +2,17 @@
 import { computed, onBeforeUnmount } from 'vue'
 import { BaseEdge, useVueFlow, type EdgeProps } from '@vue-flow/core'
 
+import { severity, symbol, voltageText } from './voltageDiagnostics'
+import type { VoltageEdge } from './voltageGraph.js'
 import { resolveRoute, routePoints, routeControls, moveRoute, arrowHead, type Point, type EdgeRoute, type ResolvedRoute, type RouteControl } from './edgeRouting'
-const props = defineProps<EdgeProps<{ route?: EdgeRoute; editable?: boolean; color?: string; labelColor?: string; bidirectional?: boolean }> & { voltageCheck?: { digital: boolean; status: string } }>()
-const warning = computed(() => props.voltageCheck?.digital && props.voltageCheck.status !== 'resolved')
-const invalid = computed(() => warning.value && props.voltageCheck?.status !== 'unknown')
+const props = defineProps<EdgeProps<{ route?: EdgeRoute; editable?: boolean; color?: string; labelColor?: string; bidirectional?: boolean }> & { voltageCheck?: VoltageEdge; language: 'es' | 'en' }>()
+const status = computed(() => props.voltageCheck?.status || 'resolved')
+const warning = computed(() => status.value !== 'resolved')
+const edgeStyle = computed(() => {
+  if (!warning.value) return props.data?.color ? { stroke: props.data.color } : undefined
+  return severity(status.value) === 'fault' ? { stroke: 'var(--danger)', strokeDasharray: '7 3' }
+    : { stroke: 'var(--accent)', strokeDasharray: '2 4' }
+})
 const { screenToFlowCoordinate, updateEdgeData } = useVueFlow()
 
 // Preserve legacy routes and allow each vertical leg to move independently.
@@ -70,9 +77,10 @@ onBeforeUnmount(stop)
 </script>
 
 <template>
-  <BaseEdge :id="id" :path="path" fill="none" :label="warning ? '⚠ ' + label : label" :label-style="{ fill: data?.labelColor || '#28241f' }" :label-x="labelPoint.x" :label-y="labelPoint.y - 18" :interaction-width="24" :style="invalid ? { stroke: '#dc2626', strokeDasharray: '6 3' } : data?.color ? { stroke: data.color } : undefined" />
-  <polygon v-if="targetArrow" :points="targetArrow" :fill="data?.color || 'currentColor'" data-arrow-end="target" pointer-events="none" aria-hidden="true" />
-  <polygon v-if="sourceArrow" :points="sourceArrow" :fill="data?.color || 'currentColor'" data-arrow-end="source" pointer-events="none" aria-hidden="true" />
+  <title v-if="warning">{{ label }} · {{ voltageText[language][status] }}</title>
+  <BaseEdge :id="id" :path="path" fill="none" :label="warning ? symbol(status) + ' ' + label : label" :label-style="{ fill: data?.labelColor || '#28241f' }" :label-x="labelPoint.x" :label-y="labelPoint.y - 18" :interaction-width="24" :style="edgeStyle" />
+  <polygon v-if="targetArrow" :points="targetArrow" :fill="edgeStyle?.stroke || 'currentColor'" data-arrow-end="target" pointer-events="none" aria-hidden="true" />
+  <polygon v-if="sourceArrow" :points="sourceArrow" :fill="edgeStyle?.stroke || 'currentColor'" data-arrow-end="source" pointer-events="none" aria-hidden="true" />
   <template v-if="data?.editable && selected">
     <g v-for="control in controls" :key="control.field" class="edge-route-control" :data-route-control="control.field" :transform="`translate(${control.point.x} ${control.point.y})`" @pointerdown="start(control, $event)">
       <circle class="edge-route-handle-hit" r="17" />

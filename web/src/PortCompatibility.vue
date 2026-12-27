@@ -34,6 +34,7 @@ const status = computed(() => {
   if (state?.status === 'unknown' && (props.port.voltageFrom || props.port.logicVoltageFrom)) return text.value.voltagePending
   return ''
 })
+const expanded = ref(false)
 const custom = ref('')
 const names = computed(() => (props.port.compatibleWith || []).map(name => name.trim()))
 const available = computed(() => [...new Set([...props.suggestions, 'POWER', 'ANALOG', 'GPIO', 'PWM', 'ENABLE', 'UART', 'I2C', 'SPI'])]
@@ -55,7 +56,7 @@ function setVoltage(event: Event) {
 </script>
 
 <template>
-  <details class="port-compat">
+  <details class="port-compat" :data-port="port.id" @toggle="expanded = ($event.target as HTMLDetailsElement).open">
     <summary>
       <span v-if="safeHexColor(port.color)" class="port-color-swatch" :style="{ backgroundColor: port.color }"></span>
       <strong>{{ port.label }}</strong>
@@ -78,6 +79,7 @@ function setVoltage(event: Event) {
           <option v-for="v in logicLevels" :key="v" :value="v">{{ v }} V</option>
         </select>
       </label>
+      <slot v-if="expanded" />
       <strong>{{ text.compatibleProtocols }}</strong>
       <div class="chips">
         <span v-if="!names.length" class="hint">{{ text.primaryOnly }}</span>

@@ -44,15 +44,17 @@ export function powerConflict(source: Port, target: Port) {
 export function portVoltage(port: Port, side: 'in' | 'out', result?: PortReading) {
   const power = port.protocol.trim() === 'POWER'
   const state = power ? result?.power : result?.logic
-  if (state && ['cycle', 'conflict', 'range'].includes(state.status)) return state.value ? `⚠ ${state.value} V` : '⚠'
+  if (state?.status === 'cycle') return '↻'
+  if (state?.status === 'conflict') return '⇄'
+  if (state?.status === 'range') return `⚠ ${state.value} V`
   if (power && side === 'in' && state?.value !== undefined) return `${state.value} V`
   if (power ? side === 'out' && port.voltageFrom : port.logicVoltageFrom) {
     return state?.value === undefined ? '? V' : `${state.value} V`
   }
   if (!power) return supportsLogic(port) ? (port.logicVoltage ? port.logicVoltage + ' V' : '? V') : ''
-  if (side === 'out') return port.voltage ? port.voltage + ' V' : ''
+  if (side === 'out') return port.voltage ? port.voltage + ' V' : '? V'
   const range = port.voltageRange
-  return range ? `${range.min}–${range.max} V` : ''
+  return range ? `${range.min}–${range.max} V` : '? V'
 }
 
 export function powerEditConflict(doc: Diagram, nodeId: string, port: Port) {

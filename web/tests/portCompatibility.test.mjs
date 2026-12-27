@@ -55,7 +55,7 @@ test('POWER follows wire direction for edits and keeps project instances indepen
   assert.equal(powerEditConflict(doc, 'b', { ...target, voltageRange: { min: 4, max: 6 } }).voltage, 3.3)
   assert.equal(portVoltage(source, 'out'), '3.3 V')
   assert.equal(portVoltage(target, 'in'), '0.8–3.6 V')
-  assert.equal(portVoltage(output, 'out'), '')
+  assert.equal(portVoltage(output, 'out'), '? V')
   assert.equal(portVoltage(input, 'in'), '')
   for (const voltage of [undefined, 0.5, 0.8, 3.3, 3.6, 5]) {
     const port = voltage ? { ...source, voltage } : output
@@ -74,5 +74,26 @@ test('editor and API run identical voltage rules and clear mutually exclusive fi
   assert.equal(withVoltage(p, 1.8).logicVoltageFrom, undefined)
   assert.equal(portVoltage(p, 'in', { logic: { status: 'resolved', value: 2.7 } }), '2.7 V')
   assert.equal(portVoltage(p, 'in'), '? V')
-  assert.equal(portVoltage(p, 'in', { logic: { status: 'cycle' } }), '⚠')
+  assert.equal(portVoltage(p, 'in', { logic: { status: 'cycle' } }), '↻')
+})
+
+test('voltage reports distinguish pending wires, mismatches and unconnected cycles, and clear after repair', async () => {
+  const { resolveVoltages } = await import('../src/voltageGraph.js')
+  const { diagnostics, severity } = await import('../src/voltageDiagnostics.ts')
+  const a = { ...output, protocol: 'GPIO', logicVoltage: 3.3 }
+  const b = { ...input, protocol: 'GPIO' }
+  const doc = { nodes: [node('a', a),node('b', b)], edges: [edge] }
+  const issues = id => diagnostics(doc, resolveVoltages(doc), id)
+  assert.equal(issues()[0].status, 'incomplete')
+  assert.equal(severity(issues()[0].status), 'pending')
+  b.logicVoltage = 1.8
+  assert.equal(severity(issues()[0].status), 'fault')
+  assert.deepEqual(issues()[0].ends.map(p => p.reading.value), [3.3,1.8])
+  b.logicVoltage = 3.3
+  assert.deepEqual(issues(), [])
+  assert.equal(issues('e')[0].status,'resolved')
+  const loop = node('loop', { ...output, voltageFrom: 'other' })
+  loop.block.ports.push({ ...output, id: 'other', voltageFrom: output.id })
+  doc.nodes.push(loop)
+  assert.deepEqual(issues().map(i => i.status), ['cycle','cycle'])
 })

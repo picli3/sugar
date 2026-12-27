@@ -52,10 +52,12 @@ function hardware(node, image, detail) {
       const range = port.voltageRange
       const power = port.protocol.trim() === 'POWER'
       const reading = power ? port.reading.power : port.reading.logic
-      const voltage = port.reading.mismatch || port.reading.incomplete || !['unknown', 'resolved'].includes(reading.status) ? '⚠'
-        : reading.value !== undefined ? reading.value + ' V'
-        : power ? (!side && range ? `${range.min}–${range.max} V` : side && port.voltageFrom ? '? V' : '')
-        : supportsLogic(port) ? '? V' : ''
+      const inherited = power ? port.voltage === undefined : !!port.logicVoltageFrom
+      const marker = port.reading.mismatch ? '≠' : port.reading.incomplete ? '⚠'
+        : reading.status === 'cycle' ? '↻' : reading.status === 'conflict' ? '⇄'
+        : reading.status === 'range' ? '⚠' : inherited && reading.value !== undefined ? '↳' : ''
+      const voltage = reading.value !== undefined ? marker + reading.value + ' V'
+        : marker || (power && !side && range ? `${range.min}–${range.max} V` : power || supportsLogic(port) ? '? V' : '')
       const x = side ? 208 : 12, anchor = side ? 'end' : 'start'
       svg += text(x, voltage ? y-2 : y+4, protocol, 10, 7, 700, accent, anchor)
       if (voltage) svg += text(x, y+10, voltage, voltage.length > 8 ? 8 : 10, 12, 600, ink, anchor)
@@ -133,8 +135,12 @@ export async function renderDiagram(doc, load) {
     const x = coordinate(edge.route?.x ?? (x1+x2)/2), y = coordinate(edge.route?.y ?? y2), end = coordinate(edge.route?.targetX ?? x2)
     include(x,y)
     include(end,y)
-    const stroke = color(out.color) || color(input.color) || accent
-    wires.push(`<path d="M${x1} ${y1}H${x}V${y}H${end}V${y2}H${x2}" fill="none" stroke="${stroke}" stroke-linejoin="round"/>`)
+    const status = graph.edges.get(edge.id)?.status
+    const pending = status === 'unknown' || status === 'incomplete'
+    const fault = status && status !== 'resolved' && !pending
+    const stroke = fault ? '#be2433' : pending ? '#a35b04' : color(out.color) || color(input.color) || accent
+    const dash = fault ? '7 3' : pending ? '2 4' : 'none'
+    wires.push(`<path d="M${x1} ${y1}H${x}V${y}H${end}V${y2}H${x2}" fill="none" stroke="${stroke}" stroke-dasharray="${dash}" stroke-linejoin="round"/>`)
   }
   const scale = list.length ? Math.min(2,1090/(right-left),455/(bottom-top)) : 1
   const images = await pictures(list,load,scale)

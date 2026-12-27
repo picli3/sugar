@@ -6,6 +6,7 @@ import { ArrowTopRightOnSquareIcon, CpuChipIcon, XMarkIcon } from '@heroicons/vu
 import BlockSymbol from './BlockSymbol.vue'
 import BoardAnnotation from './BoardAnnotation.vue'
 import { resolveVoltages } from './voltageGraph.js'
+import VoltageDetails from './VoltageDetails.vue'
 import NodePort from './NodePort.vue'
 import NodeProperties from './NodeProperties.vue'
 import PropertyValue from './PropertyValue.vue'
@@ -125,7 +126,7 @@ onUnmounted(() => {
         :delete-key-code="null" :min-zoom="0.05" fit-view-on-init @node-click="selectedId=$event.node.id" @pane-click="selectedId=null">
         <Background pattern-color="#8b95a8" :gap="20" :size="1" />
         <CanvasControls :language="language" :show-interactive="false" />
-        <template #edge-routed="edgeProps"><RoutedEdge v-bind="edgeProps" :voltage-check="voltages?.edges.get(edgeProps.id)" /></template>
+        <template #edge-routed="edgeProps"><RoutedEdge :language="language" v-bind="edgeProps" :voltage-check="voltages?.edges.get(edgeProps.id)" /></template>
         <template #node-annotation="{ data }"><BoardAnnotation :annotation="data.annotation" :block="data.block" /></template><template #node-hardware="{ data, id }">
           <div class="hardware-node">
             <div class="node-header" :class="{ 'has-custom-color': !!safeHexColor(data.block.color) }" :style="headerStyle(data.block.color)">
@@ -134,7 +135,7 @@ onUnmounted(() => {
             </div>
             <div class="node-model">{{ data.block.model || data.block.function }}</div>
             <NodeProperties :properties="data.block.properties" :keys="data.visibleProperties" />
-            <NodePort :reading="voltages?.port(id, port.id)" v-for="port in data.block.ports" :key="port.id" :port="port" />
+            <NodePort :language="language" :reading="voltages?.port(id, port.id)" v-for="port in data.block.ports" :key="port.id" :port="port" />
           </div>
         </template>
       </VueFlow>
@@ -144,6 +145,7 @@ onUnmounted(() => {
         <h2>{{ selected.block.name }}</h2>
         <p>{{ selected.block.function }}</p><p v-if="selected.block.model">{{ selected.block.model }}</p>
         <SchematicDownload :url="selected.block.design_block_kicad" :share-token="target?.shareToken" :language="language" />
+        <VoltageDetails v-if="voltages" :key="selected.id" :node="selected" :graph="voltages" :language="language" />
         <section v-if="Object.keys(selected.block.properties || {}).length" class="embed-properties" :aria-label="t('blockProperties')">
           <h3>{{ t('blockProperties') }}</h3>
           <PropertyValue :value="selected.block.properties" :label="t('blockProperties')" :language="language" />

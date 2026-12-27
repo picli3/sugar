@@ -325,3 +325,5 @@ dialog.mobile-nav::backdrop { background: rgb(20 18 16 / 48%); }
   --ui-success: #72d6a4;
   --ui-warning: #ffbc75;
 }
+
+.editor-main .canvas { container-type: size; }

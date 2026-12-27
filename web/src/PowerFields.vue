@@ -6,22 +6,22 @@ import { messages } from './i18n'
 const props = defineProps<{ port: Port; sources: Port[]; language: 'es' | 'en'; editable: boolean }>()
 const emit = defineEmits<{ change: [port: Port] }>()
 const text = computed(() => messages[props.language])
-const reference = ref(''), output = ref(''), low = ref(''), high = ref('')
+const reference = ref<string | null>(''), output = ref(''), low = ref(''), high = ref('')
 const current = computed(() => [props.port.voltage, props.port.voltageRange?.min, props.port.voltageRange?.max, props.port.voltageFrom].map(v => String(v ?? '')))
 function reset() {
   output.value = current.value[0]
   low.value = current.value[1]
   high.value = current.value[2]
-  reference.value = current.value[3]
+  reference.value = current.value[3] || (output.value || !props.sources.length ? '' : null)
 }
-watch(() => current.value.join('|'), reset, { immediate: true })
-const changed = computed(() => [output.value, low.value, high.value, reference.value].some((v, i) => v !== current.value[i]))
+watch([() => current.value.join('|'), () => !!props.sources.length], reset, { immediate: true })
+const changed = computed(() => [reference.value === null ? '' : output.value, low.value, high.value, reference.value ?? ''].some((v, i) => v !== current.value[i]))
 function decimal(value: string) {
   return /^(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(value) ? Number(value.replace(',', '.')) : NaN
 }
 const invalid = computed(() => {
   const v = decimal(output.value), min = decimal(low.value), max = decimal(high.value)
-  if (!reference.value && output.value && (!Number.isFinite(v) || v <= 0)) return text.value.invalidPower
+  if (reference.value === '' && output.value && (!Number.isFinite(v) || v <= 0)) return text.value.invalidPower
   if ((low.value || high.value) && (!Number.isFinite(min) || !Number.isFinite(max) || min < 0 || max <= 0 || min > max)) return text.value.invalidRange
   return ''
 })
@@ -30,7 +30,7 @@ function apply() {
   const next = { ...props.port }
   if (reference.value) next.voltageFrom = reference.value
   else delete next.voltageFrom
-  if (!reference.value && output.value) next.voltage = decimal(output.value)
+  if (reference.value === '' && output.value) next.voltage = decimal(output.value)
   else delete next.voltage
   if (low.value) next.voltageRange = { min: decimal(low.value), max: decimal(high.value) }
   else delete next.voltageRange
@@ -43,11 +43,12 @@ function apply() {
   <div class="power-fields" @keydown.enter.prevent.stop="apply">
     <label v-if="port.direction !== 'in' && sources.length">{{ text.powerOrigin }}
       <select v-model="reference" :disabled="!editable">
+        <option :value="null">{{ text.unspecifiedVoltage }}</option>
         <option value="">{{ text.fixedPower }}</option>
         <option v-for="p in sources" :key="p.id" :value="p.id">↳ {{ p.label }} ({{ p.id }})</option>
       </select>
     </label>
-    <label v-if="port.direction !== 'in' && !reference">{{ text.powerOutput }}
+    <label v-if="port.direction !== 'in' && reference === ''">{{ text.powerOutput }}
       <input v-model.trim="output" inputmode="decimal" placeholder="3.3" :disabled="!editable">
     </label>
     <template v-if="port.direction !== 'out'">

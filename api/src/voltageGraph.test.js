@@ -112,3 +112,35 @@ test('unknown digital levels must be paired, regardless of direction or compatib
   const power = { name:'POWER', nodes:[source('a',3.3),sw('b')], edges:[wire('a','b')] }
   validateProject(stringify(power), { connecting })
 })
+
+test('a trace follows local references and wires, distinguishing fixed values and limits', () => {
+  const doc = { name:'trace', nodes:[source('source',3.3),sw('switch'),gate('buffer')],
+    edges:[wire('source','switch'),wire('switch','buffer')] }
+  const result = read(doc)
+  const trace = result.trace('buffer','y',true)
+  assert.deepEqual(trace.map(s => [s.node,s.id,s.feeds]), [
+    ['buffer','y',undefined], ['buffer','in',0], ['switch','out',1], ['switch','in',2], ['source','out',3],
+  ])
+  assert.deepEqual(trace[1].range,{ min:0.8, max:3.6 })
+  assert.equal(trace[0].fixed,undefined)
+  assert.equal(trace[4].fixed,3.3)
+  assert.ok(trace.every(s => s.reading.value === 3.3))
+  doc.edges.pop()
+  assert.equal(read(doc).trace('buffer','y',true).at(-1).reading.status,'unknown')
+})
+
+test('a trace lists each conflicting source and stops on a cycle', () => {
+  const doc = { name:'trace', nodes:[source('hi',3.3),source('lo',1.8),sw('rail')],
+    edges:[wire('hi','rail'),wire('lo','rail')] }
+  const steps = read(doc).trace('rail','out')
+  assert.equal(steps[0].reading.status,'conflict')
+  assert.deepEqual(steps.slice(2).map(s => [s.fixed,s.feeds]),[[3.3,1],[1.8,1]])
+  doc.edges = [wire('hi','rail')]
+  assert.equal(read(doc).trace('rail','out')[0].reading.status,'resolved')
+  doc.nodes.push(sw('loop'))
+  doc.edges = [wire('rail','loop'),wire('loop','rail')]
+  const cycle = read(doc).trace('loop','out')
+  assert.equal(cycle.length,5)
+  assert.equal(cycle.at(-1).repeated,true)
+  assert.equal(cycle.at(-1).reading.status,'cycle')
+})

@@ -9,6 +9,7 @@ export function resolveVoltages(doc) {
   const nodes = new Map(), queue = [], edges = new Map()
   function depend(parent, child) {
     if (!parent || !child) return
+    child.parents.push(parent)
     parent.children.push(child)
     child.pending++
   }
@@ -16,7 +17,7 @@ export function resolveVoltages(doc) {
     const ports = new Map()
     nodes.set(node.id, ports)
     for (const port of node.block.ports) {
-      const entry = { port, children: [], pending: 0, value: port.voltage }
+      const entry = { node, port, parents: [], children: [], pending: 0, value: port.voltage }
       ports.set(port.id, entry)
     }
     for (const entry of ports.values()) {
@@ -81,6 +82,33 @@ export function resolveVoltages(doc) {
   }
   return {
     edges,
+    // Resolve a trace only for an open inspector. Visit each upstream port once
+    // even when rails split, rejoin or form cycles. Keep branch links explicit.
+    trace(node, id, logic = false) {
+      const start = get(node, id)
+      if (!start) return []
+      const steps = [], seen = new Set()
+      const stack = [{ entry: start, logic }]
+      while (stack.length) {
+        const { entry, logic, feeds } = stack.pop()
+        const { port, node } = entry
+        const key = logic ? entry.logic : entry
+        const repeated = seen.has(key)
+        steps.push({
+          node: node.id, name: node.block.name, id: port.id, label: port.label,
+          reading: logic ? entry.logic : entry.power, fixed: logic ? port.logicVoltage : port.voltage,
+          range: logic ? undefined : port.voltageRange, feeds, repeated,
+        })
+        if (repeated) continue
+        seen.add(key)
+        const ref = logic && get(node.id, port.logicVoltageFrom)
+        const parents = logic ? (ref ? [ref] : []) : entry.parents
+        for (let i = parents.length - 1; i >= 0; i--) {
+          stack.push({ entry: parents[i], logic: false, feeds: steps.length - 1 })
+        }
+      }
+      return steps
+    },
     port(node, id) {
       const entry = get(node, id)
       if (entry) return { power: entry.power, logic: entry.logic, mismatch: !!entry.mismatch, incomplete: !!entry.incomplete }
