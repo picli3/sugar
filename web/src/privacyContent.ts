@@ -31,7 +31,7 @@ export const privacyContent: Record<'es' | 'en', PrivacyContent> = {
         'Los proyectos son privados al crearse. Sólo los ven su creador, los colaboradores que invites y los administradores.',
         'Un proyecto público lo puede ver cualquiera que tenga el enlace, sin iniciar sesión.',
         `Los enlaces privados de solo lectura y sus códigos embebidos no caducan por defecto. Puedes fijar una fecha de caducidad o revocarlos en cualquier momento. Las copias descargadas se conservan.`,
-        'Otras personas te ven por tu nombre público o como «Usuario de Sugar». Tu correo sólo lo ves tú y los administradores; quien gestiona un proyecto ve el correo de los colaboradores que invitó.',
+        'Otras personas te ven por tu nombre público o como «Usuario de Sugar». Tu correo sólo lo ves tú y los administradores; quien gestiona un proyecto ve el correo de los colaboradores que invitó. Tu foto y la autoría de los textos del tablero sólo las ve el equipo de cada proyecto.',
       ] },
       { id: 'ai', heading: 'Análisis con IA', paragraphs: [
         'La IA sólo está disponible si un administrador la activa, y sólo se usa cuando tú pides un análisis o recomendación. El administrador elige un único proveedor entre DeepSeek, OpenAI, Claude (Anthropic), Google Gemini, OpenRouter, Kimi (Moonshot), Z.ai (GLM), Grok (xAI) o MiniMax; tus datos se envían sólo a ese proveedor, se procesan según sus propias condiciones y pueden tratarse fuera de tu país.',
@@ -85,7 +85,7 @@ export const privacyContent: Record<'es' | 'en', PrivacyContent> = {
         'Projects are private when created. Only their creator, the collaborators you invite and administrators can see them.',
         'Anyone with the link can view a public project without signing in.',
         `Private read-only links and embeds do not expire by default. You can set an expiration date or revoke them at any time. Downloaded copies remain.`,
-        'Other people see you by your public name or as “Sugar user”. Only you and administrators see your email; whoever manages a project sees the email of the collaborators they invited.',
+        'Other people see you by your public name or as “Sugar user”. Only you and administrators see your email; whoever manages a project sees the email of the collaborators they invited. Only each project team sees your photo and who wrote the texts on the board.',
       ] },
       { id: 'ai', heading: 'AI analysis', paragraphs: [
         'AI is only available if an administrator enables it, and it is only used when you request an analysis or recommendation. The administrator chooses a single provider among DeepSeek, OpenAI, Claude (Anthropic), Google Gemini, OpenRouter, Kimi (Moonshot), Z.ai (GLM), Grok (xAI) or MiniMax; your data is sent only to that provider, processed under its own terms and may be handled outside your country.',

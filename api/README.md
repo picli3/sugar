@@ -464,6 +464,8 @@ A text on the board is still the `annotation.kind === 'text'` node; there are no
 
 Only the project team (owner, collaborators and Admin) receives author IDs. `GET /api/projects/:id` adds `text_authors` for them: public name, photo and a tag that distinguishes unnamed people inside that project; never an email. A closed account keeps only the tag. Saves with texts also return `annotation_authors` so the open editor adopts what was stored. Public and shared views, visitors of public projects, revisions and diffs read by them, YAML downloads, account exports and GitHub receive the same document without `author`.
 
+The board draws the signature (#66) inside the same text box, above the message, only when `showAuthor` is true and the viewer received that author. “Mostrar autor / Show author” in the text properties grows the box by the signature height. It is off by default. SVG and PNG exports remove the signature and keep the text.
+
 ## Account export (#24, stage 2)
 
 `GET /api/me/export` streams a ZIP of the requester's own data, built with Node's `zlib` (deflate + CRC-32; classic non-ZIP64 archive bounded by the existing quotas). It is read in one `REPEATABLE READ, READ ONLY` transaction and written with response backpressure, so the API never buffers the archive or uses its 16 MiB `/tmp`. One export may run per account and two per process (`429` with `Retry-After` otherwise); errors before the first byte use the normal JSON path, and later failures or client disconnects abort the response instead of producing a truncated archive that looks complete.
