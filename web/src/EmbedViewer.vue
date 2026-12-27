@@ -5,6 +5,7 @@ import { Background } from '@vue-flow/background'
 import { ArrowTopRightOnSquareIcon, CpuChipIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import BlockSymbol from './BlockSymbol.vue'
 import BoardAnnotation from './BoardAnnotation.vue'
+import { resolveVoltages } from './voltageGraph.js'
 import NodePort from './NodePort.vue'
 import NodeProperties from './NodeProperties.vue'
 import PropertyValue from './PropertyValue.vue'
@@ -27,6 +28,7 @@ document.documentElement.lang = language
 const target = embedTarget(window.location.pathname, window.location.search)
 const project = ref<ProjectItem | null>(null), diagram = ref<Diagram | null>(null)
 const error = ref(''), loading = ref(true), selectedId = ref<string | null>(null)
+const voltages = computed(() => diagram.value && resolveVoltages(diagram.value))
 const selected = computed(() => diagram.value?.nodes.find(node => node.id === selectedId.value))
 provide('imageUrl', (url: string) => sharedImageUrl(url, target?.shareToken || null))
 const nodes = computed(() => diagram.value?.nodes.map(node => ({
@@ -124,7 +126,7 @@ onUnmounted(() => {
         <Background pattern-color="#8b95a8" :gap="20" :size="1" />
         <CanvasControls :language="language" :show-interactive="false" />
         <template #edge-routed="edgeProps"><RoutedEdge v-bind="edgeProps" /></template>
-        <template #node-annotation="{ data }"><BoardAnnotation :annotation="data.annotation" :block="data.block" /></template><template #node-hardware="{ data }">
+        <template #node-annotation="{ data }"><BoardAnnotation :annotation="data.annotation" :block="data.block" /></template><template #node-hardware="{ data, id }">
           <div class="hardware-node">
             <div class="node-header" :class="{ 'has-custom-color': !!safeHexColor(data.block.color) }" :style="headerStyle(data.block.color)">
               <span class="node-symbol"><BlockSymbol :block="data.block" :icons="project.category_icons || {}" class="icon-node" /></span>
@@ -132,7 +134,7 @@ onUnmounted(() => {
             </div>
             <div class="node-model">{{ data.block.model || data.block.function }}</div>
             <NodeProperties :properties="data.block.properties" :keys="data.visibleProperties" />
-            <NodePort v-for="port in data.block.ports" :key="port.id" :port="port" />
+            <NodePort :reading="voltages?.port(id, port.id)" v-for="port in data.block.ports" :key="port.id" :port="port" />
           </div>
         </template>
       </VueFlow>

@@ -3,11 +3,12 @@ import { computed } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import { portVoltage } from './portCompatibility'
 import { safeHexColor } from './blockAppearance'
+import type { PortReading } from './voltageGraph.js'
 import type { Port } from './types'
 
-const props = defineProps<{ port: Port }>()
-const input = computed(() => portVoltage(props.port, 'in'))
-const output = computed(() => portVoltage(props.port, 'out'))
+const props = defineProps<{ port: Port; reading?: PortReading }>()
+const input = computed(() => portVoltage(props.port, 'in', props.reading))
+const output = computed(() => portVoltage(props.port, 'out', props.reading))
 const handleStyle = computed(() => ({ backgroundColor: safeHexColor(props.port.color) || undefined }))
 </script>
 
@@ -17,7 +18,7 @@ const handleStyle = computed(() => ({ backgroundColor: safeHexColor(props.port.c
       <Handle :id="port.id" type="target" :position="Position.Left" :style="handleStyle" />
       <em class="input-protocol">{{ port.protocol }}<small v-if="input" :class="{ missing: input === '? V' }">{{ input }}</small></em>
     </template>
-    <span>{{ port.label }}</span>
+    <span>{{ port.label }}{{ reading?.mismatch ? " ⚠" : "" }}</span>
     <template v-if="port.direction !== 'in'">
       <em class="output-protocol">{{ port.protocol }}<small v-if="output" :class="{ missing: output === '? V' }">{{ output }}</small></em>
       <Handle :id="port.id" type="source" :position="Position.Right" :style="handleStyle" />

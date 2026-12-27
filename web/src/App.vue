@@ -69,6 +69,7 @@ import type { Annotation } from './types'
 import AnnotationInspector from './AnnotationInspector.vue'
 import AnnotationTools from './AnnotationTools.vue'
 import BoardAnnotation from './BoardAnnotation.vue'
+import { resolveVoltages } from './voltageGraph.js'
 import NodePort from './NodePort.vue'
 import NodeProperties from './NodeProperties.vue'
 import { blockProperties, formatProperty } from './propertyDisplay'
@@ -154,6 +155,8 @@ const projectSettingsHistory = settingsHistoryPages.items, settingsHistoryCursor
 const projectSyncJobs = ref<any[]>([]), shareUrl = ref(''), embedCode = ref('')
 const sharedProject = ref<ProjectItem | null>(null), shareError = ref('')
 provide('imageUrl', (image: string) => sharedProject.value ? sharedImageUrl(image, new URLSearchParams(window.location.search).get('share')) : image)
+const sharedVoltages = ref<ReturnType<typeof resolveVoltages>>()
+const voltages = computed(() => resolveVoltages(diagram.value))
 const sharedNodes = ref<any[]>([]), sharedEdges = ref<any[]>([])
 const diagram = ref<Diagram>({ name: '', nodes: [], edges: [] })
 const flowNodes = ref<any[]>([]), flowEdges = ref<any[]>([])
@@ -704,6 +707,7 @@ async function loadSharedProject() {
   try {
     sharedProject.value = await api(path)
     const doc = parseHardwareYaml(sharedProject.value!.yaml || '') as Diagram
+    sharedVoltages.value = resolveVoltages(doc)
     sharedNodes.value = doc.nodes.map(n => ({ id: n.id, type: n.annotation ? 'annotation' : 'hardware', position: n.position, data: { annotation: n.annotation, block: n.block, visibleProperties: n.visibleProperties } }))
     sharedEdges.value = doc.edges.map(e => ({ id: e.id, source: e.source, target: e.target, sourceHandle: e.sourcePort, targetHandle: e.targetPort, type: 'routed', label: doc.nodes.find(n => n.id === e.source)?.block.ports.find(p => p.id === e.sourcePort)?.protocol || '', data: { route: e.route, editable: false, labelColor: edgeLabelColor(), color: findEdgeColor(e, doc), bidirectional: isBidirectionalEdge(e, doc) } }))
   } catch (e) { shareError.value = errorText(e) }
@@ -866,7 +870,7 @@ function voltageError(a: Port, b: Port) {
   const conflict = powerConflict(a, b)
   if (conflict) return powerError(conflict)
   const issue = voltageIssue(a, b)
-  return issue ? t(issue).replace('{a}', String(a.logicVoltage)).replace('{b}', String(b.logicVoltage)) : ''
+  return issue === 'voltageMismatch' ? t(issue).replace('{a}', String(a.logicVoltage)).replace('{b}', String(b.logicVoltage)) : ''
 }
 async function connect(edge: Connection) {
   if (!editable.value || !edge.source || !edge.target || !edge.sourceHandle || !edge.targetHandle) return
@@ -875,12 +879,15 @@ async function connect(edge: Connection) {
   if (source && target && (source.protocol.trim() === target.protocol.trim() ||
     source.compatibleWith?.some(p => p.trim() === target.protocol.trim()) ||
     target.compatibleWith?.some(p => p.trim() === source.protocol.trim()))) {
-    const message = voltageError(source, target)
+    const a = voltages.value.port(edge.source, source.id)
+    const b = voltages.value.port(edge.target, target.id)
+    const message = voltageError({ ...source, voltage: a?.power.value, logicVoltage: a?.logic.value },
+      { ...target, logicVoltage: b?.logic.value })
     if (message) { errorMessage.value = message; return }
   }
   const candidate = { id: crypto.randomUUID(), source: edge.source, target: edge.target, sourcePort: edge.sourceHandle, targetPort: edge.targetHandle }
   const next = { ...diagram.value, edges: [...diagram.value.edges, candidate] }
-  await run(async () => { await api('/validate', 'POST', { kind: 'project', projectId: project.value?.id, yaml: YAML.stringify(next) }); diagram.value.edges.push(candidate); flowEdges.value.push({ id: candidate.id, source: candidate.source, target: candidate.target, sourceHandle: candidate.sourcePort, targetHandle: candidate.targetPort, type: 'routed', domAttributes: { tabindex: 0 }, label: findProtocol(candidate), data: { editable: editable.value, labelColor: edgeLabelColor(), color: findEdgeColor(candidate), bidirectional: isBidirectionalEdge(candidate) } }); selectedEdge.value = candidate.id; selectedNode.value = null })
+  await run(async () => { await api('/validate', 'POST', { kind: 'project', projectId: project.value?.id, yaml: YAML.stringify(next), connecting: candidate.id }); diagram.value.edges.push(candidate); flowEdges.value.push({ id: candidate.id, source: candidate.source, target: candidate.target, sourceHandle: candidate.sourcePort, targetHandle: candidate.targetPort, type: 'routed', domAttributes: { tabindex: 0 }, label: findProtocol(candidate), data: { editable: editable.value, labelColor: edgeLabelColor(), color: findEdgeColor(candidate), bidirectional: isBidirectionalEdge(candidate) } }); selectedEdge.value = candidate.id; selectedNode.value = null })
 }
 const board = ref<HTMLElement>()
 function duplicateNode() {
@@ -1214,13 +1221,8 @@ function setProjectPort(index: number, port: Port) {
     errorMessage.value = voltageError(port, incompatible)
     return
   }
-  if (node.block.ports[index].logicVoltage !== undefined && port.logicVoltage === undefined &&
-      peers.some(other => voltageIssue(port, other))) {
-    errorMessage.value = t('voltageInUse')
-    return
-  }
   errorMessage.value = ''
-  notice.value = peers.some(other => voltageIssue(port, other)) ? t('voltagePending') : ''
+  notice.value = ''
   node.block.ports[index] = port
   const flow = flowNodes.value.find(n => n.id === node.id)
   if (flow) flow.data.block = { ...node.block }
@@ -1481,9 +1483,9 @@ onMounted(async () => {
     <PrivacyHelp v-else-if="privacyOpen" :language="lang" @close="closePrivacy" />
     <div v-else-if="sharedProject || shareError" class="shared-screen">
       <header class="shared-header"><div><div class="brand-lockup shared-brand"><img src="/sugar-mark.png" alt="" width="32" height="32"><span>Sugar</span></div><div class="eyebrow">{{ t('sharedProject') }}</div><h1>{{ sharedProject?.name || t('linkUnavailable') }}</h1><p v-if="sharedProject">{{ t('creator') }}: {{ sharedProject.creator || t('sugarUser') }} · {{ t('revision') }} {{ sharedProject.revision }} · {{ sharedProject.visibility === 'public' ? t('public') : t('private') }}</p><p v-else>{{ shareError }}</p></div><div class="header-actions"><button v-if="sharedProject" class="secondary" @click="download(`${sharedProject.name}.yaml`, sharedProject.yaml || '', 'text/yaml')">↓ YAML</button><a class="secondary" href="/">{{ t('openApp') }}</a></div></header>
-      <div v-if="sharedProject" class="shared-canvas"><VueFlow :nodes="sharedNodes" :edges="sharedEdges" :nodes-draggable="false" :nodes-connectable="false" :elements-selectable="false" fit-view-on-init><Background pattern-color="#8b95a8" :gap="20" :size="1" /><CanvasControls :language="lang" /><template #edge-routed="edgeProps"><RoutedEdge v-bind="edgeProps" /></template><template #node-annotation="{ data }"><BoardAnnotation :annotation="data.annotation" :block="data.block" /></template><template #node-hardware="{ data }"><div class="hardware-node"><div class="node-header" :class="{ 'has-custom-color': !!safeHexColor(data.block.color) }" :style="headerStyle(data.block.color)"><span class="node-symbol"><BlockSymbol :block="data.block" :icons="sharedProject.category_icons || {}" class="icon-node" /></span><strong>{{ data.block.name }}</strong><span v-if="data.block.design_block_kicad || hasNotes(data.block) || outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)" class="node-badges"><SchematicDownload :url="data.block.design_block_kicad" :language="lang" :share-token="sharedSchematicToken" badge /><span v-if="hasNotes(data.block)" class="node-badge notes" role="img" :aria-label="t('blockHasNotes').replace('{preview}', notePreview(data.block))" :title="t('blockHasNotes').replace('{preview}', notePreview(data.block))"><ChatBubbleLeftEllipsisIcon class="ui-icon" aria-hidden="true" /></span><span v-if="outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)" class="node-badge outdated" role="img" :aria-label="t('blockOutdated').replace('{current}', String(data.libraryVersion)).replace('{latest}', String(outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)))" :title="t('blockOutdated').replace('{current}', String(data.libraryVersion)).replace('{latest}', String(outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)))"><ArrowUpCircleIcon class="ui-icon" aria-hidden="true" /></span></span></div><div class="node-model">{{ data.block.model || data.block.function }}</div>
+      <div v-if="sharedProject" class="shared-canvas"><VueFlow :nodes="sharedNodes" :edges="sharedEdges" :nodes-draggable="false" :nodes-connectable="false" :elements-selectable="false" fit-view-on-init><Background pattern-color="#8b95a8" :gap="20" :size="1" /><CanvasControls :language="lang" /><template #edge-routed="edgeProps"><RoutedEdge v-bind="edgeProps" /></template><template #node-annotation="{ data }"><BoardAnnotation :annotation="data.annotation" :block="data.block" /></template><template #node-hardware="{ data, id }"><div class="hardware-node"><div class="node-header" :class="{ 'has-custom-color': !!safeHexColor(data.block.color) }" :style="headerStyle(data.block.color)"><span class="node-symbol"><BlockSymbol :block="data.block" :icons="sharedProject.category_icons || {}" class="icon-node" /></span><strong>{{ data.block.name }}</strong><span v-if="data.block.design_block_kicad || hasNotes(data.block) || outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)" class="node-badges"><SchematicDownload :url="data.block.design_block_kicad" :language="lang" :share-token="sharedSchematicToken" badge /><span v-if="hasNotes(data.block)" class="node-badge notes" role="img" :aria-label="t('blockHasNotes').replace('{preview}', notePreview(data.block))" :title="t('blockHasNotes').replace('{preview}', notePreview(data.block))"><ChatBubbleLeftEllipsisIcon class="ui-icon" aria-hidden="true" /></span><span v-if="outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)" class="node-badge outdated" role="img" :aria-label="t('blockOutdated').replace('{current}', String(data.libraryVersion)).replace('{latest}', String(outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)))" :title="t('blockOutdated').replace('{current}', String(data.libraryVersion)).replace('{latest}', String(outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)))"><ArrowUpCircleIcon class="ui-icon" aria-hidden="true" /></span></span></div><div class="node-model">{{ data.block.model || data.block.function }}</div>
                   <NodeProperties :properties="data.block.properties" :keys="data.visibleProperties" />
-                  <NodePort v-for="port in data.block.ports" :key="port.id" :port="port" /></div></template></VueFlow><div v-if="!sharedNodes.length" class="canvas-hint"><CpuChipIcon class="ui-icon icon-empty" aria-hidden="true" /><p>{{ t('noBlocks') }}</p></div></div>
+                  <NodePort :reading="sharedVoltages?.port(id, port.id)" v-for="port in data.block.ports" :key="port.id" :port="port" /></div></template></VueFlow><div v-if="!sharedNodes.length" class="canvas-hint"><CpuChipIcon class="ui-icon icon-empty" aria-hidden="true" /><p>{{ t('noBlocks') }}</p></div></div>
     </div>
     <main v-else-if="startup !== 'ready'" class="startup-screen">
       <div v-if="startup === 'checking'" class="startup-indicator" role="status">
@@ -1650,12 +1652,12 @@ onMounted(async () => {
             <aside id="block-palette" class="palette"><div class="section-heading"><h3>{{ t('blocks') }}</h3><span>{{ blocks.length }}</span></div><p class="hint">{{ t('dragHint') }}</p><BlockCatalogStatus :count="blocks.length" :status="catalogStatus" :failure="catalogFailure" :language="lang" @retry="blockCatalog.load" @refresh="blockCatalog.refresh" /><BlockCatalog :items="blocks" :complete="catalogStatus === 'complete'" :categories="categories" mode="palette" :editable="editable" :language="lang" @add="addCatalogBlock" @dragstart="dragStart" /><CategoryPagesControl :cursor="categoriesCursor" :loading="busy || categoriesLoading" :count="categories.length" :language="lang" @more="moreCategories" /></aside>
             <div ref="board" class="canvas" :class="{ 'is-panning': panning, 'extending-selection': multiSelectionActive }" tabindex="-1" @click.capture="focusBoardSelection" @keydown.capture="onBoardKey" @dragover.prevent @drop="dropBlock"><VueFlow :min-zoom="0.05" :multi-selection-key-code="selectionModifiers" selection-key-code="Shift" @selection-end="finishAreaSelection" v-model:nodes="flowNodes" v-model:edges="flowEdges" :nodes-draggable="editable" :nodes-connectable="editable" :elements-selectable="true" :delete-key-code="null" fit-view-on-init @nodes-initialized="focusInsertedNode" @connect="connect" @node-click="inspectSelection($event.node.id, 'node')" @edge-click="inspectSelection($event.edge.id, 'edge')" @pane-click="selectedNode=null; selectedEdge=null" @nodes-change="changes => onCanvasSelect(changes, 'node')" @edges-change="changes => onCanvasSelect(changes, 'edge')"><Background pattern-color="#8b95a8" :gap="20" :size="1" /><CanvasControls :language="lang" /><template #edge-routed="edgeProps"><RoutedEdge v-bind="edgeProps" /></template><template #node-annotation="{ id, data, selected: active }">
                   <BoardAnnotation :annotation="data.annotation" :block="data.block" :active="active && canChangeVisibility && !data.locked" @resize="updateAnnotation(id, $event)" />
-                </template><template #node-hardware="{ data }"><div class="hardware-node"><div class="node-header" :class="{ 'has-custom-color': !!safeHexColor(data.block.color) }" :style="headerStyle(data.block.color)"><span class="node-symbol"><BlockSymbol :block="data.block" :icons="categoryIconMap" class="icon-node" /></span><strong>{{ data.block.name }}</strong><span v-if="data.groupId || data.locked || data.block.design_block_kicad || hasNotes(data.block) || outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)" class="node-badges">
+                </template><template #node-hardware="{ data, id }"><div class="hardware-node"><div class="node-header" :class="{ 'has-custom-color': !!safeHexColor(data.block.color) }" :style="headerStyle(data.block.color)"><span class="node-symbol"><BlockSymbol :block="data.block" :icons="categoryIconMap" class="icon-node" /></span><strong>{{ data.block.name }}</strong><span v-if="data.groupId || data.locked || data.block.design_block_kicad || hasNotes(data.block) || outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)" class="node-badges">
                   <span v-if="data.groupId" class="node-badge" :title="lang === 'es' ? 'Agrupado' : 'Grouped'"><ViewColumnsIcon class="ui-icon" /></span>
                   <span v-if="data.locked" class="node-badge" :title="lang === 'es' ? 'Posición bloqueada' : 'Position locked'"><LockClosedIcon class="ui-icon" /></span>
                   <SchematicDownload :url="data.block.design_block_kicad" :language="lang" badge /><span v-if="hasNotes(data.block)" class="node-badge notes" role="img" :aria-label="t('blockHasNotes').replace('{preview}', notePreview(data.block))" :title="t('blockHasNotes').replace('{preview}', notePreview(data.block))"><ChatBubbleLeftEllipsisIcon class="ui-icon" aria-hidden="true" /></span><span v-if="outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)" class="node-badge outdated" role="img" :aria-label="t('blockOutdated').replace('{current}', String(data.libraryVersion)).replace('{latest}', String(outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)))" :title="t('blockOutdated').replace('{current}', String(data.libraryVersion)).replace('{latest}', String(outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)))"><ArrowUpCircleIcon class="ui-icon" aria-hidden="true" /></span></span></div><div class="node-model">{{ data.block.model || data.block.function }}</div>
                   <NodeProperties :properties="data.block.properties" :keys="data.visibleProperties" />
-                  <NodePort v-for="port in data.block.ports" :key="port.id" :port="port" /></div></template></VueFlow>
+                  <NodePort :reading="voltages?.port(id, port.id)" v-for="port in data.block.ports" :key="port.id" :port="port" /></div></template></VueFlow>
               <AnnotationTools v-if="editable && project" :key="project.id" :t="t" :disabled="!canChangeVisibility" :request="api"
                 :upload="storeGalleryImage" @text="addText" @image="addImage" />
               <div v-if="!diagram.nodes.length" class="canvas-hint"><CpuChipIcon class="ui-icon icon-empty" aria-hidden="true" /><p v-if="editable">{{ t('insertHint') }}</p>
@@ -1688,7 +1690,7 @@ onMounted(async () => {
                 <div class="image-field mt-5 rounded-xl border border-[var(--border)] p-3"><div class="mb-2 text-xs font-bold">{{ t('image') }}</div><img v-if="safeImage(selected.block.image)" :src="safeImage(selected.block.image)" :alt="selected.block.name" class="mb-3 h-20 w-20 rounded-lg object-cover"><input :value="selected.block.image || ''" type="text" :placeholder="t('imageUrlPlaceholder')" :disabled="!editable" class="w-full" @change="updateNodeField('image',($event.target as HTMLInputElement).value)"><p class="hint">{{ t('copyFromGallery') }}</p></div><div class="block-extra-fields"><label>{{ t('blockHeaderColor') }}<div class="block-color-inputs"><input type="color" :value="safeHexColor(selected.block.color) || '#64748b'" :disabled="!editable" :aria-label="t('blockHeaderColor')" @change="setNodeColor(($event.target as HTMLInputElement).value)"><input type="text" :value="selected.block.color || ''" placeholder="#RRGGBB" :disabled="!editable" :aria-label="t('blockHeaderColorHex')" @change="setNodeColor(($event.target as HTMLInputElement).value)"><button v-if="editable && selected.block.color" class="secondary" @click="setNodeColor('')">{{ t('clearColor') }}</button></div></label><label>{{ t('notes') }}<textarea :value="typeof selected.block.properties?.notes === 'string' ? selected.block.properties.notes : ''" :disabled="!editable" rows="4" @change="setNodeNotes(($event.target as HTMLTextAreaElement).value)"></textarea></label></div><div class="section-heading"><h3>{{ t('links') }}</h3></div><div v-for="link in propertyLinks(selected.block.properties)" :key="link.index" class="property-link-row"><input :aria-label="t('linkName')" :value="link.label" :disabled="!editable" @change="applyNodeLink(link.index, ($event.target as HTMLInputElement).value, link.url)"><input :aria-label="t('linkUrl')" type="url" :value="link.url" :disabled="!editable" @change="applyNodeLink(link.index, link.label, ($event.target as HTMLInputElement).value)"><div class="property-link-actions"><a v-if="safeExternalUrl(link.url)" class="datasheet-link" :href="safeExternalUrl(link.url)" target="_blank" rel="noopener noreferrer"><LinkIcon class="ui-icon" aria-hidden="true" /> {{ t('openLink') }}</a><button v-if="editable" class="link-button" :aria-label="t('removeLink')" @click="applyNodeLink(link.index, link.label, link.url, true)">{{ t('removeLink') }}</button></div></div><div v-if="editable" class="property-link-add"><input v-model="nodeLinkLabel" :aria-label="t('linkName')" :placeholder="t('linkName')"><input v-model="nodeLinkUrl" :aria-label="t('linkUrl')" type="url" placeholder="https://..."><button class="secondary" @click="applyNodeLink(Number.MAX_SAFE_INTEGER, nodeLinkLabel, nodeLinkUrl)">{{ t('addLink') }}</button></div><div class="detail-line"><span>{{ t('version') }}</span><strong>{{ selected.libraryVersion || '—' }}</strong></div><button v-if="editable && outdatedVersion(selected.libraryId, selected.libraryVersion, latestVersions)" class="secondary wide" @click="updateNodeToLatest">{{ t('updateToLatest').replace('{version}', String(outdatedVersion(selected.libraryId, selected.libraryVersion, latestVersions))) }}</button><div class="section-heading"><h3>{{ t('ports') }}</h3></div>
                 <p v-if="editable" class="hint">{{ t('projectPortHint') }} {{ t('protocolHint') }}</p>
                 <PortCompatibility v-for="(port, index) in selected.block.ports" :key="selected.id + ':' + port.id"
-                  :port="port" :language="lang" :suggestions="projectProtocols"
+                  :port="port" :ports="selected.block.ports" :reading="voltages.port(selected.id, port.id)" :language="lang" :suggestions="projectProtocols"
                   :editable="editable && !busy && !yamlDirty && !pendingDraft && !saveConflict"
                   @change="setProjectPort(index, $event)" />
                 <button v-if="editable" class="secondary wide" :disabled="busy || yamlDirty" @click="duplicateNode">{{ t('duplicateNode') }}</button><button v-if="editable" class="danger wide" @click="removeNode">{{ t('removeNode') }}</button></template><template v-else-if="selectedEdge"><h2>{{ t('connections') }}</h2><p class="hint">{{ t('routeHint') }}</p><button v-if="editable" class="secondary wide" @click="resetEdgeRoute"><ArrowPathIcon class="ui-icon" aria-hidden="true" /> {{ t('resetRoute') }}</button><button v-if="editable" class="danger wide" @click="removeEdge">{{ t('removeEdge') }}</button></template><div v-else class="inspector-empty"><CubeIcon class="ui-icon icon-empty" aria-hidden="true" /><p>{{ t('select') }}</p></div></div>
@@ -1931,7 +1933,7 @@ onMounted(async () => {
               <p v-if="!draftPorts.length" class="hint">{{ t('invalidPorts') }}</p>
               <p v-else-if="libraryEditable" class="hint">{{ t('protocolHint') }}</p>
               <PortCompatibility v-for="(port, index) in draftPorts" :key="(blockSelection?.id || 'new') + ':' + index + ':' + port.id"
-                :port="port" :language="lang" :suggestions="libraryProtocols" :editable="libraryEditable && !busy"
+                :port="port" :ports="draftPorts" :language="lang" :suggestions="libraryProtocols" :editable="libraryEditable && !busy"
                 @change="setLibraryPort(index, $event)" />
             </section>
           </template>

@@ -1,3 +1,4 @@
+import { resolveVoltages } from '../voltageGraph.js'
 import { supportsLogic } from '../logicVoltage.js'
 import sharp from 'sharp'
 import { documentLimits } from '../model.js'
@@ -18,12 +19,12 @@ function cube(x, y, size, stroke = accent) {
   return `<g transform="translate(${x} ${y}) scale(${size / 40})" fill="none" stroke="${stroke}" stroke-width="3.6" stroke-linejoin="round">
     <path d="M20 2 37 11V29L20 38 3 29V11Z M3 11 20 20 37 11 M20 20V38"/></g>`
 }
-function layout(node) {
+function layout(node, graph) {
   const { block, annotation } = node
   const keys = new Set(node.visibleProperties || [])
   const props = Object.entries(block.properties || {}).filter(([key]) => keys.has(key) && !['notes','url','urls'].includes(key))
   const top = 86 + (props.length ? 12 + props.length * 22 : 0)
-  const ports = new Map(block.ports.map((port, i) => [port.id, { ...port, y: top + 16 + i * 32 }]))
+  const ports = new Map(block.ports.map((port, i) => [port.id, { ...port, reading: graph.port(node.id, port.id), y: top + 16 + i * 32 }]))
   return { block, annotation, props, ports, top, x: coordinate(node.position.x), y: coordinate(node.position.y),
     width: annotation?.width || 220, height: annotation?.height || top + ports.size * 32 }
 }
@@ -49,9 +50,12 @@ function hardware(node, image, detail) {
       if (side ? direction === 'in' : direction === 'out') continue
       svg += `<circle cx="${side}" cy="${y}" r="5" fill="${color(port.color) || accent}" stroke="white" stroke-width="1.5"/>`
       const range = port.voltageRange
-      const voltage = port.protocol.trim() === 'POWER'
-        ? (side ? (port.voltage ? port.voltage + ' V' : '') : (range ? `${range.min}–${range.max} V` : ''))
-        : supportsLogic(port) ? (port.logicVoltage ? port.logicVoltage + ' V' : '? V') : ''
+      const power = port.protocol.trim() === 'POWER'
+      const reading = power ? port.reading.power : port.reading.logic
+      const voltage = port.reading.mismatch || !['unknown', 'resolved'].includes(reading.status) ? '⚠'
+        : reading.value !== undefined ? reading.value + ' V'
+        : power ? (!side && range ? `${range.min}–${range.max} V` : side && port.voltageFrom ? '? V' : '')
+        : supportsLogic(port) ? '? V' : ''
       const x = side ? 208 : 12, anchor = side ? 'end' : 'start'
       svg += text(x, voltage ? y-2 : y+4, protocol, 10, 7, 700, accent, anchor)
       if (voltage) svg += text(x, y+10, voltage, voltage.length > 8 ? 8 : 10, 12, 600, ink, anchor)
@@ -106,7 +110,8 @@ async function pictures(nodes, load, scale) {
 }
 
 export async function renderDiagram(doc, load) {
-  const nodes = new Map(doc.nodes.map(n => [n.id, layout(n)]))
+  const graph = resolveVoltages(doc)
+  const nodes = new Map(doc.nodes.map(n => [n.id, layout(n, graph)]))
   const list = [...nodes.values()]
   let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity
   function include(x,y) {

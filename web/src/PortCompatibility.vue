@@ -1,15 +1,38 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { PlusIcon, XMarkIcon } from '@heroicons/vue/24/outline'
+import type { PortReading } from './voltageGraph.js'
 import type { Port } from './types'
 import { messages } from './i18n'
 import PowerFields from './PowerFields.vue'
 import { portVoltage, logicLevels, supportsLogic, withProtocols, withVoltage } from './portCompatibility'
 import { safeHexColor } from './blockAppearance'
 
-const props = defineProps<{ port: Port; language: 'es' | 'en'; editable: boolean; suggestions: string[] }>()
+const props = defineProps<{ port: Port; ports: Port[]; reading?: PortReading; language: 'es' | 'en'; editable: boolean; suggestions: string[] }>()
 const emit = defineEmits<{ change: [port: Port] }>()
 const text = computed(() => messages[props.language])
+const sources = computed(() => props.ports.filter(p => p.protocol.trim() === 'POWER' && p.id && p.id !== props.port.id))
+const level = computed(() => props.port.logicVoltageFrom ? 'ref:' + props.port.logicVoltageFrom : String(props.port.logicVoltage ?? ''))
+const powerSummary = computed(() => {
+  const { port, reading } = props
+  const input = port.direction === 'out' ? '' : portVoltage(port, 'in', reading)
+  const output = port.direction === 'in' ? '' : portVoltage(port, 'out', reading)
+  return [...new Set([input, output].filter(Boolean))].join(' · ')
+})
+const logicSummary = computed(() => {
+  const { port, reading } = props
+  if (!port.logicVoltageFrom) return port.logicVoltage ? port.logicVoltage + ' V' : text.value.unspecifiedVoltage
+  return '↳ ' + port.logicVoltageFrom + (reading?.logic.value ? ' · ' + reading.logic.value + ' V' : '')
+})
+const status = computed(() => {
+  if (props.reading?.mismatch) return text.value.signalMismatch
+  const state = props.port.protocol.trim() === 'POWER' ? props.reading?.power : props.reading?.logic
+  if (state?.status === 'conflict') return text.value.sourceConflict
+  if (state?.status === 'cycle') return text.value.sourceCycle
+  if (state?.status === 'range') return text.value.sourceRange
+  if (state?.status === 'unknown' && (props.port.voltageFrom || props.port.logicVoltageFrom)) return text.value.voltagePending
+  return ''
+})
 const custom = ref('')
 const names = computed(() => (props.port.compatibleWith || []).map(name => name.trim()))
 const available = computed(() => [...new Set([...props.suggestions, 'POWER', 'ANALOG', 'GPIO', 'PWM', 'ENABLE', 'UART', 'I2C', 'SPI'])]
@@ -22,10 +45,11 @@ function add(name: string) {
 }
 function setVoltage(event: Event) {
   const input = event.target as HTMLSelectElement
-  const voltage = input.value ? Number(input.value) : undefined
+  const value = input.value
   // Restore the current selection if the parent rejects an incompatible edit.
-  input.value = String(props.port.logicVoltage ?? '')
-  emit('change', withVoltage(props.port, voltage))
+  input.value = level.value
+  if (value.startsWith('ref:')) emit('change', { ...withVoltage(props.port), logicVoltageFrom: value.slice(4) })
+  else emit('change', withVoltage(props.port, value ? Number(value) : undefined))
 }
 </script>
 
@@ -35,17 +59,22 @@ function setVoltage(event: Event) {
       <span v-if="safeHexColor(port.color)" class="port-color-swatch" :style="{ backgroundColor: port.color }"></span>
       <strong>{{ port.label }}</strong>
       <code>{{ port.protocol }} · {{ port.direction }}{{ port.color ? ' · ' + port.color : '' }}</code>
-      <span v-if="port.protocol.trim() === 'POWER'" class="extra">{{ [portVoltage(port, 'in'), portVoltage(port, 'out')].filter(Boolean).join(' · ') }}</span>
-      <span v-if="supportsLogic(port)" class="extra">{{ port.logicVoltage ? port.logicVoltage + ' V' : text.unspecifiedVoltage }}</span>
+      <span v-if="port.protocol.trim() === 'POWER'" class="extra">{{ powerSummary }}</span>
+      <span v-if="supportsLogic(port)" class="extra">{{ logicSummary }}</span>
+      <span v-if="port.voltageFrom" class="extra">↳ {{ port.voltageFrom }}</span>
+      <span v-if="status" class="extra">⚠ {{ status }}</span>
       <span v-if="names.length" class="extra">+{{ names.length }}</span>
     </summary>
     <div class="options">
-      <PowerFields v-if="port.protocol.trim() === 'POWER'" :port="port" :language="language" :editable="editable" @change="emit('change', $event)" />
+      <PowerFields :sources="sources" v-if="port.protocol.trim() === 'POWER'" :port="port" :language="language" :editable="editable" @change="emit('change', $event)" />
       <label v-if="supportsLogic(port)" class="logic-level">
         {{ text.logicVoltage }}
-        <select :disabled="!editable" :value="port.logicVoltage ?? ''" @change="setVoltage">
+        <select :disabled="!editable" :value="level" @change="setVoltage">
           <option value="">{{ text.unspecifiedVoltage }}</option>
-          <option v-for="level in logicLevels" :key="level" :value="level">{{ level }} V</option>
+          <optgroup v-if="sources.length" :label="text.inheritPower">
+            <option v-for="p in sources" :key="p.id" :value="'ref:' + p.id">↳ {{ p.label }} ({{ p.id }})</option>
+          </optgroup>
+          <option v-for="v in logicLevels" :key="v" :value="v">{{ v }} V</option>
         </select>
       </label>
       <strong>{{ text.compatibleProtocols }}</strong>

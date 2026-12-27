@@ -1,4 +1,5 @@
-import { isDigital, supportsLogic, logicLevels, legacyWires, wireIdentity } from './logicVoltage.js'
+import { isDigital, supportsLogic, logicLevels } from './logicVoltage.js'
+import { resolveVoltages } from './voltageGraph.js'
 import YAML from 'yaml'
 import { schematicUrlId } from './schematics/format.js'
 
@@ -125,6 +126,17 @@ function validateBlockValue(b, annotation = false) {
       }
     }
     const power = p.protocol.trim() === 'POWER'
+    for (const [field, fixed, allowed] of [
+      ['voltageFrom', 'voltage', power && p.direction !== 'in'],
+      ['logicVoltageFrom', 'logicVoltage', supportsLogic(p)],
+    ]) {
+      if (!(field in p)) continue
+      const ref = p[field]
+      const source = b.ports.find(other => other?.id === ref)
+      if (!allowed || fixed in p || !string(ref) || !source || source === p || typeof source.protocol !== 'string' || source.protocol.trim() !== 'POWER') {
+        fail(`${b.name} · ${p.label}: ${field} requiere otro puerto POWER del bloque y excluye ${fixed} / Invalid POWER reference or fixed value`)
+      }
+    }
     if ('voltage' in p && (!power || p.direction === 'in' || !Number.isFinite(p.voltage) || p.voltage <= 0)) {
       fail(`Voltaje inválido en ${b.name} · ${p.label}. Usa voltage positivo en una salida POWER / Use a positive voltage on a POWER output`)
     }
@@ -168,8 +180,7 @@ function validateAnnotation(node) {
   boundedText(a.text, documentLimits.descriptionBytes, 'Texto / Text')
 }
 
-export function validateProject(text, { previousYaml } = {}) {
-  let legacy
+export function validateProject(text, { connecting } = {}) {
   const p = parseYaml(text)
   if (!object(p) || !string(p.name) || !Array.isArray(p.nodes) || !Array.isArray(p.edges)) fail('El proyecto requiere name, nodes y edges')
   boundedText(p.name, documentLimits.nameBytes, 'Nombre / Name')
@@ -213,17 +224,7 @@ export function validateProject(text, { previousYaml } = {}) {
     }
     if (isDigital(ap.protocol) || isDigital(bp.protocol)) {
       const left = ap.logicVoltage, right = bp.logicVoltage
-      if (left === undefined || right === undefined) {
-        // Reading older diagrams stays possible. New connections must be explicitly rated.
-        let existing = previousYaml === undefined
-        if (previousYaml) {
-          legacy ??= legacyWires(parseYaml(previousYaml))
-          existing = legacy.get(e.id) === wireIdentity(e, ap, bp)
-        }
-        if (!existing || left !== right) {
-          fail(`Define el nivel lógico en ambos puertos antes de conectar (${where(a, ap)} → ${where(b, bp)}) / Set both port logic voltages before connecting`)
-        }
-      } else if (left !== right) {
+      if (left !== undefined && right !== undefined && left !== right) {
         fail(`Niveles lógicos incompatibles: ${where(a, ap)} (${left} V) → ${where(b, bp)} (${right} V). Usa un conversor de nivel (level shifter) / Logic voltage mismatch. Use a level shifter`)
       }
     }
@@ -232,6 +233,13 @@ export function validateProject(text, { previousYaml } = {}) {
       if (port.maxConnections && count > port.maxConnections) fail(`Límite de conexiones excedido: ${where(nodes.get(id), port)} admite ${port.maxConnections}. Quita una conexión o aumenta maxConnections del puerto / Connection limit exceeded: this port allows ${port.maxConnections}; remove a connection or raise maxConnections`)
       counts.set(key, count)
     }
+  }
+  // Indirect faults can arise after wiring, even before the first save.
+  // Reject incompatible new gestures but retain the editable diagram on save.
+  if (connecting !== undefined) {
+    const result = resolveVoltages(p).edges.get(connecting)
+    if (result?.status === 'mismatch') fail(`Niveles lógicos incompatibles: ${result.from.value} V → ${result.to.value} V / Logic voltage mismatch. Use a level shifter`)
+    if (result?.status === 'range') fail('Voltaje fuera de rango / Voltage outside range')
   }
   return p
 }

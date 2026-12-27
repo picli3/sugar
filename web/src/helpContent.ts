@@ -51,8 +51,8 @@ export const editorHelp: Record<Language, { title: string; sections: HelpSection
       { id: 'connections', heading: 'Conexiones', items: [
         'Arrastra desde un puerto de salida o bidireccional hasta uno de entrada o bidireccional.',
         'Los protocolos deben coincidir o un puerto debe admitir el protocolo principal del otro. En Propiedades o en la biblioteca, abre el puerto y añade protocolos compatibles (compatibleWith).',
-        'En un puerto POWER indica la salida de la fuente (voltage: 3.3) o el rango de entrada (voltageRange: { min: 0.8, max: 3.6 }). Pulsa Aplicar voltaje y guarda. En el proyecto solo cambia esa instancia. Se comprueban conexiones directas con ambos datos definidos.',
-        'En Puertos, elige el nivel lógico de cada señal digital. En YAML usa un valor numérico en voltios, por ejemplo logicVoltage: 3.3. El símbolo «? V» indica un nivel sin definir.',
+        'En un puerto POWER indica la salida de la fuente (voltage: 3.3) o el rango de entrada (voltageRange: { min: 0.8, max: 3.6 }). Pulsa Aplicar voltaje y guarda. En el proyecto solo cambia esa instancia. Una salida puede heredar de otra alimentación del bloque mediante voltageFrom: vin.',
+        'En Puertos, elige el nivel lógico de cada señal digital. En YAML usa un valor numérico en voltios, por ejemplo logicVoltage: 3.3. Usa logicVoltageFrom: vcc para seguir la alimentación del puerto vcc. Puedes conectar señales pendientes (? V). Si cambia la alimentación, ⚠ indica un problema y el cable se conserva.',
         'Ambos extremos deben tener el mismo nivel lógico. Para unir 1.8 V con 3.3 V, usa un conversor de nivel con un puerto de cada voltaje. Sugar compara los valores declarados y no comprueba la tolerancia eléctrica del componente.',
         'Selecciona una línea y arrastra sus puntos para cambiar el recorrido. Sin ratón, añade la conexión en el panel YAML.',
       ] },
@@ -88,8 +88,8 @@ export const editorHelp: Record<Language, { title: string; sections: HelpSection
       { id: 'connections', heading: 'Connections', items: [
         'Drag from an output or bidirectional port to an input or bidirectional port.',
         'Protocols must match or one port must allow the other’s main protocol. In Properties or the library, expand a port to add compatible protocols (compatibleWith).',
-        'On POWER ports, set the output (voltage: 3.3) or input limits (voltageRange: { min: 0.8, max: 3.6 }). Click Apply voltage and save. Project edits affect only this instance. Direct connections are checked when both values are known.',
-        'In Ports, set the logic voltage for each digital signal. In YAML use a number in volts, for example logicVoltage: 3.3. A “? V” label indicates an unspecified voltage.',
+        'On POWER ports, set the output (voltage: 3.3) or input limits (voltageRange: { min: 0.8, max: 3.6 }). Click Apply voltage and save. Project edits affect only this instance. An output can inherit another supply on the block using voltageFrom: vin.',
+        'In Ports, set the logic voltage for each digital signal. In YAML use a number in volts, for example logicVoltage: 3.3. Use logicVoltageFrom: vcc to follow the supply on vcc. You can wire pending signals (? V). A warning (⚠) after changing a supply keeps the wire intact.',
         'Both ends need the same logic voltage. To connect 1.8 V to 3.3 V, use a level shifter with a port at each voltage. Sugar compares declared levels and does not verify component tolerances.',
         'Select a line and drag its handles to change its route. Without a mouse, add the connection in the YAML panel.',
       ] },

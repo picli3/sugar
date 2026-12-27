@@ -1,0 +1,76 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { validateBlock, validateProject, stringify } from './model.js'
+import { resolveVoltages } from './voltageGraph.js'
+
+const pin = (id, direction, spec = {}, protocol = 'POWER') => ({ id, label: id, direction, protocol, ...spec })
+const node = (id, ...ports) => ({ id, position: { x: 0, y: 0 }, block: { name: id, function: id, ports } })
+const wire = (source, target, sourcePort = 'out', targetPort = 'in') =>
+  ({ id: [source, target, sourcePort, targetPort].join('/'), source, target, sourcePort, targetPort })
+const source = (id, voltage) => node(id, pin('out', 'out', { voltage }))
+const sw = id => node(id, pin('in', 'in'), pin('out', 'out', { voltageFrom: 'in' }))
+const gpio = (id, logicVoltageFrom) => pin(id, 'bidirectional', { logicVoltageFrom }, 'GPIO')
+const gate = id => node(id, pin('in', 'in', { voltageRange: { min: 0.8, max: 3.6 } }), gpio('y', 'in'))
+const read = doc => resolveVoltages(validateProject(stringify(doc)))
+
+test('references must be local, exclusive and compatible with the port', () => {
+  const supply = pin('vcc', 'in')
+  for (const p of [gpio('a', 'missing'), gpio('a', 'a'), gpio('a', 1), gpio('a', 'data'),
+    { ...gpio('a', 'vcc'), logicVoltage: 3.3 }, pin('a', 'in', { voltageFrom: 'vcc' }),
+    pin('a', 'out', { voltageFrom: 'vcc', voltage: 1.8 }), pin('a', 'out', { logicVoltageFrom: 'vcc' }),
+    pin('a', 'out', { voltageFrom: 'vcc' }, 'GPIO'), pin('a', 'out', { voltageFrom: 'a' })]) {
+    assert.throws(() => validateBlock(stringify(node('b', p, supply, pin('data', 'in', {}, 'GPIO')).block)), /[vV]oltageFrom/)
+  }
+  validateBlock(stringify(node('b', gpio('a', 'vcc'), supply).block))
+})
+
+test('branches track edits, duplicates and disconnection without changing YAML', () => {
+  const doc = { name: 'power', nodes: [source('src', 3.3), sw('s'), gate('a'), gate('b'), gate('copy')],
+    edges: [wire('s', 'a'), wire('s', 'b'), wire('src', 's')] }
+  const original = stringify(doc)
+  const result = resolveVoltages(doc)
+  assert.equal(stringify(doc), original)
+  assert.equal(result.port('copy','y').logic.status, 'unknown')
+  assert.equal(result.port('a','y').logic.value, 3.3)
+  doc.nodes[0] = source('src', 1.8)
+  assert.equal(read(doc).port('b','y').logic.value, 1.8)
+  doc.nodes[0] = source('src', 5)
+  assert.equal(read(doc).port('b','y').logic.status, 'range')
+  assert.throws(() => validateProject(stringify(doc), { connecting: doc.edges[1].id }), /fuera de rango/)
+  doc.edges.pop()
+  assert.equal(read(doc).port('a','y').logic.status, 'unknown')
+})
+
+test('dual supply converter keeps each side independent and preserves wires after an indirect mismatch', () => {
+  const doc = { name: 'converter', nodes: [source('a', 3.3), source('b', 1.8),
+    node('c', pin('va','in'), pin('vb','in'), gpio('left','va'), gpio('right','vb')),
+    node('m', pin('in','in',{ logicVoltage: 3.3 },'GPIO'))],
+    edges: [wire('a','c','out','va'), wire('b','c','out','vb'), wire('c','m','left')] }
+  assert.equal(read(doc).port('c','right').logic.value, 1.8)
+  const connecting = doc.edges[2].id
+  assert.equal(read(doc).edges.get(connecting).status,'resolved')
+  doc.nodes[0] = source('a', 1.8)
+  assert.equal(read(doc).edges.get(connecting).status,'mismatch')
+  assert.throws(() => validateProject(stringify(doc), { connecting }), /level shifter/)
+  assert.equal(validateProject(stringify(doc)).edges.length, 3)
+})
+
+test('cycles, converging supplies and deep chains are bounded and independent of node order', () => {
+  const doc = { name: 'power', nodes: [sw('s'), sw('t'), gate('g')], edges: [wire('s','t'), wire('t','s'), wire('t','g')] }
+  assert.equal(read(doc).port('g','y').logic.status,'cycle')
+  doc.nodes.push(source('a',1.8), source('b',3.3))
+  doc.edges.splice(1,1,wire('a','s'),wire('b','s'))
+  for (let i = 0; i < 2; i++) {
+    assert.deepEqual(read(doc).port('g','y').logic, { status: 'conflict' })
+    doc.edges.reverse()
+    doc.nodes.reverse()
+  }
+  doc.nodes[4] = source('b',1.8)
+  assert.equal(read(doc).port('g','y').logic.value,1.8)
+  const nodes = [source('0',3.3)], edges = []
+  for (let i = 1; i < 499; i++) {
+    nodes.push(sw(String(i)))
+    edges.push(wire(String(i-1),String(i)))
+  }
+  assert.equal(read({ name:'chain', nodes, edges }).port('498','out').power.value,3.3)
+})

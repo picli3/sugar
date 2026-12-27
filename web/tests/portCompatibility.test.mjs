@@ -62,3 +62,15 @@ test('POWER follows wire direction for edits and keeps project instances indepen
     else validateProject(yaml)
   }
 })
+
+test('editor and API run identical voltage rules and clear mutually exclusive fields', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const code = file => readFile(new URL(file, import.meta.url), 'utf8')
+  assert.equal(await code('../src/voltageGraph.js'), await code('../../api/src/voltageGraph.js'))
+  const { withVoltage, portVoltage } = await import('../src/portCompatibility.ts')
+  const p = { ...input, protocol: 'GPIO', logicVoltageFrom: 'vcc' }
+  assert.equal(withVoltage(p, 1.8).logicVoltageFrom, undefined)
+  assert.equal(portVoltage(p, 'in', { logic: { status: 'resolved', value: 2.7 } }), '2.7 V')
+  assert.equal(portVoltage(p, 'in'), '? V')
+  assert.equal(portVoltage(p, 'in', { logic: { status: 'cycle' } }), '⚠')
+})

@@ -88,7 +88,7 @@ export function createProjectService({ projects, recordLibraryReferences, librar
     async create(user, input) {
       requireEdit(user)
       const yaml = normalizeColorLiterals(requiredText(input.yaml || stringify({ name: input.name || 'Nuevo proyecto', nodes: [], edges: [] }), 'YAML'))
-      const project = validateProject(yaml, { previousYaml: null }), id = crypto.randomUUID(), summary = revisionSummary(input.summary, 'Proyecto creado')
+      const project = validateProject(yaml), id = crypto.randomUUID(), summary = revisionSummary(input.summary, 'Proyecto creado')
       await write(id, async tx => {
         await projects.create(id, project.name, yaml, user.id, tx)
         await attachImages(yaml, 'project', id, user, tx)
@@ -154,9 +154,9 @@ export function createProjectService({ projects, recordLibraryReferences, librar
     },
     async revokeShare(id, user) { await get(id, user, { ownerOnly: true }); await projects.revokeShare(id) },
     async save(id, user, input) {
-      const previous = await get(id, user, { edit: true })
+      await get(id, user, { edit: true })
       const yaml = normalizeColorLiterals(requiredText(input.yaml, 'YAML'))
-      const project = validateProject(yaml, { previousYaml: previous.yaml }), expected = Number(input.expectedRevision)
+      const project = validateProject(yaml), expected = Number(input.expectedRevision)
       if (!Number.isInteger(expected) || expected < 1) error(400, 'Revisión esperada inválida')
       const summary = revisionSummary(input.summary, 'Proyecto actualizado')
       const revision = await write(id, async tx => {

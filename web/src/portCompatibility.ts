@@ -1,18 +1,16 @@
+import { isDigital, type PortReading } from './voltageGraph.js'
 import type { Diagram, Port } from './types'
+export { isDigital }
 
 // These are nominal signal levels, independent of the block's supply rails.
 export const logicLevels = [1.2, 1.5, 1.8, 2.5, 2.8, 3, 3.3, 5]
-export function isDigital(protocol: string) {
-  return /^(?:I2C|SPI|QSPI|UART|USART|GPIO|PWM|I2S|DIGITAL|1WIRE|ONEWIRE|SWD|JTAG|ENABLE|RESET|INTERRUPT|IRQ)\d*(?:[ ._:/-].+)?$/.test(
-    protocol.trim().toUpperCase().replaceAll('²', '2').replace(/^1-WIRE/, '1WIRE'))
-}
-
 export function supportsLogic(port: Port) {
   return isDigital(port.protocol) || !!port.compatibleWith?.some(isDigital)
 }
 
 export function withVoltage(port: Port, voltage?: number): Port {
   const updated = { ...port }
+  delete updated.logicVoltageFrom
   if (voltage === undefined) delete updated.logicVoltage
   else updated.logicVoltage = voltage
   return updated
@@ -28,7 +26,10 @@ export function withProtocols(port: Port, names: string[]): Port {
   const updated = { ...port }
   if (names.length) updated.compatibleWith = names
   else delete updated.compatibleWith
-  if (!supportsLogic(updated)) delete updated.logicVoltage
+  if (!supportsLogic(updated)) {
+    delete updated.logicVoltage
+    delete updated.logicVoltageFrom
+  }
   return updated
 }
 
@@ -39,8 +40,15 @@ export function powerConflict(source: Port, target: Port) {
   }
 }
 
-export function portVoltage(port: Port, side: 'in' | 'out') {
-  if (port.protocol.trim() !== 'POWER') return supportsLogic(port) ? (port.logicVoltage ? port.logicVoltage + ' V' : '? V') : ''
+export function portVoltage(port: Port, side: 'in' | 'out', result?: PortReading) {
+  const power = port.protocol.trim() === 'POWER'
+  const state = power ? result?.power : result?.logic
+  if (state && ['cycle', 'conflict', 'range'].includes(state.status)) return state.value ? `⚠ ${state.value} V` : '⚠'
+  if (power && side === 'in' && state?.value !== undefined) return `${state.value} V`
+  if (power ? side === 'out' && port.voltageFrom : port.logicVoltageFrom) {
+    return state?.value === undefined ? '? V' : `${state.value} V`
+  }
+  if (!power) return supportsLogic(port) ? (port.logicVoltage ? port.logicVoltage + ' V' : '? V') : ''
   if (side === 'out') return port.voltage ? port.voltage + ' V' : ''
   const range = port.voltageRange
   return range ? `${range.min}–${range.max} V` : ''
