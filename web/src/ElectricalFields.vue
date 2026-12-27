@@ -52,9 +52,10 @@ function driveChanged() {
 
 <template>
   <details class="electrical">
-    <summary>{{ es ? 'Límites eléctricos' : 'Electrical limits' }} {{ port.electrical ? '· ✓' : '' }}</summary>
+    <summary>{{ es ? 'Configuración eléctrica avanzada' : 'Advanced electrical settings' }}
+      <small>{{ port.electrical ? (es ? 'Configurada' : 'Configured') : (es ? 'Opcional' : 'Optional') }}</small></summary>
     <fieldset :disabled="!editable">
-      <p>{{ es ? 'Valores garantizados en voltios. Deja en blanco los datos desconocidos.' : 'Guaranteed values in volts. Leave unknown data blank.' }}</p>
+      <p>{{ es ? 'Para niveles iguales basta con el voltaje nominal. Añade límites en voltios solo si los necesitas.' : 'Matching nominal levels are enough. Add limits in volts only if needed.' }}</p>
       <label v-if="port.direction !== 'in'">{{ es ? 'Tipo de salida' : 'Output drive' }}
         <select v-model="draft.drive" @change="driveChanged">
           <option value="">—</option><option value="pushPull">Push-pull</option>
@@ -97,6 +98,7 @@ function driveChanged() {
 <style scoped>
 .electrical { border: 1px solid var(--border); border-radius: 10px; padding: 0 10px; }
 summary { cursor: pointer; font-weight: 600; padding: 12px 0; }
+summary small { display: block; margin-top: 2px; color: var(--muted); font-weight: 400; }
 fieldset, label, .pair { display: grid; gap: 6px; min-width: 0; }
 fieldset { border: none; margin: 0; padding: 0 0 10px; gap: 10px; }
 .pair { grid-template-columns: repeat(2,minmax(0,1fr)); }

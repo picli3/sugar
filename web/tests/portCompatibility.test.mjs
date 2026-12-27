@@ -108,3 +108,18 @@ test('electrical rules match the API and margins are localized', async () => {
   assert.match(checkLabel({reason:'high',margin:-0.200000000000001},'es'), /-0.2 V/)
   assert.match(checkLabel({reason:'pullMissing'},'en'), /pull-up/)
 })
+
+test('matching I²C ports do not expose missing optional measurements as warnings', async () => {
+  const { resolveVoltages } = await import('../src/voltageGraph.js')
+  const { diagnostics } = await import('../src/voltageDiagnostics.ts')
+  const bus = port => ({ ...port, protocol:'I2C', direction:'bidirectional', logicVoltage:3.3,
+    electrical:{ drive:'openDrain', vihMin:2.31 } })
+  const a = bus(output), b = bus(input)
+  const doc = { nodes:[node('a',a),node('b',b)], edges:[edge] }
+  const graph = resolveVoltages(doc)
+  assert.deepEqual(diagnostics(doc,graph),[])
+  assert.equal(graph.port('a',a.id).unverified,false)
+  assert.equal(diagnostics(doc,graph,edge.id)[0].electrical,undefined)
+  a.electrical.pullUp = 1.8
+  assert.equal(diagnostics(doc,resolveVoltages(doc))[0].electrical.fault.reason,'high')
+})

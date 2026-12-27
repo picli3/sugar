@@ -70,7 +70,10 @@ export function diagnostics(doc: Diagram, graph: VoltageGraph, edgeId?: string):
     const check = graph.edges.get(edge.id)
     if (!check) continue
     const ends = [endpoint(edge.source, edge.sourcePort, check.from), endpoint(edge.target, edge.targetPort, check.to)]
-    if (edgeId || check.status !== 'resolved') items.push({ status: check.status, electrical: check.electrical, ends })
+    if (edgeId || check.status !== 'resolved') {
+      const electrical = check.status === 'resolved' && check.electrical?.pending ? undefined : check.electrical
+      items.push({ status: check.status, electrical, ends })
+    }
   }
   if (!edgeId) {
     for (const node of doc.nodes) for (const port of node.block.ports) {

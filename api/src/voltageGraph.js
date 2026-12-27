@@ -85,7 +85,9 @@ export function resolveVoltages(doc) {
     if (electrical) {
       if (electrical.fault) status = 'electricalFault'
       else if (!electrical.pending) status = 'resolved'
-      else if (nominal !== 'incomplete') status = 'unverified'
+      // Incomplete optional data cannot disprove matching nominal levels or
+      // justify different ones. Keep unknown and unpowered pins distinct.
+      else if (nominal === 'mismatch') status = 'unverified'
     }
     edges.set(edge.id, { status, from, to, digital: !power, electrical, nominal })
     if (status === 'electricalFault') a.fault = b.fault = true

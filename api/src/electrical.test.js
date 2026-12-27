@@ -30,7 +30,7 @@ test('Schmitt: guaranteed rise/fall and input limits can justify unlike domains'
   assert.equal(result(circuit(output,{ ...schmitt, atVoltage:1.65 })).status,'unverified')
 })
 
-test('EN: missing operating limits remain pending even with absolute limits', () => {
+test('EN: absolute limits do not replace operating limits or prevent nominal fallback', () => {
   // TI TPS61023 SLVSF14B §§7.1,7.5, VIN > 1.8 V or VOUT > 2.2 V
   // https://www.ti.com/lit/ds/symlink/tps61023.pdf
   const en = { vihMin:1.2, vilMax:0.35, absoluteMin:-0.3, absoluteMax:7, conditions:'VIN > 1.8 V or VOUT > 2.2 V' }
@@ -38,7 +38,9 @@ test('EN: missing operating limits remain pending even with absolute limits', ()
   assert.equal(result(doc).status,'incomplete')
   assert.throws(() => connect(doc),/nivel lógico/)
   doc.nodes[1].block.ports[0].logicVoltage = 1.8
-  assert.equal(result(doc).status,'unverified')
+  assert.equal(result(doc).status,'resolved')
+  assert.equal(result(doc).electrical.pending,true)
+  connect(doc)
   en.inputMin = 0
   en.inputMax = 1.8 // Example board constraint, not an absolute rating.
   delete doc.nodes[1].block.ports[0].logicVoltage
@@ -54,7 +56,9 @@ const drain = { drive:'openDrain', outputMin:0, volMax:0.4, inputMin:0, inputMax
 const i2c = extra => pin('io','bidirectional',3.3,{ ...drain, ...extra },'I2C')
 test('I²C checks both directions and a pull-up supplied anywhere on the bus', () => {
   const doc = pair(i2c(),i2c())
-  assert.equal(result(doc).status,'unverified')
+  assert.equal(result(doc).status,'resolved')
+  assert.equal(result(doc).electrical.pending,true)
+  connect(doc)
   assert.equal(result(doc).electrical.checks[0].reason,'pullMissing')
   doc.nodes.push(node('c',i2c({ pullUpFrom:'vcc' }),{id:'vcc',label:'VCC',direction:'out',protocol:'POWER',voltage:3.3}))
   doc.edges.push(edge('b','c','branch'))
@@ -97,4 +101,31 @@ test('a declared tolerance cannot bypass an unpowered logicVoltageFrom reference
   doc.nodes[0].block.ports.push({id:'vcc', label:'VCC', direction:'in', protocol:'POWER'})
   assert.equal(result(doc).status,'incomplete')
   assert.throws(() => connect(doc), /alimentación/)
+})
+
+test('matching I²C levels need no advanced fields, including mixed and inherited ports', () => {
+  const simple = () => pin('io','bidirectional',3.3,undefined,'I2C')
+  for (const doc of [pair(simple(),simple()),pair(simple(),i2c()),pair(i2c(),i2c()),pair(i2c(),simple())]) {
+    connect(doc)
+    assert.equal(result(doc).status,'resolved')
+    const b = doc.nodes[1].block.ports[0]
+    delete b.logicVoltage
+    b.logicVoltageFrom = 'vcc'
+    doc.nodes[1].block.ports.push({ id:'vcc', label:'VCC', protocol:'POWER', direction:'in' })
+    assert.throws(() => connect(doc),/alimentación/)
+    doc.nodes.push(node('supply',{id:'io',label:'VOUT',protocol:'POWER',direction:'out',voltage:3.3}))
+    doc.edges.push({ ...edge('supply','b','power'), targetPort:'vcc' })
+    connect(doc)
+    assert.equal(result(doc).status,'resolved')
+    doc.nodes[2].block.ports[0].voltage = 1.8
+    assert.throws(() => connect(doc), /garantías|level shifter/)
+  }
+})
+
+test('partial advanced data still blocks explicit violations at equal nominal levels', () => {
+  const doc = pair(i2c({volMax:1.1}),i2c())
+  assert.equal(result(doc).status,'electricalFault')
+  assert.throws(() => connect(doc),/low/)
+  assert.throws(() => connect(pair(i2c({pullUp:1.8}),i2c())),/high/)
+  assert.throws(() => connect(pair(i2c({pullUp:3.3}),i2c({pullUp:1.8}))),/pullConflict/)
 })
