@@ -3,6 +3,7 @@ import './workspace.css'
 import './blueprint.css'
 import { ViewColumnsIcon, LockClosedIcon, GlobeAltIcon } from '@heroicons/vue/24/outline'
 import ProjectThumbnail from './ProjectThumbnail.vue'
+import SidebarToggleIcon from './SidebarToggleIcon.vue'
 import ProjectUpdates from './ProjectUpdates.vue'
 import NewsBell from './NewsBell.vue'
 import type { AccountAction } from './userAccess'
@@ -48,7 +49,7 @@ import { createExportFrame } from './exportFrame'
 import YAML from 'yaml'
 import { parseHardwareYaml } from './hardwareYaml'
 import { embedMarkup } from './embed'
-import { ArrowDownTrayIcon, ArrowPathIcon, QuestionMarkCircleIcon, BookOpenIcon, ChatBubbleLeftEllipsisIcon, ArrowUpCircleIcon, ArrowRightStartOnRectangleIcon, ArrowTopRightOnSquareIcon, ArrowUpTrayIcon, Bars3Icon, ChevronDoubleLeftIcon, ChevronDoubleRightIcon, CheckCircleIcon, ClockIcon, CodeBracketIcon, Cog6ToothIcon, CpuChipIcon, CubeIcon, ExclamationCircleIcon, LinkIcon, PhotoIcon, PlusIcon, FolderIcon, ShareIcon, SparklesIcon, TrashIcon, UsersIcon, WrenchScrewdriverIcon, XMarkIcon } from '@heroicons/vue/24/outline'
+import { ArrowDownTrayIcon, ArrowPathIcon, QuestionMarkCircleIcon, BookOpenIcon, ChatBubbleLeftEllipsisIcon, ArrowUpCircleIcon, ArrowRightStartOnRectangleIcon, ArrowTopRightOnSquareIcon, ArrowUpTrayIcon, Bars3Icon, CheckCircleIcon, ClockIcon, CodeBracketIcon, Cog6ToothIcon, CpuChipIcon, CubeIcon, ExclamationCircleIcon, LinkIcon, PhotoIcon, PlusIcon, FolderIcon, ShareIcon, SparklesIcon, TrashIcon, UsersIcon, WrenchScrewdriverIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import BlockSymbol from './BlockSymbol.vue'
 import { sharedImageUrl } from './imageAccess'
 import CategorySymbol from './CategorySymbol.vue'
@@ -1674,7 +1675,7 @@ onMounted(async () => {
           <strong>Sugar</strong>
           <button class="nav-toggle" :aria-label="t('hideSidebar')" @click="closeNavigation"><XMarkIcon class="size-6" aria-hidden="true" /></button>
         </div>
-        <div v-else class="rail-controls"><button class="sidebar-toggle" :title="sidebarCollapsed ? t('showSidebar') : t('hideSidebar')" :aria-label="sidebarCollapsed ? t('showSidebar') : t('hideSidebar')" @click="sidebarCollapsed=!sidebarCollapsed"><ChevronDoubleRightIcon v-if="sidebarCollapsed" class="ui-icon" aria-hidden="true" /><ChevronDoubleLeftIcon v-else class="ui-icon" aria-hidden="true" /></button></div>
+        <div v-else class="rail-controls"><button class="sidebar-toggle" :title="sidebarCollapsed ? t('showSidebar') : t('hideSidebar')" :aria-label="sidebarCollapsed ? t('showSidebar') : t('hideSidebar')" @click="sidebarCollapsed=!sidebarCollapsed"><SidebarToggleIcon :open="!sidebarCollapsed" class="ui-icon" /></button></div>
         <nav @click="onNavigationClick"><button :class="{ active: page === 'projects' || page === 'editor' }" @click="page='projects'; loadBasics()"><span><FolderIcon class="ui-icon" aria-hidden="true" /></span>{{ t('projects') }}</button><button :class="{ active: page === 'library' }" @click="openLibrary"><span><CubeIcon class="ui-icon" aria-hidden="true" /></span>{{ t('library') }}</button><button :class="{ active: page === 'gallery' }" @click="openGallery"><span><PhotoIcon class="ui-icon" aria-hidden="true" /></span>{{ t('gallery') }}</button><button v-if="accountEditable" :class="{ active: page === 'trash' }" @click="page='trash'"><span><TrashIcon class="ui-icon" aria-hidden="true" /></span>{{ t('trash') }}</button><button v-if="admin" :class="{ active: page === 'users' }" @click="openUsers"><span><UsersIcon class="ui-icon" aria-hidden="true" /></span>{{ t('users') }}</button><button :class="{ active: page === 'settings' }" @click="openSettings"><span><Cog6ToothIcon class="ui-icon" aria-hidden="true" /></span>{{ t('settings') }}</button></nav>
         <div class="sidebar-foot"><span class="avatar">{{ user.email[0].toUpperCase() }}</span><div><strong>{{ user.email }}</strong><small>{{ user.role }}</small></div><button class="icon-button" :title="t('signOut')" :aria-label="t('signOut')" @click="signOut"><ArrowRightStartOnRectangleIcon class="ui-icon" aria-hidden="true" /></button></div>
       </component>

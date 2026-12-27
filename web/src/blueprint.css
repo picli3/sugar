@@ -137,3 +137,13 @@ input:focus:where(:not(.sugar-ui *)), select:focus:where(:not(.sugar-ui *)), tex
   .panel-resizer:focus-visible::after { width: 3px; left: 3.5px; }
   .editor-layout.panel-resizing { cursor: col-resize; user-select: none; }
 }
+
+/* Sidebar toggle: standard panel icon, pinned to the left in both states (aligned with the nav icons). */
+.rail-controls, .sidebar.collapsed .rail-controls, .sidebar.expanded .rail-controls { justify-content: flex-start; padding: 12px 14px 4px; }
+.rail-controls .sidebar-toggle, .sidebar-toggle {
+  width: 40px; height: 40px; margin: 0; border: 0; border-radius: 8px;
+  background: transparent; color: var(--text-secondary);
+}
+.rail-controls .sidebar-toggle:hover { background: var(--bg-surface-subtle); color: var(--text-primary); }
+.rail-controls .sidebar-toggle .ui-icon { width: 22px; height: 22px; }
+.rail-controls .sidebar-toggle:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
