@@ -1,5 +1,6 @@
 import { error } from '../shared/http.js'
 import { person, people } from '../shared/identity.js'
+import { withoutTextAuthors } from '../projects/text-authorship.js'
 import { createZipWriter } from './zip.js'
 
 const extensions = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' }
@@ -66,13 +67,13 @@ export function createAccountExport({ transaction, maxConcurrent = 2 }) {
           FROM projects WHERE created_by=$1 ORDER BY created_at,id`, [user.id])) {
           const base = `projects/${project.id}/`, { yaml, ...metadata } = project
           await zip.add(base + 'project.json', json(metadata), now)
-          await zip.add(base + 'current.yaml', yaml, now)
+          await zip.add(base + 'current.yaml', withoutTextAuthors(yaml), now)
           const revisions = []
           for (const { revision } of await rows('SELECT revision FROM project_revisions WHERE project_id=$1 ORDER BY revision', [project.id])) {
             const [row] = await rows(`SELECT r.revision,r.summary,r.created_at,r.yaml,${author('r')} FROM project_revisions r LEFT JOIN users u ON u.id=r.author_id WHERE r.project_id=$1 AND r.revision=$2`, [project.id, revision])
             const { yaml: content, ...info } = person(row, user, 'author')
             revisions.push(info)
-            await zip.add(`${base}revisions/${revision}.yaml`, content, row.created_at)
+            await zip.add(`${base}revisions/${revision}.yaml`, withoutTextAuthors(content), row.created_at)
           }
           await zip.add(base + 'revisions.json', json(revisions), now)
           await zip.add(base + 'settings-history.json', json(people(await rows(`SELECT h.before,h.after,h.created_at,${author('h')} FROM project_settings_history h

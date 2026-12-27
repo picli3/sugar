@@ -50,6 +50,7 @@ import { toPng, toSvg } from 'html-to-image'
 import { createExportFrame } from './exportFrame'
 import YAML from 'yaml'
 import { parseHardwareYaml } from './hardwareYaml'
+import { applyTextAuthors, claimTexts, withoutTextAuthors, type TextAuthor } from './textAuthors'
 import { embedMarkup } from './embed'
 import { ArrowDownTrayIcon, ArrowPathIcon, QuestionMarkCircleIcon, BookOpenIcon, ChatBubbleLeftEllipsisIcon, ArrowUpCircleIcon, ArrowRightStartOnRectangleIcon, ArrowTopRightOnSquareIcon, ArrowUpTrayIcon, Bars3Icon, CheckCircleIcon, ClockIcon, CodeBracketIcon, Cog6ToothIcon, CpuChipIcon, CubeIcon, ExclamationCircleIcon, LinkIcon, PhotoIcon, PlusIcon, FolderIcon, ShareIcon, SparklesIcon, TrashIcon, UsersIcon, WrenchScrewdriverIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import BlockSymbol from './BlockSymbol.vue'
@@ -201,6 +202,8 @@ const sharedVoltages = ref<ReturnType<typeof resolveVoltages>>()
 const voltages = computed(() => resolveVoltages(diagram.value))
 const sharedNodes = ref<any[]>([]), sharedEdges = ref<any[]>([])
 const diagram = ref<Diagram>({ name: '', nodes: [], edges: [] })
+// Public identities of text authors in the open project, received only by its team.
+const textPeople = ref<Record<string, TextAuthor>>({})
 const flowNodes = ref<any[]>([]), flowEdges = ref<any[]>([])
 const selectedNode = ref<string | null>(null), selectedEdge = ref<string | null>(null)
 const panel = ref<'properties' | 'yaml' | 'history' | 'settings' | 'ai' | 'help'>('properties')
@@ -667,6 +670,7 @@ async function loadEditor(id: string, basicsLoaded = false) {
   const detail = await api('/projects/' + id)
   if (context !== editorContext || !user.value) return
   project.value = detail
+  textPeople.value = detail.text_authors || {}
   changeSummary.value = ''
   projectSettings.value = { visibility: project.value!.visibility, sync_repository: project.value!.sync_repository || '', sync_branch: project.value!.sync_branch || 'main' }
   shareUrl.value = ''; embedCode.value = ''
@@ -780,10 +784,14 @@ async function saveProject() {
       const saved = await api('/projects/' + current.id, 'PUT', { yaml, expectedRevision, summary: summary.trim() || undefined })
       if (context !== editorContext) return
       current.revision = saved.revision
-      current.yaml = yaml
+      const stored = parseHardwareYaml(yaml) as Diagram
+      const acknowledged = applyTextAuthors(stored.nodes, saved.annotation_authors) ? YAML.stringify(stored, { lineWidth: 0 }) : yaml
+      textPeople.value = { ...textPeople.value, ...saved.text_authors }
+      current.yaml = acknowledged
       expectedRevisionOverride.value = null
       // Edits made during the request still need saving. Only acknowledge the submitted snapshot.
-      draftBaseline.value = yaml
+      draftBaseline.value = acknowledged
+      if (applyTextAuthors(diagram.value.nodes, saved.annotation_authors)) syncFromGraph()
       if (changeSummary.value === summary) changeSummary.value = ''
       window.clearTimeout(draftTimer)
       recordDraft()
@@ -849,7 +857,7 @@ function addAnnotation(annotation: Annotation, name: string, image?: string) {
 }
 function addText() {
   addAnnotation({ kind: 'text', width: 240, height: 88, text: t('initialText'), fontSize: 22, fontWeight: 500,
-    align: 'left', italic: false, color: '' }, t('boardText'))
+    align: 'left', italic: false, color: '', author: user.value?.id }, t('boardText'))
 }
 function addImage(item: GalleryImage, width: number, height: number) {
   const scale = Math.min(1, 280 / width, 220 / height)
@@ -952,8 +960,8 @@ async function connect(edge: Connection) {
 }
 const board = ref<HTMLElement>()
 function duplicateNode() {
-  if (!editable.value || busy.value || yamlDirty.value || !selected.value) return
-  insertNode(copyDiagramNode(selected.value, diagram.value.nodes))
+  if (!editable.value || busy.value || yamlDirty.value || !selected.value || !user.value) return
+  insertNode(claimTexts([copyDiagramNode(selected.value, diagram.value.nodes)], user.value.id)[0])
   if (smallScreen.value) closePanels()
 }
 function focusBoardSelection(event: MouseEvent) {
@@ -1036,6 +1044,7 @@ function pasteBlocks(fragment: DiagramFragment) {
     return
   }
   const part = pasteFragment(doc, fragment)
+  if (user.value) claimTexts(part.nodes, user.value.id)
   replaceBoard({ ...doc, nodes: [...doc.nodes, ...part.nodes], edges: [...doc.edges, ...part.edges] }, part.nodes)
   if (smallScreen.value) closePanels()
   nextTick(() => fitView({ padding: 0.1, maxZoom: 1 }))
@@ -1322,7 +1331,7 @@ async function compareRevisions() { if (!project.value || compareFrom.value == n
 async function restoreRevision(revision: number) { if (!project.value || !editable.value) return; await run(async () => { await api(`/projects/${project.value!.id}/restore`, 'POST', { revision, expectedRevision: project.value!.revision }); await openProject(project.value!.id) }) }
 async function deleteProject(id: string) { if (!accountEditable.value || !confirm(t('moveToTrashConfirm'))) return; await run(async () => { await api(`/projects/${id}`, 'DELETE'); if (project.value?.id === id) { project.value = null; page.value = 'projects' }; await loadBasics() }) }
 function download(name: string, data: string, mime: string) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: mime })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000) }
-function exportYaml() { if (project.value) download(`${project.value.name}.yaml`, YAML.stringify(diagram.value, { lineWidth: 0 }), 'text/yaml') }
+function exportYaml() { if (project.value) download(`${project.value.name}.yaml`, YAML.stringify(withoutTextAuthors(diagram.value), { lineWidth: 0 }), 'text/yaml') }
 async function exportImage(format: 'svg' | 'png') {
   const element = document.querySelector('.canvas .vue-flow') as HTMLElement
   if (!element || !project.value) return

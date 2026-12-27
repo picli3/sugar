@@ -34,10 +34,10 @@ export function registerProjectRoutes(app, projects, preview) {
   app.get('/api/projects/:id/category-icons', noStore, asyncRoute(async (req, res) => res.json(await projects.icons(req.params.id, req.user, req.query))))
   app.put('/api/projects/:id/members', asyncRoute(async (req, res) => res.json(await projects.setMember(req.params.id, req.user, req.body))))
   app.delete('/api/projects/:id/members/:userId', asyncRoute(async (req, res) => { await projects.removeMember(req.params.id, req.user, req.params.userId); res.json({ ok: true }) }))
-  app.get('/api/projects/:id', asyncRoute(async (req, res) => res.json(await projects.get(req.params.id, req.user))))
+  app.get('/api/projects/:id', asyncRoute(async (req, res) => res.json(await projects.open(req.params.id, req.user))))
   app.get('/api/projects/:id/export', asyncRoute(async (req, res) => {
-    const project = await projects.get(req.params.id, req.user)
-    res.set('Content-Disposition', `attachment; filename="${req.params.id}.yaml"`).type('text/yaml').send(project.yaml)
+    const yaml = await projects.exported(req.params.id, req.user)
+    res.set('Content-Disposition', `attachment; filename="${req.params.id}.yaml"`).type('text/yaml').send(yaml)
   }))
   app.put('/api/projects/:id', asyncRoute(async (req, res) => res.json(await projects.save(req.params.id, req.user, req.body))))
   app.get('/api/projects/:id/revisions', noStore, asyncRoute(async (req, res) => res.json(await projects.revisions(req.params.id, req.user))))
