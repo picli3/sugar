@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { BellIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import NewsArticle from './NewsArticle.vue'
+import HelpLinks from './HelpLinks.vue'
 import { labels, newsApi, newsLabels, topics, type NewsPost } from './news'
 
 const props = defineProps<{ language: 'es' | 'en' }>()
@@ -119,6 +120,7 @@ onUnmounted(() => {
       </button>
       <button v-if="!full" class="secondary wide" @click="full = true">{{ text.history }}</button>
       <button v-else-if="next" class="secondary wide" :disabled="busy" @click="run(() => list(true))">{{ text.more }}</button>
+      <HelpLinks :topics="['news']" :language="language" />
     </template>
     <p v-if="busy" role="status">…</p>
     <div v-if="failed" role="alert" class="message error">{{ failed }} <button @click="open()">{{ text.retry }}</button></div>

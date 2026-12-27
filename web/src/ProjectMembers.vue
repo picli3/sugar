@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { sessionRequest } from './sessionRequest'
 import { usePagedList } from './pagination'
+import HelpLinks from './HelpLinks.vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 const props = defineProps<{ projectId: string; language: 'es' | 'en' }>()
 type Member = { user_id: string; email: string; role: 'editor' | 'reader'; active: boolean }
@@ -33,6 +34,7 @@ onUnmounted(() => { active = false; pages.reset() })
 <template>
   <section class="project-members mt-6 border-t border-[var(--border)] pt-4">
     <div class="section-heading"><h3>{{ t.title }}</h3><button class="link-button" :disabled="busy || loading" @click="run(() => pages.first())">{{ t.reload }}</button></div><p class="hint">{{ t.hint }}</p>
+    <HelpLinks :topics="['members', 'roles']" :language="language" />
     <p v-if="error" role="alert" class="text-[var(--danger)]">{{ error }}</p>
     <form @submit.prevent="save">
       <label>{{ t.email }}<input v-model="email" type="email" required maxlength="254" :disabled="busy || loading" class="w-full"></label>

@@ -1,9 +1,14 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { BoldIcon, ItalicIcon, ChevronDownIcon } from '@heroicons/vue/24/outline'
-import { scaleImage } from './annotationSize'
+import { minimumSize, scaleImage, toggleSignature } from './annotationSize'
+import type { TextSignature } from './textAuthors'
 import type { Annotation } from './types'
-const props = defineProps<{ value: Annotation; disabled: boolean; t: (key: string) => string }>()
+import AuthorAvatar from './AuthorAvatar.vue'
+import HelpLink from './HelpLink.vue'
+const props = defineProps<{ value: Annotation; signature?: TextSignature; disabled: boolean; language: 'es' | 'en'; t: (key: string) => string }>()
+const signed = computed(() => props.value.kind === 'text' && props.value.showAuthor === true && !!props.signature)
+const minimum = computed(() => minimumSize(signed.value))
 const emit = defineEmits<{ change: [patch: Partial<Annotation>]; remove: []; duplicate: [] }>()
 const alignments = ['left', 'center', 'right'] as const
 const regularWeight = ref(400)
@@ -33,7 +38,9 @@ function numeric(key: 'width' | 'height' | 'fontSize', event: Event) {
 </script>
 
 <template>
-  <h2>{{ t(value.kind === 'text' ? 'boardText' : 'boardImage') }}</h2>
+  <div class="help-heading">
+    <h2>{{ t(value.kind === 'text' ? 'boardText' : 'boardImage') }}</h2><HelpLink topic="annotations" :language="language" />
+  </div>
   <fieldset class="annotation-fields" :disabled="disabled">
     <template v-if="value.kind === 'text'">
       <label class="full">{{ t('noteContent') }}
@@ -78,9 +85,15 @@ function numeric(key: 'width' | 'height' | 'fontSize', event: Event) {
             @click="emit('change', { color: '' })">Auto</button>
         </div>
       </div>
+      <div class="author-field full">
+        <label><input type="checkbox" :checked="signed" :disabled="!signature" aria-describedby="annotation-author-hint"
+          @change="emit('change', toggleSignature(value, ($event.target as HTMLInputElement).checked))">{{ t('showAuthor') }}</label>
+        <p v-if="signature" class="author-name"><AuthorAvatar :name="signature.name" :image="signature.image" /><span>{{ signature.label }}</span></p>
+        <p id="annotation-author-hint" class="hint">{{ t(signature ? 'showAuthorHint' : 'unsignedText') }}</p>
+      </div>
     </template>
-    <label>{{ t('noteWidth') }}<input type="number" min="32" max="4096" :value="value.width" @change="numeric('width', $event)"></label>
-    <label>{{ t('noteHeight') }}<input type="number" min="32" max="4096" :value="value.height" @change="numeric('height', $event)"></label>
+    <label>{{ t('noteWidth') }}<input type="number" :min="minimum.width" max="4096" :value="value.width" @change="numeric('width', $event)"></label>
+    <label>{{ t('noteHeight') }}<input type="number" :min="minimum.height" max="4096" :value="value.height" @change="numeric('height', $event)"></label>
     <template v-if="!disabled">
       <p class="hint full">{{ t('resizeHint') }}</p>
       <button class="secondary" @click="emit('duplicate')">{{ t('copyNote') }}</button>
@@ -111,4 +124,9 @@ function numeric(key: 'width' | 'height' | 'fontSize', event: Event) {
 .size-symbol sup { font: bold 13px Arial,sans-serif; vertical-align: top; top: 0; }
 .color-symbol { border-bottom: 4px solid; width: 21px; text-align: center; }
 .format-panel .auto-color { grid-column: span 2; font-size: 13px; }
+.annotation-fields .author-field label { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; cursor: pointer; }
+.annotation-fields .author-field input { width: 20px; height: 20px; min-height: 0; flex: none; accent-color: var(--accent); }
+.author-field p { margin: 0; }
+.author-field .author-name { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 13px; }
+.author-name span:last-child { min-width: 0; overflow-wrap: anywhere; }
 </style>

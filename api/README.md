@@ -449,6 +449,23 @@ Owner decision (5 November 2026): each account may set an optional public name; 
 
 Repositories return `<role>_id`, `<role>_name` and `<role>_email` for every person shown in a response, and `shared/identity.js` serializes them per viewer into the existing `creator`/`author` fields: the public name when set; otherwise the email only for that person or Admin; otherwise `null`, which the UI renders as “Sugar user”. This covers public and shared projects (always anonymous: name or `null`), project lists/pages and details, revisions, settings history, block versions, gallery listings and AI analyses (which keep `author_id`). Byte-bounded metadata pages count both identity columns. Owner-only collaborator management and Admin user/trash views keep emails because those callers invite or administer accounts by email. Earlier releases exposed the creator email in public/shared project responses and catalog image listings; that leak is closed.
 
+### Profile photo (#64)
+
+`profile/avatar.js` stores one optional photo per account in `user_avatars`, as a 96×96 WebP data URL of at most 40,000 characters. `GET`, `PUT { mime, data }` and `DELETE /api/me/avatar` always act on the session account and any role may use them. Uploads reuse the gallery checks (`imageBytes`, `normalizeImage`: PNG, JPEG or WebP, 1 MB, 4096 px per side, no animation), then keep only the re-encoded thumbnail: the original and its metadata are never stored. Bytes count toward `configBytes`; the quota trigger uses a name outside the original prefix so the previous image keeps passing readiness after migration. Closing the account erases the photo permanently (reopening does not restore it), and the account export includes it as `avatar.webp`.
+
+### Text authorship (#65)
+
+A text on the board is still the `annotation.kind === 'text'` node; there are no comment objects, tables or endpoints. It gains two optional fields: `showAuthor` (boolean, the visible signature) and `author` (the creator's account ID). `projects/text-authorship.js` decides `author` on every save under the project lock, so the value in the YAML is only a claim:
+
+- A text already in the current revision keeps its stored author, or stays unsigned if it predates this feature.
+- A new text, a copy (new node ID) or an imported file belongs to the session user.
+- A new node that is not claimed by the session user may be an undone deletion: its author is recovered from the 200 newest revisions of the same project.
+- Restoring a revision keeps the authors stored in it. Image annotations never carry an author.
+
+Only the project team (owner, collaborators and Admin) receives author IDs. `GET /api/projects/:id` adds `text_authors` for them: public name, photo and a tag that distinguishes unnamed people inside that project; never an email. A closed account keeps only the tag. Saves with texts also return `annotation_authors` so the open editor adopts what was stored. Public and shared views, visitors of public projects, revisions and diffs read by them, YAML downloads, account exports and GitHub receive the same document without `author`.
+
+The board draws the signature (#66) inside the same text box, above the message, only when `showAuthor` is true and the viewer received that author. “Mostrar autor / Show author” in the text properties grows the box by the signature height. It is off by default. SVG and PNG exports remove the signature and keep the text.
+
 ## Account export (#24, stage 2)
 
 `GET /api/me/export` streams a ZIP of the requester's own data, built with Node's `zlib` (deflate + CRC-32; classic non-ZIP64 archive bounded by the existing quotas). It is read in one `REPEATABLE READ, READ ONLY` transaction and written with response backpressure, so the API never buffers the archive or uses its 16 MiB `/tmp`. One export may run per account and two per process (`429` with `Retry-After` otherwise); errors before the first byte use the normal JSON path, and later failures or client disconnects abort the response instead of producing a truncated archive that looks complete.

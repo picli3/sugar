@@ -39,6 +39,7 @@ test('account export contains only the requester data, full history and no secre
   const trashed = (await req('/images', owner.cookie, 'POST', { name: 'Trashed pixel', mime: 'image/png', data: png })).body
   assert.equal((await req('/images/' + trashed.id, owner.cookie, 'DELETE')).status, 200)
 
+  assert.equal((await req('/me/avatar', owner.cookie, 'PUT', { mime: 'image/png', data: png })).status, 200)
   assert.equal((await req('/me/export')).status, 401)
   const result = await req('/me/export', owner.cookie)
   assert.equal(result.status, 200)
@@ -47,6 +48,7 @@ test('account export contains only the requester data, full history and no secre
   assert.match(result.headers.get('cache-control'), /no-store/)
   const entries = readZip(result.body), names = [...entries.keys()], text = name => entries.get(name).toString()
   const all = names.map(name => name.endsWith('.png') ? '' : text(name)).join('\n')
+  assert.equal(entries.get('avatar.webp').toString('ascii', 8, 12), 'WEBP')
   for (const name of ['README.txt', 'account.json', 'collaborations.json', 'categories.json', 'images/images.json',
     `projects/${projectId}/current.yaml`, `projects/${projectId}/revisions/1.yaml`, `projects/${projectId}/revisions/2.yaml`, `projects/${projectId}/members.json`,
     `blocks/${blockId}/versions/1.yaml`, `blocks/${blockId}/versions/2.yaml`, `images/${image.id}.png`, `images/${trashed.id}.png`]) assert.ok(names.includes(name), name)

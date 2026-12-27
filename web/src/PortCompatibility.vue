@@ -7,6 +7,7 @@ import { messages } from './i18n'
 import ElectricalFields from './ElectricalFields.vue'
 import { voltageText } from './voltageDiagnostics'
 import PowerFields from './PowerFields.vue'
+import HelpLink from './HelpLink.vue'
 import { portVoltage, logicLevels, supportsLogic, withProtocols, withVoltage } from './portCompatibility'
 import { safeHexColor } from './blockAppearance'
 
@@ -72,6 +73,8 @@ function setVoltage(event: Event) {
       <span v-if="names.length" class="extra">+{{ names.length }}</span>
     </summary>
     <div class="options">
+      <HelpLink v-if="port.protocol.trim() === 'POWER'" topic="power" :language="language" variant="text" />
+      <HelpLink v-if="supportsLogic(port)" topic="logic" :language="language" variant="text" />
       <PowerFields :sources="sources" v-if="port.protocol.trim() === 'POWER'" :port="port" :language="language" :editable="editable" @change="emit('change', $event)" />
       <label v-if="supportsLogic(port) && !usesOutputRail(port)" class="logic-level">
         {{ text.logicVoltage }}
@@ -88,7 +91,9 @@ function setVoltage(event: Event) {
       </span>
       <slot v-if="expanded" />
       <ElectricalFields v-if="expanded && supportsLogic(port)" :port="port" :language="language" :editable="editable" :sources="sources" @change="emit('change', $event)" />
-      <strong>{{ text.compatibleProtocols }}</strong>
+      <div class="help-heading compat-heading">
+        <strong>{{ text.compatibleProtocols }}</strong><HelpLink topic="converters" :language="language" />
+      </div>
       <div class="chips">
         <span v-if="!names.length" class="hint">{{ text.primaryOnly }}</span>
         <template v-for="name in names" :key="name">
@@ -122,6 +127,7 @@ summary code { color: var(--muted); margin-left: 6px; font-size: 12px; white-spa
 .logic-level { display: grid; gap: 6px; font-weight: 600; }
 .logic-level select { min-width: 0; width: 100%; min-height: 44px; margin: 0; }
 .options { display: grid; gap: 10px; padding-bottom: 14px; grid-template-columns: minmax(0, 1fr); }
+.options .compat-heading { margin: 0; }
 .chips, .custom { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .chips button, .custom button { min-height: 36px; max-width: 100%; padding: 6px 10px; font-size: 12px; white-space: normal; }
 .chips .chosen { border-color: var(--accent); color: var(--accent); }

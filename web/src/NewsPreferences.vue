@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { choices, labels, newsApi, topics } from './news'
+import HelpLinks from './HelpLinks.vue'
 const props = defineProps<{ language: 'es' | 'en'; registration?: boolean; token?: string }>()
 const model = defineModel<ReturnType<typeof choices>>({ default: () => choices(false) })
 const text = computed(() => labels[props.language])
@@ -34,6 +35,7 @@ onMounted(() => { if (!props.registration && !props.token) void submit('load') }
         <button class="secondary" :disabled="busy" @click="submit('topic')">{{ text.unsubscribe }}</button>
         <button class="secondary" :disabled="busy" @click="submit('all')">{{ text.allOff }}</button>
       </div>
+      <HelpLinks :topics="['unsubscribe']" :language="language" />
       <a class="link-button" href="/">{{ text.back }}</a>
     </template>
     <template v-else>

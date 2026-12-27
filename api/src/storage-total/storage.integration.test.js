@@ -24,7 +24,7 @@ test('total logical quota serializes writers and rolls back over-budget transact
     settings: 'key text,value jsonb', ai_quota_config: 'value jsonb', image_storage_config: 'value jsonb',
     document_storage_config: 'value jsonb', users: 'email text,password_hash text,role text,display_name text',
     project_members: 'project_id uuid,user_id uuid,role text', user_sessions: 'id uuid,user_id uuid',
-    project_favorites: 'project_id uuid,user_id uuid',
+    project_favorites: 'project_id uuid,user_id uuid', user_avatars: 'user_id uuid,image text',
     image_references: 'image_id uuid,resource_kind text,resource_id uuid',
     schematics: 'name text,data bytea', schematic_references: 'schematic_id uuid,resource_kind text,resource_id uuid,current boolean',
     pending_registrations: 'email text,token_hash text,language text',
@@ -110,6 +110,13 @@ test('total logical quota serializes writers and rolls back over-budget transact
   assert.equal(BigInt(withFavorite), BigInt(beforeMember) + 72n)
   assert.equal(withFavorite, (await q(usageSql)).rows[0].config)
   await scoped('DELETE FROM project_favorites WHERE project_id=$1 AND user_id=$2', member.slice(0,2))
+  assert.equal((await storage.configuration()).usage.config, beforeMember)
+  await scoped('INSERT INTO user_avatars VALUES($1,$2)', [actor, 'x'.repeat(50)])
+  await scoped('UPDATE user_avatars SET image=$2 WHERE user_id=$1', [actor, 'x'.repeat(80)])
+  const withPhoto = (await storage.configuration()).usage.config
+  assert.equal(BigInt(withPhoto), BigInt(beforeMember) + 80n)
+  assert.equal(withPhoto, (await q(usageSql)).rows[0].config)
+  await scoped('DELETE FROM user_avatars WHERE user_id=$1', [actor])
   assert.equal((await storage.configuration()).usage.config, beforeMember)
   // AI reservations are admitted before provider calls; settling an analysis never fails.
   await configure({ userAiBytes: 1_000 })

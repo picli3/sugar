@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { XMarkIcon } from '@heroicons/vue/24/outline'
 import { messages } from './i18n'
+import HelpLinks from './HelpLinks.vue'
 
 const props = defineProps<{ language: 'es' | 'en' }>()
 const modal = ref<HTMLDialogElement>()
@@ -83,6 +84,7 @@ defineExpose({ open: () => modal.value?.showModal() })
         </section>
       </div>
       <p>{{ language === 'es' ? 'El historial de edición y las copias se conservan mientras tengas abierto el proyecto. En los campos de texto se usan los atajos del navegador.' : 'Editing history and copied blocks last while the project is open. Text fields use browser shortcuts.' }}</p>
+      <HelpLinks :topics="['canvas', 'selection']" :language="language" />
     </div>
   </dialog>
 </template>

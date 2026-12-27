@@ -35,7 +35,7 @@ test('the last active Admin cannot close; another Admin can', async () => {
 test('closing deactivates, revokes sessions and actions, and trashes owned resources in one transaction', async () => {
   const s = setup(); const result = await s.closure.close(user, input)
   assert.deepEqual(result, { closed: true, closed_at: '2026-11-05T00:00:00Z', retentionDays: 30 })
-  assert.deepEqual(s.writes, ['UPDATE users users', 'UPDATE user_sessions user_sessions', 'DELETE FROM account_actions', 'UPDATE projects projects', 'UPDATE blocks blocks', 'UPDATE images images'])
+  assert.deepEqual(s.writes, ['UPDATE users users', 'UPDATE user_sessions user_sessions', 'DELETE FROM account_actions', 'DELETE FROM user_avatars','UPDATE projects projects', 'UPDATE blocks blocks', 'UPDATE images images'])
 })
 test('only Admin reopens, and only valid ids', async () => {
   const s = setup()

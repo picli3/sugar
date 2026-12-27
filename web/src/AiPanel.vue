@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { usePagedList } from './pagination'
 import type { Diagram } from './types'
+import HelpLink from './HelpLink.vue'
 import { aiApi, aiMessages, stableSnapshot, type Analysis } from './ai'
 const props = defineProps<{ projectId: string; revision: number; snapshot: Diagram; yamlDirty: boolean; editable: boolean; language: 'es' | 'en' }>()
 const emit = defineEmits<{ select: [id: string] }>()
@@ -40,7 +41,7 @@ async function more() { error.value = ''; try { await pages.more() } catch(e) { 
 </script>
 <template>
   <div class="inspector-content ai-panel">
-    <h2>{{ t('aiReview') }}</h2>
+    <div class="help-heading"><h2>{{ t('aiReview') }}</h2><HelpLink topic="ai" :language="language" /></div>
     <template v-if="editable">
       <p class="hint">{{ t('aiDisclosure') }}</p>
       <p v-if="ready && !available" class="message error">{{ t('aiUnavailable') }}</p>
@@ -60,7 +61,7 @@ async function more() { error.value = ''; try { await pages.more() } catch(e) { 
       <p class="hint">{{ t('aiCaution') }}</p>
       <details v-if="current.snapshot"><summary>{{ t('aiSnapshot') }} ({{ current.snapshot.nodes.length }})</summary><div v-for="node in current.snapshot.nodes" :key="node.id" class="ai-node"><button class="link-button" :disabled="!snapshot.nodes.some(n => n.id === node.id)" :title="t('aiSelectBlock')" @click="emit('select',node.id)">{{ node.block.name }}</button><small>{{ node.id }}</small></div></details>
     </article>
-    <div class="section-heading"><h3>{{ t('aiHistory') }}</h3><button class="link-button" :disabled="loading" @click="refresh">{{ t('aiReload') }}</button></div>
+    <div class="section-heading"><h3>{{ t('aiHistory') }}</h3><HelpLink topic="analyses" :language="language" /><button class="link-button" :disabled="loading" @click="refresh">{{ t('aiReload') }}</button></div>
     <p v-if="!items.length && !loading" class="hint">{{ t('aiNoHistory') }}</p>
     <button v-for="item in items" :key="item.id" class="ai-history-item" :class="{ chosen: current?.id === item.id }" :disabled="loading || detailLoading" @click="select(item.id)"><strong>{{ item.action === 'analyze' ? t('aiAnalyze') : t('aiRecommend') }} · v{{ item.base_revision }}</strong><small>{{ new Date(item.created_at).toLocaleString(language) }} · {{ item.author || t('aiSugarUser') }}</small><span v-if="item.focus">{{ item.focus }}</span></button>
     <p class="hint" role="status">{{ t('aiHistoryLoaded').replace('{count}', String(items.length)) }}</p>

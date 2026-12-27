@@ -1,3 +1,4 @@
+import { initAvatarDb } from './profile/avatar.js'
 import { initLibraryReferences } from './projects/library-references.js'
 import { initNews } from './news/repository.js'
 import { migrateBlockCatalog } from './blocks/catalog.js'
@@ -150,6 +151,7 @@ export async function initDb() {
   }
   await initTrashDb(q)
   await initProfileDb(q)
+  await initAvatarDb(q)
   await initAccountClosureDb(q)
   await initNews(q)
   await initGithubLinkDb(q)

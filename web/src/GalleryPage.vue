@@ -9,6 +9,7 @@ import CollectionControls from './CollectionControls.vue'
 import CollectionSortHeader from './CollectionSortHeader.vue'
 import ImageStoragePanel from './ImageStoragePanel.vue'
 import { messages } from './i18n'
+import HelpLinks from './HelpLinks.vue'
 import { canRemoveImage } from './imageAccess'
 import { emptyCollectionFilters, formatBytes, hasCollectionFilters, type CollectionFilters, type CollectionSortField } from './collectionView'
 import type { GalleryImage, User } from './types'
@@ -84,6 +85,7 @@ async function copy(image: GalleryImage) {
       <div>
         <div class="eyebrow">{{ text.imageCollection }}</div>
         <h1 class="font-display mt-1.5 text-3xl font-bold tracking-tight">{{ text.gallery }}</h1>
+        <HelpLinks :topics="['gallery', 'quotas']" :language="user.language" />
       </div>
       <div class="gallery-toolbar">
         <label v-if="admin">{{ text.libraryScope }}

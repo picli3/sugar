@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { gettingStarted } from './helpContent'
+import HelpLinks from './HelpLinks.vue'
 import { templateIds, templateInfo, type TemplateId } from './projectTemplates'
 
 const props = defineProps<{ language: 'es' | 'en'; editable: boolean; busy: boolean }>()
@@ -14,6 +15,7 @@ const templates = computed(() => templateIds.map(id => templateInfo(id, props.la
     <h2 id="getting-started-title">{{ copy.title }}</h2>
     <p class="hint">{{ copy.intro }}</p>
     <ol><li v-for="(step, index) in copy.steps" :key="index">{{ step }}</li></ol>
+    <HelpLinks :topics="['start', 'canvas', 'wiring']" :language="language" />
     <template v-if="editable">
       <h3>{{ copy.templatesTitle }}</h3>
       <p class="hint">{{ copy.templatesHint }}</p>

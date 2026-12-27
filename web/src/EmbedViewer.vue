@@ -14,6 +14,7 @@ import CanvasControls from './CanvasControls.vue'
 import RoutedEdge from './RoutedEdge.vue'
 import SchematicDownload from './SchematicDownload.vue'
 import { messages } from './i18n'
+import HelpLink from './HelpLink.vue'
 import { embedTarget } from './embed'
 import { sharedImageUrl } from './imageAccess'
 import { headerStyle, safeHexColor } from './blockAppearance'
@@ -118,6 +119,7 @@ onUnmounted(() => {
         <ArrowTopRightOnSquareIcon class="ui-icon" aria-hidden="true" />
       </a>
       <span>{{ project?.name || t('sharedProject') }}</span>
+      <HelpLink topic="viewer" :language="language" />
     </header>
     <p v-if="loading" class="embed-status" role="status">{{ t('collectionLoading') }}</p>
     <div v-else-if="error" class="embed-status" role="status">{{ error }} <span v-if="project">{{ t('embedLastVersion') }}</span> <button class="link-button" @click="refresh">{{ t('retry') }}</button></div>

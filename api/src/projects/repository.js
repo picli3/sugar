@@ -135,6 +135,15 @@ export function createProjectRepository(query) {
     async revision(id, revision) {
       return (await query('SELECT yaml FROM project_revisions WHERE project_id=$1 AND revision=$2', [id, revision])).rows[0]
     },
+    // Latest of the 200 newest revisions that mentions a node, to recognize an undone deletion.
+    async revisionMentioning(id, nodeId, tx) {
+      return (await tx(`SELECT r.yaml FROM (SELECT revision,yaml FROM project_revisions WHERE project_id=$1 ORDER BY revision DESC LIMIT 200) r
+        WHERE strpos(r.yaml,$2)>0 ORDER BY r.revision DESC LIMIT 1`, [id, nodeId])).rows[0]
+    },
+    async textAuthors(ids, execute = query) {
+      return (await execute(`SELECT u.id,u.display_name,u.closed_at IS NOT NULL AS closed,a.image AS avatar
+        FROM users u LEFT JOIN user_avatars a ON a.user_id=u.id WHERE u.id=ANY($1::uuid[])`, [ids])).rows
+    },
     async comparison(id, from, to) {
       return (await query('SELECT revision,yaml FROM project_revisions WHERE project_id=$1 AND revision=ANY($2::int[])', [id, [from, to]])).rows
     },
