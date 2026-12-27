@@ -26,3 +26,18 @@ test('project edits protect existing connections and match the API on both sides
     }
   }
 })
+
+test('logic level options and digital protocols agree with the API', async () => {
+  const ui = await import('../src/portCompatibility.ts')
+  const api = await import('../../api/src/logicVoltage.js')
+  assert.deepEqual(ui.logicLevels, api.logicLevels)
+  for (const protocol of ['I²C','I2C','SPI','UART','GPIO','PWM','I2S','1-Wire','SWD','QSPI','USART','JTAG','SPI_MISO','ENABLE','POWER','ANALOG','ETH','POE']) {
+    assert.equal(ui.isDigital(protocol), api.isDigital(protocol))
+  }
+  const a = { ...output, protocol: 'GPIO' }, b = { ...input, protocol: 'GPIO' }
+  assert.equal(ui.voltageIssue(a,b), 'missingVoltage')
+  assert.equal(ui.voltageIssue(ui.withVoltage(a,3.3),ui.withVoltage(b,1.8)), 'voltageMismatch')
+  assert.equal(ui.voltageIssue(ui.withVoltage(a,3.3),ui.withVoltage(b,3.3)), undefined)
+  assert.deepEqual(ui.withVoltage(ui.withVoltage(a,5)),a)
+  assert.equal(ui.voltageIssue(output,input), undefined)
+})

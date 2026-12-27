@@ -1,20 +1,50 @@
 import type { Diagram, Port } from './types'
 
+// These are nominal signal levels, independent of the block's supply rails.
+export const logicLevels = [1.2, 1.5, 1.8, 2.5, 2.8, 3, 3.3, 5]
+export function isDigital(protocol: string) {
+  return /^(?:I2C|SPI|QSPI|UART|USART|GPIO|PWM|I2S|DIGITAL|1WIRE|ONEWIRE|SWD|JTAG|ENABLE|RESET|INTERRUPT|IRQ)\d*(?:[ ._:/-].+)?$/.test(
+    protocol.trim().toUpperCase().replaceAll('²', '2').replace(/^1-WIRE/, '1WIRE'))
+}
+
+export function supportsLogic(port: Port) {
+  return isDigital(port.protocol) || !!port.compatibleWith?.some(isDigital)
+}
+
+export function withVoltage(port: Port, voltage?: number): Port {
+  const updated = { ...port }
+  if (voltage === undefined) delete updated.logicVoltage
+  else updated.logicVoltage = voltage
+  return updated
+}
+
+export function voltageIssue(a: Port, b: Port) {
+  if (!isDigital(a.protocol) && !isDigital(b.protocol)) return
+  if (a.logicVoltage === undefined || b.logicVoltage === undefined) return 'missingVoltage'
+  if (a.logicVoltage !== b.logicVoltage) return 'voltageMismatch'
+}
+
 export function withProtocols(port: Port, names: string[]): Port {
   const updated = { ...port }
   if (names.length) updated.compatibleWith = names
   else delete updated.compatibleWith
+  if (!supportsLogic(updated)) delete updated.logicVoltage
   return updated
 }
 
 // Keep an existing wire valid when removing an exception from a project copy.
+export function connectedPorts(doc: Diagram, nodeId: string, port: Port) {
+  const nodes = new Map(doc.nodes.map(n => [n.id, n.block.ports]))
+  return doc.edges.flatMap(edge => {
+    const source = edge.source === nodeId && edge.sourcePort === port.id
+    if (!source && !(edge.target === nodeId && edge.targetPort === port.id)) return []
+    const other = nodes.get(source ? edge.target : edge.source)?.find(p => p.id === (source ? edge.targetPort : edge.sourcePort))
+    return other ? [other] : []
+  })
+}
+
 export function supportsConnections(doc: Diagram, nodeId: string, port: Port) {
   const allowed = new Set([port.protocol.trim(), ...(port.compatibleWith || []).map(name => name.trim())])
-  const nodes = new Map(doc.nodes.map(n => [n.id, n.block.ports]))
-  return doc.edges.every(edge => {
-    const source = edge.source === nodeId && edge.sourcePort === port.id
-    if (!source && !(edge.target === nodeId && edge.targetPort === port.id)) return true
-    const other = nodes.get(source ? edge.target : edge.source)?.find(p => p.id === (source ? edge.targetPort : edge.sourcePort))
-    return !!other && (allowed.has(other.protocol.trim()) || !!other.compatibleWith?.some(name => name.trim() === port.protocol.trim()))
-  })
+  return connectedPorts(doc, nodeId, port).every(other =>
+    allowed.has(other.protocol.trim()) || other.compatibleWith?.some(name => name.trim() === port.protocol.trim()))
 }

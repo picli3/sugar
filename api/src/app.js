@@ -147,7 +147,7 @@ export function createApp({ q, transaction, secret, enqueue, syncOne, callProvid
   registerTrashRoutes(app, createTrashService({ trash: createTrashRepository(q), transaction }))
   registerAccountExportRoutes(app, createAccountExport({ transaction }))
   registerAccountClosureRoutes(app, createAccountClosure({ query: q, transaction, runCredential: controls.runCredential }))
-  registerDocumentRoutes(app, q)
+  registerDocumentRoutes(app, q, projects)
   registerUserRoutes(app, createUserService(userRepository, { runCredential: controls.runCredential, passwordChanged: recovery.passwordChanged }))
   registerCategoryRoutes(app, { query: q, transaction, storage: documentStorage })
   registerBlockRoutes(app, blocks)

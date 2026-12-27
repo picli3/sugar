@@ -17,7 +17,7 @@ async function test() {
           direction: index ? 'in' : 'out',
         })) },
     }))
-    nodes[0].block.ports.splice(1, 0, { id: 'sda', label: 'SDA', protocol: 'I2C', direction: 'bidirectional' })
+    for (const n of nodes) n.block.ports.splice(1, 0, { id: 'sda', label: 'SDA', protocol: 'I2C', direction: 'bidirectional' })
     const edge = { id: 'existing', source: 'source', target: 'target', sourcePort: 'gpio', targetPort: 'gpio' }
     const doc = { name: 'Demo', nodes, edges: [edge] }
     const project = { id: 'f6a5b219-2bab-4620-88ad-9a66c3cf0d82', name: doc.name, revision: 1,
@@ -59,9 +59,9 @@ async function test() {
         const label = row.querySelector('span').getBoundingClientRect()
         const protocols = [...row.querySelectorAll('em')].map(el => {
           const range = document.createRange()
-          range.selectNodeContents(el)
+          range.selectNodeContents(el.firstChild)
           const text = range.getBoundingClientRect()
-          return [el.textContent, text.right <= label.left ? 'left' : text.left >= label.right ? 'right' : 'overlap']
+          return [el.firstChild.textContent, text.right <= label.left ? 'left' : text.left >= label.right ? 'right' : 'overlap']
         })
         return { centered: Math.abs(label.left + label.right - bounds.left - bounds.right) < 1,
           aligned: getComputedStyle(row.querySelector('span')).textAlign === 'center', protocols }
@@ -125,13 +125,41 @@ async function test() {
     await page.reload()
     await properties.waitFor()
     await checkWire()
+    const block = id => page.locator(`.vue-flow__node[data-id="${id}"]`)
+    const linkBus = () => block('source').locator('.source[data-handleid="sda"]').dragTo(block('target').locator('.target[data-handleid="sda"]'))
+    async function level(id, value) {
+      await block(id).locator('.node-header').click()
+      const port = page.locator('.port-compat').filter({ hasText: 'SDA' })
+      if (!await port.locator('select').isVisible()) await port.locator('summary').click()
+      await port.locator('select').selectOption(value)
+    }
+    await linkBus()
+    await page.getByRole('alert').filter({ hasText: 'Define el nivel lógico' }).first().waitFor()
+    await level('source','3.3')
+    await level('target','1.8')
+    await linkBus()
+    await page.getByRole('alert').filter({ hasText: 'level shifter' }).first().waitFor()
+    assert.equal(await page.locator('.vue-flow__edge').count(), 2)
+    await level('target','3.3')
+    const validation = page.waitForRequest('**/api/validate')
+    await linkBus()
+    assert.equal((await validation).postDataJSON().projectId, project.id)
+    await page.locator('.vue-flow__edge').nth(2).waitFor({ state: 'attached' })
+    await level('target','5')
+    await page.getByRole('alert').filter({ hasText: 'level shifter' }).first().waitFor()
+    assert.equal(await page.locator('.port-compat[open] select').inputValue(), '3.3')
+    await page.locator('.node-header').first().click()
+    await page.keyboard.press('Control+s')
+    await page.locator('.save-cloud[data-state="projectSaved"]').waitFor()
+    assert.equal(YAML.parse(project.yaml).nodes[1].block.ports.find(p => p.id === 'sda').logicVoltage, 3.3)
     for (const path of ['/?public=', '/embed/public/']) {
       await page.goto('http://localhost:8088' + path + project.id)
       await properties.waitFor()
       await checkPortLayout()
+      assert.equal(await page.locator('.node-port small').filter({ hasText: '3.3 V' }).count(), 4)
       assert.deepEqual(await properties.locator('dd').allTextContents(), ['0x40', '400 kHz'])
     }
-    console.log('Reordered ports, visible properties, project reload and shared views OK')
+    console.log('Port order, logic voltage, visible properties, reload and shared views OK')
   } finally {
     await browser.close()
   }

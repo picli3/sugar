@@ -1,3 +1,4 @@
+import { isDigital, supportsLogic, logicLevels, legacyWires, wireIdentity } from './logicVoltage.js'
 import YAML from 'yaml'
 import { schematicUrlId } from './schematics/format.js'
 
@@ -123,6 +124,9 @@ function validateBlockValue(b, annotation = false) {
         protocols.add(name.trim())
       }
     }
+    if ('logicVoltage' in p && (!supportsLogic(p) || !logicLevels.includes(p.logicVoltage))) {
+      fail(`Nivel lógico inválido en ${b.name} · ${p.label}. Usa logicVoltage en voltios para señales digitales / Invalid digital logic voltage (${logicLevels.join(', ')} V)`)
+    }
     if (ids.has(p.id)) fail(`Puerto duplicado: ${p.id}`)
     ids.add(p.id)
     if ('color' in p && (typeof p.color !== 'string' || !/^#[0-9A-Fa-f]{6}$/.test(p.color))) fail('color debe ser RGB hexadecimal, por ejemplo "#FF0000"')
@@ -153,7 +157,8 @@ function validateAnnotation(node) {
   boundedText(a.text, documentLimits.descriptionBytes, 'Texto / Text')
 }
 
-export function validateProject(text) {
+export function validateProject(text, { previousYaml } = {}) {
+  let legacy
   const p = parseYaml(text)
   if (!object(p) || !string(p.name) || !Array.isArray(p.nodes) || !Array.isArray(p.edges)) fail('El proyecto requiere name, nodes y edges')
   boundedText(p.name, documentLimits.nameBytes, 'Nombre / Name')
@@ -191,6 +196,22 @@ export function validateProject(text) {
     if (!ap || !bp) fail(`La conexión referencia un puerto inexistente (${!ap ? `${a.block.name} · ${e.sourcePort}` : `${b.block.name} · ${e.targetPort}`}); revisa sourcePort y targetPort en el YAML / The connection references a missing port; check sourcePort and targetPort in the YAML`)
     if (!protocolsMatch(ap, bp)) fail(`Protocolos incompatibles: ${ap.protocol} y ${bp.protocol}. Usa el mismo protocolo o configura compatibleWith (${where(a, ap)} → ${where(b, bp)}) / Incompatible protocols: ${ap.protocol} and ${bp.protocol}. Use the same protocol or configure compatibleWith`)
     if (ap.direction === 'in' || bp.direction === 'out') fail(`Dirección de puertos incompatible (${where(a, ap)}: ${ap.direction} → ${where(b, bp)}: ${bp.direction}). Conecta desde una salida (out) o bidireccional hacia una entrada (in) o bidireccional / Incompatible port direction. Connect from an output (out) or bidirectional port to an input (in) or bidirectional port`)
+    if (isDigital(ap.protocol) || isDigital(bp.protocol)) {
+      const left = ap.logicVoltage, right = bp.logicVoltage
+      if (left === undefined || right === undefined) {
+        // Reading older diagrams stays possible. New connections must be explicitly rated.
+        let existing = previousYaml === undefined
+        if (previousYaml) {
+          legacy ??= legacyWires(parseYaml(previousYaml))
+          existing = legacy.get(e.id) === wireIdentity(e, ap, bp)
+        }
+        if (!existing || left !== right) {
+          fail(`Define el nivel lógico en ambos puertos antes de conectar (${where(a, ap)} → ${where(b, bp)}) / Set both port logic voltages before connecting`)
+        }
+      } else if (left !== right) {
+        fail(`Niveles lógicos incompatibles: ${where(a, ap)} (${left} V) → ${where(b, bp)} (${right} V). Usa un conversor de nivel (level shifter) / Logic voltage mismatch. Use a level shifter`)
+      }
+    }
     for (const [id, port] of [[a.id, ap], [b.id, bp]]) {
       const key = `${id}:${port.id}`, count = (counts.get(key) || 0) + 1
       if (port.maxConnections && count > port.maxConnections) fail(`Límite de conexiones excedido: ${where(nodes.get(id), port)} admite ${port.maxConnections}. Quita una conexión o aumenta maxConnections del puerto / Connection limit exceeded: this port allows ${port.maxConnections}; remove a connection or raise maxConnections`)

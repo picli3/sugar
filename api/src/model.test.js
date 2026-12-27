@@ -171,3 +171,45 @@ test('annotations persist without hardware ports and reference gallery images', 
   assert.throws(() => validateProject(yaml({ ...note, block: controller })))
   assert.throws(() => validateProject(yaml({ ...picture, block: { ...block, image: 'https://example.com/a.png' } })))
 })
+
+test('digital signal levels must match, even across compatible protocols', () => {
+  const port = (protocol, voltage) => ({ id: 'pin', label: 'Pin', protocol, direction: 'bidirectional', logicVoltage: voltage })
+  const wire = { id: 'wire', source: 'a', target: 'b', sourcePort: 'pin', targetPort: 'pin' }
+  const yaml = (a,b) => stringify({ name: 'Logic', nodes: [node('a',{ ...controller, ports: [a] }), node('b',{ ...sensor, ports: [b] })], edges: [wire] })
+  for (const protocol of ['I2C', 'I²C', 'SPI', 'UART', 'GPIO', 'PWM', 'I2S', '1-Wire', 'SWD', 'JTAG', 'QSPI', 'SPI_MOSI']) {
+    const a = port(protocol, 3.3)
+    assert.doesNotThrow(() => validateProject(yaml(a,a), { previousYaml: null }))
+    assert.throws(() => validateProject(yaml(a, port(protocol, 1.8))), /3.3 V.*1.8 V.*level shifter/)
+    assert.throws(() => validateProject(yaml(a, port(protocol, undefined))), /Define el nivel/)
+  }
+  const gpio = { ...port('GPIO', 3.3), compatibleWith: ['PWM'] }
+  assert.throws(() => validateProject(yaml(gpio, port('PWM', 5))), /level shifter/)
+  assert.doesNotThrow(() => validateProject(yaml(gpio, port('PWM', 3.3))))
+  for (const invalid of ['3.3 V', 0, -1, null, 999, true]) {
+    assert.throws(() => validateBlock(stringify({ ...sensor, ports: [port('I2C', invalid)] })), /logicVoltage/)
+  }
+  assert.throws(() => validateBlock(stringify({ ...sensor, ports: [port('POWER', 5)] })), /logicVoltage/)
+})
+
+test('unrated historical wires stay readable and savable but cannot authorize new connections', () => {
+  const edge = { id: 'e', source: 'mcu', sourcePort: 'i2c', target: 'sensor', targetPort: 'i2c' }
+  const doc = { name: 'Legacy', nodes: [node('mcu', controller), node('sensor', sensor)], edges: [edge] }
+  const legacy = stringify(doc)
+  assert.doesNotThrow(() => validateProject(legacy))
+  assert.doesNotThrow(() => validateProject(legacy, { previousYaml: legacy }))
+  assert.throws(() => validateProject(legacy, { previousYaml: null }), /Define el nivel/)
+  assert.throws(() => validateProject(stringify({ ...doc, edges: [{ ...edge, id: 'new' }] }), { previousYaml: legacy }), /Define el nivel/)
+  const rated = validateProject(legacy)
+  for (const n of rated.nodes) n.block.ports[0].logicVoltage = 1.8
+  assert.doesNotThrow(() => validateProject(stringify(rated), { previousYaml: legacy }))
+  assert.throws(() => validateProject(legacy, { previousYaml: stringify(rated) }), /Define el nivel/)
+})
+
+test('a level shifter bridges two separate voltage domains through distinct pins', () => {
+  const pin = (id, logicVoltage) => ({ ...controller.ports[0], id, logicVoltage })
+  const block = (id,...ports) => node(id,{ ...controller, name: id, ports })
+  const doc = { name: 'I2C', nodes: [block('cpu',pin('bus',3.3)),block('shifter',pin('high',3.3),pin('low',1.8)),block('sensor',pin('bus',1.8))],
+    edges: [{ id: 'a', source: 'cpu', sourcePort: 'bus', target: 'shifter', targetPort: 'high' },
+      { id: 'b', source: 'shifter', sourcePort: 'low', target: 'sensor', targetPort: 'bus' }] }
+  assert.doesNotThrow(() => validateProject(stringify(doc), { previousYaml: null }))
+})

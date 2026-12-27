@@ -73,8 +73,8 @@ import NodePort from './NodePort.vue'
 import NodeProperties from './NodeProperties.vue'
 import { blockProperties, formatProperty } from './propertyDisplay'
 import PortCompatibility from './PortCompatibility.vue'
-import { supportsConnections, withProtocols } from './portCompatibility'
-import type { Block, CatalogBlockItem, Category, Diagram, DiagramNode, LibraryItem, ProjectItem, ProjectListItem, Revision, Role, User } from './types'
+import { connectedPorts, supportsConnections, voltageIssue } from './portCompatibility'
+import type { Port, Block, CatalogBlockItem, Category, Diagram, DiagramNode, LibraryItem, ProjectItem, ProjectListItem, Revision, Role, User } from './types'
 
 const user = ref<User | null>(null)
 const startup = ref<'checking' | 'ready' | 'failed'>('checking')
@@ -729,7 +729,7 @@ async function saveProject() {
     savingProject.value = true
     saveFailed.value = false
     try {
-      await api('/validate', 'POST', { kind: 'project', yaml })
+      await api('/validate', 'POST', { kind: 'project', projectId: current.id, yaml })
       if (context !== editorContext) return
       const saved = await api('/projects/' + current.id, 'PUT', { yaml, expectedRevision, summary: summary.trim() || undefined })
       if (context !== editorContext) return
@@ -759,7 +759,7 @@ async function saveProject() {
   })
 }
 async function applyYaml() { await run(async () => {
-  await api('/validate', 'POST', { kind: 'project', yaml: yamlDraft.value })
+  await api('/validate', 'POST', { kind: 'project', projectId: project.value?.id, yaml: yamlDraft.value })
   const next = parseHardwareYaml(yamlDraft.value) as Diagram
   await categoryContext.ensure(next.nodes.flatMap(node => [node.block.category, node.block.subcategory].filter((slug): slug is string => !!slug)))
   clearSelection()
@@ -859,11 +859,23 @@ function dropBlock(event: DragEvent) {
   const item = blocks.value.find(block => block.id === id)
   if (item) void addCatalogBlock(item, screenToFlowCoordinate({ x: event.clientX, y: event.clientY }))
 }
+function voltageError(a: Port, b: Port) {
+  const issue = voltageIssue(a, b)
+  return issue ? t(issue).replace('{a}', String(a.logicVoltage)).replace('{b}', String(b.logicVoltage)) : ''
+}
 async function connect(edge: Connection) {
   if (!editable.value || !edge.source || !edge.target || !edge.sourceHandle || !edge.targetHandle) return
+  const source = diagram.value.nodes.find(n => n.id === edge.source)?.block.ports.find(p => p.id === edge.sourceHandle)
+  const target = diagram.value.nodes.find(n => n.id === edge.target)?.block.ports.find(p => p.id === edge.targetHandle)
+  if (source && target && (source.protocol.trim() === target.protocol.trim() ||
+    source.compatibleWith?.some(p => p.trim() === target.protocol.trim()) ||
+    target.compatibleWith?.some(p => p.trim() === source.protocol.trim()))) {
+    const message = voltageError(source, target)
+    if (message) { errorMessage.value = message; return }
+  }
   const candidate = { id: crypto.randomUUID(), source: edge.source, target: edge.target, sourcePort: edge.sourceHandle, targetPort: edge.targetHandle }
   const next = { ...diagram.value, edges: [...diagram.value.edges, candidate] }
-  await run(async () => { await api('/validate', 'POST', { kind: 'project', yaml: YAML.stringify(next) }); diagram.value.edges.push(candidate); flowEdges.value.push({ id: candidate.id, source: candidate.source, target: candidate.target, sourceHandle: candidate.sourcePort, targetHandle: candidate.targetPort, type: 'routed', domAttributes: { tabindex: 0 }, label: findProtocol(candidate), data: { editable: editable.value, labelColor: edgeLabelColor(), color: findEdgeColor(candidate), bidirectional: isBidirectionalEdge(candidate) } }); selectedEdge.value = candidate.id; selectedNode.value = null })
+  await run(async () => { await api('/validate', 'POST', { kind: 'project', projectId: project.value?.id, yaml: YAML.stringify(next) }); diagram.value.edges.push(candidate); flowEdges.value.push({ id: candidate.id, source: candidate.source, target: candidate.target, sourceHandle: candidate.sourcePort, targetHandle: candidate.targetPort, type: 'routed', domAttributes: { tabindex: 0 }, label: findProtocol(candidate), data: { editable: editable.value, labelColor: edgeLabelColor(), color: findEdgeColor(candidate), bidirectional: isBidirectionalEdge(candidate) } }); selectedEdge.value = candidate.id; selectedNode.value = null })
 }
 const board = ref<HTMLElement>()
 function duplicateNode() {
@@ -1173,27 +1185,55 @@ const draftPorts = computed(() => {
 })
 const libraryProtocols = computed(() => draftPorts.value.map(p => p.protocol.trim()))
 const projectProtocols = computed(() => [...new Set(diagram.value.nodes.flatMap(n => n.block.ports.map(p => p.protocol.trim())))].slice(0, 12))
-function setLibraryProtocols(index: number, names: string[]) {
+function setLibraryPort(index: number, port: Port) {
   if (!libraryEditable.value || busy.value) return
   const block = parseHardwareYaml(blockDraft.value) as Block
-  block.ports[index] = withProtocols(block.ports[index], names)
+  block.ports[index] = port
   blockDraft.value = YAML.stringify(block, { lineWidth: 0 })
 }
-function setProjectProtocols(index: number, names: string[]) {
+function setProjectPort(index: number, port: Port) {
   const node = selected.value
   if (!node || !editable.value || busy.value || yamlDirty.value || pendingDraft.value || saveConflict.value) return
-  const port = withProtocols(node.block.ports[index], names)
   if (!supportsConnections(diagram.value, node.id, port)) {
     errorMessage.value = t('protocolInUse')
     return
   }
+  const peers = connectedPorts(diagram.value, node.id, port)
+  const incompatible = peers.find(other => voltageIssue(port, other) === 'voltageMismatch')
+  if (incompatible) {
+    errorMessage.value = voltageError(port, incompatible)
+    return
+  }
+  if (node.block.ports[index].logicVoltage !== undefined && port.logicVoltage === undefined &&
+      peers.some(other => voltageIssue(port, other))) {
+    errorMessage.value = t('voltageInUse')
+    return
+  }
+  errorMessage.value = ''
+  notice.value = peers.some(other => voltageIssue(port, other)) ? t('voltagePending') : ''
   node.block.ports[index] = port
   const flow = flowNodes.value.find(n => n.id === node.id)
   if (flow) flow.data.block = { ...node.block }
   syncFromGraph()
 }
 function setNodeNotes(value: string) { if (!editable.value || !selected.value) return; selected.value.block.properties = { ...(selected.value.block.properties || {}), notes: value }; const node = flowNodes.value.find(n => n.id === selectedNode.value); if (node) node.data.block = { ...selected.value.block }; syncFromGraph() }
-async function updateNodeToLatest() { if (!selected.value?.libraryId || !editable.value) return; const node = selected.value, owner = project.value?.id; await run(async () => { const item = await api(`/blocks/${node.libraryId}`); if (project.value?.id !== owner || selected.value !== node || !editable.value) return; node.block = parseHardwareYaml(item.yaml); node.libraryVersion = item.latest_version; latestVersions.value = { ...latestVersions.value, [node.libraryId!]: item.latest_version }; graphFromDiagram() }) }
+async function updateNodeToLatest() {
+  const node = selected.value, owner = project.value?.id
+  if (!node?.libraryId || !canChangeVisibility.value) return
+  const libraryId = node.libraryId
+  await run(async () => {
+    const item = await api(`/blocks/${libraryId}`)
+    if (project.value?.id !== owner || selected.value !== node || !editable.value) return
+    const block = parseHardwareYaml(item.yaml) as Block
+    const next = { ...diagram.value, nodes: diagram.value.nodes.map(n => n.id === node.id ? { ...n, block } : n) }
+    await api('/validate', 'POST', { kind: 'project', projectId: owner, yaml: YAML.stringify(next) })
+    if (project.value?.id !== owner || selected.value !== node || !editable.value) return
+    node.block = block
+    node.libraryVersion = item.latest_version
+    latestVersions.value = { ...latestVersions.value, [libraryId]: item.latest_version }
+    graphFromDiagram()
+  })
+}
 
 async function loadRevisions() {
   if (!project.value) return
@@ -1640,7 +1680,7 @@ onMounted(async () => {
                 <PortCompatibility v-for="(port, index) in selected.block.ports" :key="selected.id + ':' + port.id"
                   :port="port" :language="lang" :suggestions="projectProtocols"
                   :editable="editable && !busy && !yamlDirty && !pendingDraft && !saveConflict"
-                  @change="setProjectProtocols(index, $event)" />
+                  @change="setProjectPort(index, $event)" />
                 <button v-if="editable" class="secondary wide" :disabled="busy || yamlDirty" @click="duplicateNode">{{ t('duplicateNode') }}</button><button v-if="editable" class="danger wide" @click="removeNode">{{ t('removeNode') }}</button></template><template v-else-if="selectedEdge"><h2>{{ t('connections') }}</h2><p class="hint">{{ t('routeHint') }}</p><button v-if="editable" class="secondary wide" @click="resetEdgeRoute"><ArrowPathIcon class="ui-icon" aria-hidden="true" /> {{ t('resetRoute') }}</button><button v-if="editable" class="danger wide" @click="removeEdge">{{ t('removeEdge') }}</button></template><div v-else class="inspector-empty"><CubeIcon class="ui-icon icon-empty" aria-hidden="true" /><p>{{ t('select') }}</p></div></div>
 
               <div v-else-if="panel==='yaml'" class="inspector-content yaml-content"><label class="yaml-width-control">{{ t('editorWidth') }} <span>{{ yamlPanelWidth }} px</span><input v-model.number="yamlPanelWidth" type="range" min="300" max="800" step="10" :aria-label="t('editorWidth')"></label><p class="hint">{{ t('blockYaml') }}</p><DocumentLimitsHint kind="project" :language="lang" /><textarea v-model="yamlDraft" spellcheck="false" :readonly="!editable" @input="onYamlInput"></textarea><div v-if="yamlError" class="message error">{{ yamlError }}</div><button v-if="editable" class="secondary wide" :disabled="!yamlDirty" @click="applyYaml">{{ t('apply') }}</button></div>
@@ -1882,7 +1922,7 @@ onMounted(async () => {
               <p v-else-if="libraryEditable" class="hint">{{ t('protocolHint') }}</p>
               <PortCompatibility v-for="(port, index) in draftPorts" :key="(blockSelection?.id || 'new') + ':' + index + ':' + port.id"
                 :port="port" :language="lang" :suggestions="libraryProtocols" :editable="libraryEditable && !busy"
-                @change="setLibraryProtocols(index, $event)" />
+                @change="setLibraryPort(index, $event)" />
             </section>
           </template>
           <template #files>

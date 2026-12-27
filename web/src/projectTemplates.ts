@@ -1,7 +1,7 @@
 // Starter templates (#26). Self-contained diagrams with block snapshots: they never read the
 // library, other projects or the gallery, so they grant no access and expose nothing.
 type Language = 'es' | 'en'
-type Port = { id: string; label: string; protocol: string; direction: 'in' | 'out' | 'bidirectional'; maxConnections?: number }
+type Port = { id: string; label: string; protocol: string; logicVoltage?: number; direction: 'in' | 'out' | 'bidirectional'; maxConnections?: number }
 type Block = { name: string; function: string; model?: string; ports: Port[] }
 export type Diagram = { name: string; nodes: { id: string; position: { x: number; y: number }; block: Block }[]; edges: { id: string; source: string; target: string; sourcePort: string; targetPort: string }[] }
 export type TemplateId = 'empty' | 'sensor-node' | 'power-supply'
@@ -41,9 +41,9 @@ export function templateDiagram(id: TemplateId, language: Language, name?: strin
     nodes: [
       { id: 'usb', position: { x: 0, y: 120 }, block: block(language, 'usb', 'USB-C', [{ id: 'vbus', label: '5V', protocol: 'POWER', direction: 'out' }]) },
       { id: 'ldo', position: { x: 300, y: 120 }, block: block(language, 'ldo', 'AP2112K-3.3', [{ id: 'vin', label: 'VIN', protocol: 'POWER', direction: 'in', maxConnections: 1 }, { id: 'vout', label: '3V3', protocol: 'POWER', direction: 'out' }]) },
-      { id: 'mcu', position: { x: 600, y: 120 }, block: block(language, 'mcu', 'RP2040', [{ id: 'pwr', label: '3V3', protocol: 'POWER', direction: 'in', maxConnections: 1 }, { id: 'spi', label: 'SPI0', protocol: 'SPI', direction: 'out' }, { id: 'i2c', label: 'I2C0', protocol: 'I2C', direction: 'bidirectional' }]) },
-      { id: 'imu', position: { x: 920, y: 40 }, block: block(language, 'imu', 'BMI270', [{ id: 'spi', label: 'SPI', protocol: 'SPI', direction: 'in', maxConnections: 1 }]) },
-      { id: 'temp', position: { x: 920, y: 240 }, block: block(language, 'temp', 'TMP117', [{ id: 'i2c', label: 'I2C', protocol: 'I2C', direction: 'bidirectional' }]) },
+      { id: 'mcu', position: { x: 600, y: 120 }, block: block(language, 'mcu', 'RP2040', [{ id: 'pwr', label: '3V3', protocol: 'POWER', direction: 'in', maxConnections: 1 }, { id: 'spi', label: 'SPI0', protocol: 'SPI', logicVoltage: 3.3, direction: 'out' }, { id: 'i2c', label: 'I2C0', protocol: 'I2C', logicVoltage: 3.3, direction: 'bidirectional' }]) },
+      { id: 'imu', position: { x: 920, y: 40 }, block: block(language, 'imu', 'BMI270', [{ id: 'spi', label: 'SPI', protocol: 'SPI', logicVoltage: 3.3, direction: 'in', maxConnections: 1 }]) },
+      { id: 'temp', position: { x: 920, y: 240 }, block: block(language, 'temp', 'TMP117', [{ id: 'i2c', label: 'I2C', protocol: 'I2C', logicVoltage: 3.3, direction: 'bidirectional' }]) },
     ],
     edges: [edge('usb-ldo', 'usb', 'vbus', 'ldo', 'vin'), edge('ldo-mcu', 'ldo', 'vout', 'mcu', 'pwr'), edge('mcu-imu', 'mcu', 'spi', 'imu', 'spi'), edge('mcu-temp', 'mcu', 'i2c', 'temp', 'i2c')],
   }

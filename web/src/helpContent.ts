@@ -50,7 +50,9 @@ export const editorHelp: Record<Language, { title: string; sections: HelpSection
       ] },
       { id: 'connections', heading: 'Conexiones', items: [
         'Arrastra desde un puerto de salida o bidireccional hasta uno de entrada o bidireccional.',
-        'Los protocolos deben coincidir o un puerto debe admitir el protocolo principal del otro. En Propiedades o en la biblioteca, abre el puerto y añade protocolos compatibles (compatibleWith). Esto no comprueba los niveles eléctricos.',
+        'Los protocolos deben coincidir o un puerto debe admitir el protocolo principal del otro. En Propiedades o en la biblioteca, abre el puerto y añade protocolos compatibles (compatibleWith).',
+        'En Puertos, elige el nivel lógico de cada señal digital. En YAML usa un valor numérico en voltios, por ejemplo logicVoltage: 3.3. El símbolo «? V» indica un nivel sin definir.',
+        'Ambos extremos deben tener el mismo nivel lógico. Para unir 1.8 V con 3.3 V, usa un conversor de nivel con un puerto de cada voltaje. Sugar compara los valores declarados y no comprueba la tolerancia eléctrica del componente.',
         'Selecciona una línea y arrastra sus puntos para cambiar el recorrido. Sin ratón, añade la conexión en el panel YAML.',
       ] },
       { id: 'yaml', heading: 'YAML', items: [
@@ -84,7 +86,9 @@ export const editorHelp: Record<Language, { title: string; sections: HelpSection
       ] },
       { id: 'connections', heading: 'Connections', items: [
         'Drag from an output or bidirectional port to an input or bidirectional port.',
-        'Protocols must match or one port must allow the other’s main protocol. In Properties or the library, expand a port to add compatible protocols (compatibleWith). This does not check electrical levels.',
+        'Protocols must match or one port must allow the other’s main protocol. In Properties or the library, expand a port to add compatible protocols (compatibleWith).',
+        'In Ports, set the logic voltage for each digital signal. In YAML use a number in volts, for example logicVoltage: 3.3. A “? V” label indicates an unspecified voltage.',
+        'Both ends need the same logic voltage. To connect 1.8 V to 3.3 V, use a level shifter with a port at each voltage. Sugar compares declared levels and does not verify component tolerances.',
         'Select a line and drag its handles to change its route. Without a mouse, add the connection in the YAML panel.',
       ] },
       { id: 'yaml', heading: 'YAML', items: [
