@@ -78,7 +78,7 @@ onBeforeUnmount(stop)
 
 <template>
   <title v-if="warning">{{ label }} · {{ voltageText[language][status] }}</title>
-  <BaseEdge :id="id" :path="path" fill="none" :label="warning ? symbol(status) + ' ' + label : label" :label-style="{ fill: data?.labelColor || '#28241f' }" :label-x="labelPoint.x" :label-y="labelPoint.y - 18" :interaction-width="24" :style="edgeStyle" />
+  <BaseEdge :id="id" :path="path" fill="none" :label="warning ? symbol(status) + ' ' + label : label" :label-style="{ fill: data?.labelColor || '#111827' }" :label-x="labelPoint.x" :label-y="labelPoint.y - 18" :interaction-width="24" :style="edgeStyle" />
   <polygon v-if="targetArrow" :points="targetArrow" :fill="edgeStyle?.stroke || 'currentColor'" data-arrow-end="target" pointer-events="none" aria-hidden="true" />
   <polygon v-if="sourceArrow" :points="sourceArrow" :fill="edgeStyle?.stroke || 'currentColor'" data-arrow-end="source" pointer-events="none" aria-hidden="true" />
   <template v-if="data?.editable && selected">

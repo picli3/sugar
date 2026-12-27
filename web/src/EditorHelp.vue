@@ -22,7 +22,7 @@ const help = computed(() => editorHelp[props.language])
 
 <style scoped>
 .editor-help { display: grid; gap: 4px; padding: 4px 2px 16px; font-size: 13px; line-height: 1.5; }
-.editor-help h2 { font: 600 17px 'Space Grotesk', sans-serif; margin: 4px 0 6px; }
+.editor-help h2 { font: 600 17px 'Inter', sans-serif; margin: 4px 0 6px; }
 .editor-help h3 { font-weight: 700; margin: 12px 0 4px; }
 .editor-help ul { list-style: disc; padding-left: 18px; display: grid; gap: 4px; }
 .yaml-example { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 10px; overflow-x: auto; font-size: 12px; margin: 6px 0 0; }
