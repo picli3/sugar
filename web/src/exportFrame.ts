@@ -19,8 +19,8 @@ export function createExportFrame(element: HTMLElement) {
   Object.assign(brand.style, {
     position: 'absolute', right: '16px', bottom: '16px', zIndex: '10000',
     display: 'flex', alignItems: 'center', gap: '7px', opacity: '0.72',
-    color: getComputedStyle(element).getPropertyValue('--text').trim() || '#28241f',
-    fontFamily: '"Space Grotesk", sans-serif', fontSize: '17px',
+    color: getComputedStyle(element).getPropertyValue('--text').trim() || '#111827',
+    fontFamily: '"Inter", sans-serif', fontSize: '17px',
     fontWeight: '700', lineHeight: '24px', whiteSpace: 'nowrap',
   })
   const logo = document.createElement('img')

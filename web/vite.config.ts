@@ -11,7 +11,7 @@ export default defineConfig({
       dts: false,
       autoImport: false,
       components: false,
-      ui: { colors: { primary: 'orange', neutral: 'stone' } },
+      ui: { colors: { primary: 'blue', neutral: 'gray' } },
     }),
   ],
   server: { proxy: { '/api': 'http://localhost:3000' } },

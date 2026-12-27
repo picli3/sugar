@@ -3,7 +3,7 @@ import { supportsLogic } from '../logicVoltage.js'
 import sharp from 'sharp'
 import { documentLimits } from '../model.js'
 
-const ink = '#292520', accent = '#d64c0a', border = '#ded8d0'
+const ink = '#111827', accent = '#1d4ed8', border = '#d1d5db'
 const color = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value) ? value : null
 const coordinate = value => Number.isFinite(value) ? Math.max(-1e6, Math.min(1e6, value)) : 0
 export function escapeMarkup(value) {
@@ -30,7 +30,7 @@ function layout(node, graph) {
 }
 function hardware(node, image, detail) {
   const { height, block, ports, props, top } = node
-  const bg = color(block.color) || '#f3efe9'
+  const bg = color(block.color) || '#f3f4f6'
   const [r,g,b] = bg.match(/\w\w/g).map(v => parseInt(v, 16))
   const fg = r * .299 + g * .587 + b * .114 < 142 ? '#ffffff' : ink
   let svg = `<rect width="220" height="${height}" rx="12" fill="#fff" stroke="${border}" stroke-width="1.6"/>
@@ -38,7 +38,7 @@ function hardware(node, image, detail) {
   svg += image ? `<image x="10" y="10" width="32" height="32" xlink:href="${image}"/>` : cube(13,14,24,block.color ? fg : accent)
   svg += text(49,32,block.name,15,17,700,fg)
   if (!detail) return svg
-  svg += text(12,74,block.model || block.function,12,27,500,'#655d54')
+  svg += text(12,74,block.model || block.function,12,27,500,'#4b5563')
   props.forEach(([k,v],i) => {
     const y = 105 + i * 22
     svg += text(12,y,k,12,12) + text(208,y,typeof v === 'string' ? v : JSON.stringify(v),12,13,700,ink,'end')
@@ -67,7 +67,7 @@ function hardware(node, image, detail) {
 }
 function annotation({ annotation: a, width, height }, image, index) {
   if (a.kind === 'image') return image ? `<image width="${width}" height="${height}" xlink:href="${image}"/>` :
-    `<rect width="${width}" height="${height}" fill="#efeae3" rx="6"/>`
+    `<rect width="${width}" height="${height}" fill="#f4f5f7" rx="6"/>`
   const font = a.fontSize, limit = Math.max(1, Math.floor(width / (font * .58)))
   const anchor = a.align === 'center' ? 'middle' : a.align === 'right' ? 'end' : 'start'
   const x = anchor === 'middle' ? width / 2 : anchor === 'end' ? width : 0
@@ -158,8 +158,8 @@ export async function renderDiagram(doc, load) {
   const titleSize = Math.min(38, Math.floor(920 / Math.max(1, Array.from(doc.name).slice(0,44)
     .reduce((sum,c) => sum + (/[MW@]|[^\u0000-\u00ff]/.test(c) ? 1.1 : /[A-Z]/.test(c) ? .82 : .66), 0))))
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="630" font-family="DejaVu Sans, sans-serif">
-    <defs><pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="12" cy="12" r="1.35" fill="#ded8d0"/></pattern></defs>
-    <rect width="1200" height="630" fill="#faf9f6"/><rect y="104" width="1200" height="526" fill="url(#grid)"/>
+    <defs><pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="12" cy="12" r="1.35" fill="#d1d5db"/></pattern></defs>
+    <rect width="1200" height="630" fill="#ffffff"/><rect y="104" width="1200" height="526" fill="url(#grid)"/>
     <rect width="1200" height="104" fill="white"/><path d="M0 104H1200" stroke="${border}" stroke-width="2"/>
     ${text(45,66,doc.name,titleSize,44,700)}
     ${cube(1005,30,44)}${text(1061,64,'Sugar',32,5,700)}

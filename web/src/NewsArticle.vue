@@ -23,7 +23,7 @@ const link = computed(() => {
 </template>
 <style scoped>
 .news-article { overflow-wrap: anywhere; line-height: 1.65; font-size: 16px; }
-.news-article h2 { margin: 12px 0; font: 700 24px/1.2 'Space Grotesk'; }
+.news-article h2 { margin: 12px 0; font: 700 24px/1.2 'Inter'; }
 .news-article p { color: var(--muted); }
 .news-article img { width: 100%; max-height: 48dvh; object-fit: contain; border-radius: 12px; margin-top: 16px; }
 .news-body { white-space: pre-wrap; margin-block: 16px; }

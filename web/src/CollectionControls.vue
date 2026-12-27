@@ -21,8 +21,8 @@ function clear() { Object.assign(draft, emptyCollectionFilters()); emit('apply',
       </button>
     </form>
     <div class="collection-view-buttons" role="group" :aria-label="t('collectionView')">
-      <button type="button" class="secondary" :aria-pressed="mode === 'grid'" @click="emit('mode', 'grid')"><Squares2X2Icon class="ui-icon" aria-hidden="true" />{{ t('gridView') }}</button>
-      <button type="button" class="secondary" :aria-pressed="mode === 'list'" @click="emit('mode', 'list')"><ListBulletIcon class="ui-icon" aria-hidden="true" />{{ t('listView') }}</button>
+      <button type="button" class="secondary" :title="t('gridView')" :aria-pressed="mode === 'grid'" @click="emit('mode', 'grid')"><Squares2X2Icon class="ui-icon" aria-hidden="true" /><span class="view-label">{{ t('gridView') }}</span></button>
+      <button type="button" class="secondary" :title="t('listView')" :aria-pressed="mode === 'list'" @click="emit('mode', 'list')"><ListBulletIcon class="ui-icon" aria-hidden="true" /><span class="view-label">{{ t('listView') }}</span></button>
     </div>
     <details v-if="searchLabel || mode === 'list'" class="collection-advanced">
       <summary>{{ t(advancedActive ? 'advancedFiltersActive' : 'advancedFilters') }}</summary>

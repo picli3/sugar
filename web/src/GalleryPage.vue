@@ -294,7 +294,7 @@ async function copy(image: GalleryImage) {
   overscroll-behavior: contain;
 }
 .gallery-dialog::backdrop { background: #000a; }
-.gallery-dialog h2 { font: 600 20px 'Space Grotesk'; overflow-wrap: anywhere; }
+.gallery-dialog h2 { font: 600 20px 'Inter'; overflow-wrap: anywhere; }
 .gallery-dialog > img { width: 100%; max-height: 56dvh; object-fit: contain; margin: 16px 0; background: var(--surface2); border-radius: 10px; }
 .gallery-address { margin-top: 12px; }
 .gallery-address input { flex: 1; }

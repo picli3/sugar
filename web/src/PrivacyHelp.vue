@@ -31,8 +31,8 @@ const parts = (text: string) => text.split(/(https:\/\/[^\s)]*[^\s).,;]|[\w.+-]+
 <style scoped>
 .privacy-screen { min-height: 100%; overflow-y: auto; background: var(--bg); color: var(--text); padding: 32px 16px; }
 .privacy-card { max-width: 760px; margin: 0 auto; background: var(--surface); border: 1px solid var(--border); border-radius: 13px; padding: 28px; line-height: 1.55; }
-.privacy-card h1 { margin: 16px 0 10px; font: 600 30px/1.2 'Space Grotesk', sans-serif; }
-.privacy-card h2 { margin: 28px 0 8px; font: 600 19px/1.3 'Space Grotesk', sans-serif; }
+.privacy-card h1 { margin: 16px 0 10px; font: 600 30px/1.2 'Inter', sans-serif; }
+.privacy-card h2 { margin: 28px 0 8px; font: 600 19px/1.3 'Inter', sans-serif; }
 .privacy-card p { margin: 0 0 8px; }
 .privacy-status { border-left: 3px solid var(--accent); padding: 8px 12px; background: var(--surface2); border-radius: 6px; }
 .privacy-card nav { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 12px 0; font-size: 13px; }
