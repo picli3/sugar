@@ -1,0 +1,1455 @@
+[
+  {
+    "id": "4e13c103-a3b0-4d14-bc2a-8cc6fd14a3bd",
+    "model": "ADS1115",
+    "version": 2,
+    "sha256": "0a2a105285e680b8997646469393606a619058c3f28e1fe35851cd940f7529ee",
+    "source": "https://www.ti.com/lit/ds/symlink/ads1115.pdf",
+    "note": "El bus y las salidas de drenador abierto dependen de las resistencias de polarización. Comprobar también la alimentación y los límites de cada pin.",
+    "ports": {
+      "supply": {
+        "voltageRange": {
+          "min": 2,
+          "max": 5.5
+        }
+      }
+    }
+  },
+  {
+    "id": "bb8f0c81-c0c1-478b-9037-40b144f56a13",
+    "model": "ADXL345",
+    "version": 3,
+    "sha256": "bd7ac0853d1132d33670a6c47c860b4ff251d06110e2f669655e3507536d833c",
+    "source": "https://www.analog.com/media/en/technical-documentation/data-sheets/ADXL345.pdf",
+    "note": "VDDIO fija el nivel de la interfaz independientemente de la alimentación principal. Revisar también las resistencias de I²C. VDD I/O entre 1,7 V y VS. Comprobar manualmente el límite relativo.",
+    "ports": {
+      "power": {
+        "voltageRange": {
+          "min": 2,
+          "max": 3.6
+        }
+      },
+      "vddio": {
+        "label": "VDDIO",
+        "protocol": "POWER",
+        "direction": "in"
+      },
+      "i2c": {
+        "logicVoltageFrom": "vddio"
+      },
+      "spi": {
+        "logicVoltageFrom": "vddio"
+      },
+      "int1": {
+        "logicVoltageFrom": "vddio"
+      },
+      "int2": {
+        "logicVoltageFrom": "vddio"
+      }
+    }
+  },
+  {
+    "id": "2747635f-13cd-4c08-ae4a-8e3cff072320",
+    "model": "CH340C",
+    "version": 2,
+    "sha256": "3fb81e8b598a9d741bb1c9fda0db9fa111f8998bf0125eaabdd435bfed86ed56",
+    "source": "https://www.wch-ic.com/downloads/CH340DS1_PDF.html",
+    "note": "Admite alimentación a 3,3 o 5 V. Identificar la configuración de VCC y V3.",
+    "ports": {
+      "uart": {
+        "logicVoltageFrom": "power"
+      },
+      "rts": {
+        "logicVoltageFrom": "power"
+      },
+      "cts": {
+        "logicVoltageFrom": "power"
+      },
+      "dtr": {
+        "logicVoltageFrom": "power"
+      }
+    }
+  },
+  {
+    "id": "ebc3236c-1294-41dc-8da9-8cab72b61306",
+    "model": "CH340G",
+    "version": 2,
+    "sha256": "1f068333cdbf2eea15a0bf723ccfe1cee1b1b5a9988781f07debe129b9d85c40",
+    "source": "https://www.wch-ic.com/downloads/CH340DS1_PDF.html",
+    "note": "Admite alimentación a 3,3 o 5 V. Identificar la configuración de VCC y V3.",
+    "ports": {
+      "uart": {
+        "logicVoltageFrom": "power"
+      },
+      "rts": {
+        "logicVoltageFrom": "power"
+      },
+      "cts": {
+        "logicVoltageFrom": "power"
+      },
+      "dtr": {
+        "logicVoltageFrom": "power"
+      }
+    }
+  },
+  {
+    "id": "f2347d42-77ed-4657-ba6f-05f4eeb4d79c",
+    "model": "CP2102N (QFN28)",
+    "version": 3,
+    "sha256": "c2f114edc14e21efbfccfb3be911a1fe25504033a854209419a9841ec22171d4",
+    "source": "https://www.silabs.com/documents/public/data-sheets/cp2102n-datasheet.pdf",
+    "note": "QFN28 usa VDD para UART y GPIO. VIO solo existe en QFN24. Se conserva vio como NC por compatibilidad. No cablear. Verificar REGIN y VBUS por separado.",
+    "ports": {
+      "power": {
+        "voltageRange": {
+          "min": 3,
+          "max": 3.6
+        }
+      },
+      "uart": {
+        "logicVoltageFrom": "power"
+      },
+      "rts": {
+        "logicVoltageFrom": "power"
+      },
+      "cts": {
+        "logicVoltageFrom": "power"
+      },
+      "dtr": {
+        "logicVoltageFrom": "power"
+      },
+      "rst": {
+        "logicVoltageFrom": "power"
+      },
+      "gpio0": {
+        "logicVoltageFrom": "power"
+      },
+      "vio": {
+        "label": "NC · sin VIO (QFN28)"
+      }
+    },
+    "properties": {
+      "Niveles de interfaz": "UART y GPIO referidos a VDD en QFN28. No conectar VIO. Implementar la detección VBUS según la ficha."
+    }
+  },
+  {
+    "id": "11b9f8b2-dd25-4755-a0fe-98a860db3a55",
+    "model": "DS3234",
+    "version": 3,
+    "sha256": "4c280926ff4c0c4f7af687b5ef22040ec5f490504a69231e9ed374f2bc5e6923",
+    "source": "https://www.analog.com/media/en/technical-documentation/data-sheets/ds3234.pdf",
+    "note": "SPI sigue a VCC. Las salidas de drenador abierto necesitan comprobar sus resistencias.",
+    "ports": {
+      "power": {
+        "voltageRange": {
+          "min": 2,
+          "max": 5.5
+        }
+      },
+      "spi": {
+        "logicVoltageFrom": "power"
+      }
+    }
+  },
+  {
+    "id": "2921a641-293a-41a2-9973-a41731c98dc6",
+    "model": "Espressif ESP32-C3-MINI-1-N4",
+    "version": 2,
+    "sha256": "6e0ebaaa463746b3db7dcaa1c7335f5a17be5d4411531f6f6c6e1e6bd86040e7",
+    "source": "https://www.espressif.com/sites/default/files/documentation/esp32-c3-mini-1_datasheet_en.pdf",
+    "note": "El dominio digital estándar es de 3,3 V nominales. La ficha refiere los umbrales de entrada y salida a ese dominio.",
+    "ports": {
+      "power": {
+        "voltageRange": {
+          "min": 3,
+          "max": 3.6
+        }
+      },
+      "i2c": {
+        "logicVoltageFrom": "power"
+      },
+      "spi": {
+        "logicVoltageFrom": "power"
+      },
+      "uart": {
+        "logicVoltageFrom": "power"
+      },
+      "i2s": {
+        "logicVoltageFrom": "power"
+      },
+      "gpio": {
+        "logicVoltageFrom": "power"
+      },
+      "pwm": {
+        "logicVoltageFrom": "power"
+      },
+      "en": {
+        "logicVoltageFrom": "power"
+      }
+    }
+  },
+  {
+    "id": "0a11d9b6-681d-42ef-8246-ae640a5af008",
+    "model": "ESP32-H2-WROOM-02C",
+    "version": 5,
+    "sha256": "f5bcdbfc5f203e2924531a54e3791510c08889a0ab90f4c2dbbd67fb9034230e",
+    "source": "https://documentation.espressif.com/esp32-h2-wroom-02c_datasheet_en.html",
+    "note": "El dominio digital estándar es de 3,3 V nominales. La ficha refiere los umbrales de entrada y salida a ese dominio.",
+    "ports": {
+      "power": {
+        "voltageRange": {
+          "min": 3,
+          "max": 3.6
+        }
+      },
+      "i2c": {
+        "logicVoltageFrom": "power"
+      },
+      "spi": {
+        "logicVoltageFrom": "power"
+      },
+      "uart": {
+        "logicVoltageFrom": "power"
+      },
+      "gpio": {
+        "logicVoltageFrom": "power"
+      }
+    }
+  },
+  {
+    "id": "c2101dd9-1505-44bc-af4c-6280dc02f19e",
+    "model": "ESP32-H2-WROOM-03",
+    "version": 5,
+    "sha256": "5bc3b8bd6280442c8e0eff00d5b61bed12bfdac1d19c026dcb389ae7b9fee0c3",
+    "source": "https://www.espressif.com/sites/default/files/documentation/esp32-h2-wroom-03_datasheet_en.pdf",
+    "note": "El dominio digital estándar es de 3,3 V nominales. La ficha refiere los umbrales de entrada y salida a ese dominio.",
+    "ports": {
+      "power": {
+        "voltageRange": {
+          "min": 3,
+          "max": 3.6
+        }
+      },
+      "i2c": {
+        "logicVoltageFrom": "power"
+      },
+      "spi": {
+        "logicVoltageFrom": "power"
+      },
+      "uart": {
+        "logicVoltageFrom": "power"
+      },
+      "gpio": {
+        "logicVoltageFrom": "power"
+      }
+    }
+  },
+  {
+    "id": "b956db87-81bc-4a7c-b1de-2836d4c3d5cf",
+    "model": "ESP32-H2-WROOM-07",
+    "version": 5,
+    "sha256": "d000f7dabc948092073698086270645a070ac6bbc56c19715aff1a74a56742ad",
+    "source": "https://www.espressif.com/sites/default/files/documentation/esp32-h2-wroom-07_datasheet_en.pdf",
+    "note": "El dominio digital estándar es de 3,3 V nominales. La ficha refiere los umbrales de entrada y salida a ese dominio.",
+    "ports": {
+      "power": {
+        "voltageRange": {
+          "min": 3,
+          "max": 3.6
+        }
+      },
+      "i2c": {
+        "logicVoltageFrom": "power"
+      },
+      "spi": {
+        "logicVoltageFrom": "power"
+      },
+      "uart": {
+        "logicVoltageFrom": "power"
+      },
+      "gpio": {
+        "logicVoltageFrom": "power"
+      }
+    }
+  },
+  {
+    "id": "c679e603-e36c-464a-a6f9-c241c06d3ab0",
+    "model": "FT231X",
+    "version": 2,
+    "sha256": "f1d741b62544dc1d1ef2d6854fc0b2ae2fa0afee5d653c7a0c939f1209e01c5d",
+    "source": "https://ftdichip.com/wp-content/uploads/2026/12/DS_FT231X.pdf",
+    "note": "VCCIO se configura externamente. Verificar también los pines de control de la variante.",
+    "ports": {
+      "uart": {
+        "logicVoltageFrom": "vccio"
+      },
+      "rts": {
+        "logicVoltageFrom": "vccio"
+      },
+      "cts": {
+        "logicVoltageFrom": "vccio"
+      },
+      "dtr": {
+        "logicVoltageFrom": "vccio"
+      },
+      "cbus0": {
+        "logicVoltageFrom": "vccio"
+      },
+      "vccio": {
+        "voltageRange": {
+          "min": 1.8,
+          "max": 3.3
+        }
+      }
+    }
+  },
+  {
+    "id": "b0d89d2c-b52b-4866-85ab-4343a29bf6be",
+    "model": "FT232RL",
+    "version": 2,
+    "sha256": "1818354b843f9eebcbcd132780089a97cf531e0308d4928024160e59009ecf78",
+    "source": "https://media.distrelec.com/Web/Downloads/_t/ds/FTDI_Chip_FT232RL_eng_tds.pdf",
+    "note": "VCCIO se configura externamente. Verificar también los pines de control de la variante.",
+    "ports": {
+      "uart": {
+        "logicVoltageFrom": "vccio"
+      },
+      "rts": {
+        "logicVoltageFrom": "vccio"
+      },
+      "cts": {
+        "logicVoltageFrom": "vccio"
+      },
+      "dtr": {
+        "logicVoltageFrom": "vccio"
+      },
+      "vccio": {
+        "voltageRange": {
+          "min": 1.8,
+          "max": 5.25
+        }
+      }
+    }
+  },
+  {
+    "id": "62b00b49-e691-4bfd-8d27-f68c6f481ec0",
+    "model": "HDC3020",
+    "version": 3,
+    "sha256": "adf2eeb1dfabdb4c3c2777e66f018464425058cfe09564a4c235123acbd9eaa7",
+    "source": "https://www.ti.com/lit/ds/symlink/hdc3020.pdf",
+    "note": "Revisar VDD, las resistencias del bus y las entradas de dirección. ALERT depende de la alimentación.",
+    "ports": {
+      "power": {
+        "voltageRange": {
+          "min": 1.62,
+          "max": 5.5
+        }
+      }
+    }
+  },
+  {
+    "id": "f24e84ab-7df3-4f9a-9303-3326c73a528d",
+    "model": "INA219",
+    "version": 2,
+    "sha256": "2b60cb561ee0955d809a0f2104cc3eb183f865588d3716e9e13824e9d7ffacd7",
+    "source": "https://www.ti.com/lit/ds/symlink/ina219.pdf",
+    "note": "El bus y las salidas de drenador abierto dependen de las resistencias de polarización. Comprobar también la alimentación y los límites de cada pin.",
+    "ports": {
+      "supply": {
+        "voltageRange": {
+          "min": 3,
+          "max": 5.5
+        }
+      }
+    }
+  },
+  {
+    "id": "2f9d97a5-550e-48b7-b6b1-64a773f1b1ff",
+    "model": "INA226",
+    "version": 2,
+    "sha256": "369309dceab4f45f4773a34c8e7412df0d281bd70533391bdf091f83659b5f7f",
+    "source": "https://www.ti.com/lit/ds/symlink/ina226.pdf",
+    "note": "El bus y las salidas de drenador abierto dependen de las resistencias de polarización. Comprobar también la alimentación y los límites de cada pin.",
+    "ports": {
+      "supply": {
+        "voltageRange": {
+          "min": 2.7,
+          "max": 5.5
+        }
+      }
+    }
+  },
+  {
+    "id": "ba92259b-c495-4abc-9b38-11d5ab8a027f",
+    "model": "INA228",
+    "version": 2,
+    "sha256": "7ad163f07f2cf9d89b507c3fbd2536e9819fdd14278fced52faa3a51f0604b5e",
+    "source": "https://www.ti.com/lit/ds/symlink/ina228.pdf",
+    "note": "El bus y las salidas de drenador abierto dependen de las resistencias de polarización. Comprobar también la alimentación y los límites de cada pin.",
+    "ports": {
+      "supply": {
+        "voltageRange": {
+          "min": 2.7,
+          "max": 5.5
+        }
+      }
+    }
+  },
+  {
+    "id": "2a657db4-fa01-466a-bfa4-e917564b3e96",
+    "model": "INA3221",
+    "version": 2,
+    "sha256": "3e22d10fd7bdc724b6e5e7a17cbf37f908f971825adce14181b8c47aaade66c7",
+    "source": "https://www.ti.com/lit/ds/symlink/ina3221.pdf",
+    "note": "El bus y las salidas de drenador abierto dependen de las resistencias de polarización. Comprobar también la alimentación y los límites de cada pin.",
+    "ports": {
+      "supply": {
+        "voltageRange": {
+          "min": 2.7,
+          "max": 5.5
+        }
+      }
+    }
+  },
+  {
+    "id": "5bae483a-1abc-419c-b103-ba13d4ea6505",
+    "model": "LIS3DH",
+    "version": 3,
+    "sha256": "8e51d135c1f4ebc38b85fbcbbff178428d0e013610e973e4c162397e8bd9f844",
+    "source": "https://www.st.com/resource/en/datasheet/lis3dh.pdf",
+    "note": "VDDIO fija el nivel de la interfaz independientemente de la alimentación principal. Revisar también las resistencias de I²C. VDD_IO entre 1,71 V y VDD + 0,1 V. Comprobar manualmente el límite relativo.",
+    "ports": {
+      "power": {
+        "voltageRange": {
+          "min": 1.71,
+          "max": 3.6
+        }
+      },
+      "vddio": {
+        "label": "VDDIO",
+        "protocol": "POWER",
+        "direction": "in"
+      },
+      "i2c": {
+        "logicVoltageFrom": "vddio"
+      },
+      "spi": {
+        "logicVoltageFrom": "vddio"
+      },
+      "int1": {
+        "logicVoltageFrom": "vddio"
+      },
+      "int2": {
+        "logicVoltageFrom": "vddio"
+      }
+    }
+  },
+  {
+    "id": "227f75f0-5428-4dff-8362-8d40625ed462",
+    "model": "LP5907-3.3",
+    "version": 2,
+    "sha256": "6dce0e779edf5b78d873d172ce47c0dbe8ef533a1fac70a8d6a2000e3381ca29",
+    "source": "https://www.ti.com/lit/ds/symlink/lp5907.pdf",
+    "note": "Salida nominal en regulación. Verificar margen VIN − VOUT, carga y caída del LDO. EN tiene umbrales de activación. El voltaje de salida del regulador no determina el de la señal de control.",
+    "ports": {
+      "vin": {
+        "voltageRange": {
+          "min": 2.2,
+          "max": 5.5
+        }
+      },
+      "vout": {
+        "voltage": 3.3
+      },
+      "en": {
+        "electrical": {
+          "vihMin": 1.2,
+          "vilMax": 0.4
+        }
+      }
+    }
+  },
+  {
+    "id": "23e8cf09-424f-4f0c-93aa-7fdd8570424b",
+    "model": "MAX3232E",
+    "version": 2,
+    "sha256": "9a0357f74b2f5567362e9ee14c79a9f60853dc050731924d47437f8ee41a43ba",
+    "source": "https://www.ti.com/lit/ds/symlink/max3232e.pdf",
+    "note": "La alimentación del lado lógico es variable. Seleccionar el nivel de la interfaz según el circuito.",
+    "ports": {
+      "power": {
+        "voltageRange": {
+          "min": 3,
+          "max": 5.5
+        }
+      },
+      "logic1": {
+        "logicVoltageFrom": "power"
+      },
+      "logic2": {
+        "logicVoltageFrom": "power"
+      }
+    }
+  },
+  {
+    "id": "b2c5ba4c-3b7b-4bcc-9a77-c9ff68c71560",
+    "model": "MCP1700-3302",
+    "version": 2,
+    "sha256": "5e4a51fdefc24316911f74c45e04af6c131a3e14505fb9e11f8d37e755ce3edc",
+    "source": "https://www.microchip.com/en-us/product/mcp1700",
+    "note": "Salida nominal en regulación. Verificar margen VIN − VOUT, carga y caída del LDO. ",
+    "ports": {
+      "vin": {
+        "voltageRange": {
+          "min": 2.3,
+          "max": 6
+        }
+      },
+      "vout": {
+        "voltage": 3.3
+      }
+    }
+  },
+  {
+    "id": "c70ebe4c-d4b1-4220-8fc1-a8f6a2cbfce3",
+    "model": "MCP1703A-5002",
+    "version": 2,
+    "sha256": "3b604ff14bcc63c8fc7cef3170fdf44dbbe56bf914537e5ecb44589b5118dfb9",
+    "source": "https://www.microchip.com/en-us/product/MCP1703a",
+    "note": "Salida nominal en regulación. Verificar margen VIN − VOUT, carga y caída del LDO. ",
+    "ports": {
+      "vin": {
+        "voltageRange": {
+          "min": 2.7,
+          "max": 16
+        }
+      },
+      "vout": {
+        "voltage": 5
+      }
+    }
+  },
+  {
+    "id": "9c974b52-89a1-4c3d-9792-24816f0ed40b",
+    "model": "MCP2221A",
+    "version": 2,
+    "sha256": "c4f7aba854b4388db9b1d5c01509a6959093685551ed01a75ce4576ff36c3926",
+    "source": "https://ww1.microchip.com/downloads/aemDocuments/documents/APID/ProductDocuments/DataSheets/MCP2221A-Data-Sheet-20005565E.pdf",
+    "note": "La alimentación del lado lógico es variable. Seleccionar el nivel de la interfaz según el circuito.",
+    "ports": {
+      "power": {
+        "voltageRange": {
+          "min": 3,
+          "max": 5.5
+        }
+      },
+      "uart": {
+        "logicVoltageFrom": "power"
+      },
+      "rst": {
+        "logicVoltageFrom": "power"
+      },
+      "gp0": {
+        "logicVoltageFrom": "power"
+      },
+      "gp1": {
+        "logicVoltageFrom": "power"
+      },
+      "gp2": {
+        "logicVoltageFrom": "power"
+      },
+      "gp3": {
+        "logicVoltageFrom": "power"
+      }
+    }
+  },
+  {
+    "id": "502f9728-e989-4b2d-b771-6c703654a354",
+    "model": "RAK3172",
+    "version": 3,
+    "sha256": "ef88f6a3ecd91947007b2548b847619193ada268423d70114e925d8dec76d5b6",
+    "source": "https://docs.rakwireless.com/product-categories/wisduo/rak3172-module/datasheet/",
+    "note": "Las E/S dependen de la alimentación del módulo. Un valor típico de alimentación no determina todo el intervalo de operación. Solo RAK3172 estándar. La variante F requiere otro mínimo.",
+    "ports": {
+      "power": {
+        "voltageRange": {
+          "min": 2,
+          "max": 3.6
+        }
+      },
+      "uart": {
+        "logicVoltageFrom": "power"
+      },
+      "rst": {
+        "logicVoltageFrom": "power"
+      },
+      "pa0": {
+        "logicVoltageFrom": "power"
+      },
+      "pb5": {
+        "logicVoltageFrom": "power"
+      }
+    }
+  },
+  {
+    "id": "62fe959b-f686-49cf-8970-593e7d290f64",
+    "model": "RFM95W",
+    "version": 3,
+    "sha256": "9b6d4033ed045e3ae76f5c3f7a3ae8e61a425f45d0938f55c32cd7b967f8e4de",
+    "source": "https://www.hoperf.com/uploads/RFM95W-V2.0_1695351437.pdf",
+    "note": "Las E/S dependen de la alimentación del módulo. Un valor típico de alimentación no determina todo el intervalo de operación. Revisar el rango específico para +20 dBm.",
+    "ports": {
+      "power": {
+        "voltageRange": {
+          "min": 1.8,
+          "max": 3.7
+        }
+      },
+      "spi": {
+        "logicVoltageFrom": "power"
+      },
+      "reset": {
+        "logicVoltageFrom": "power"
+      },
+      "dio0": {
+        "logicVoltageFrom": "power"
+      },
+      "dio1": {
+        "logicVoltageFrom": "power"
+      }
+    }
+  },
+  {
+    "id": "61dcd336-5deb-4069-ad6a-ca2f596c79f2",
+    "model": "RN2483",
+    "version": 3,
+    "sha256": "18e9348b1b97629f56701b8912865e620b5780421afd1ba1d5afb420ca5cd311",
+    "source": "https://ww1.microchip.com/downloads/en/devicedoc/50002346c.pdf",
+    "note": "Las E/S dependen de la alimentación del módulo. Un valor típico de alimentación no determina todo el intervalo de operación.",
+    "ports": {
+      "power": {
+        "voltageRange": {
+          "min": 2.1,
+          "max": 3.6
+        }
+      },
+      "uart": {
+        "logicVoltageFrom": "power"
+      },
+      "reset": {
+        "logicVoltageFrom": "power"
+      },
+      "gpio0": {
+        "logicVoltageFrom": "power"
+      }
+    }
+  },
+  {
+    "id": "21fecc27-4898-4a83-b992-ac120febe689",
+    "model": "RN2903",
+    "version": 3,
+    "sha256": "aada1b70252a88f1a33c0db2bdbb517b465fe818ba6657703c08fe756f5b2e06",
+    "source": "https://ww1.microchip.com/downloads/en/DeviceDoc/RN2903-Low-Power-Long-Range-LoRa-Technology-Transceiver-Module-DS50002390K.pdf",
+    "note": "Las E/S dependen de la alimentación del módulo. Un valor típico de alimentación no determina todo el intervalo de operación.",
+    "ports": {
+      "power": {
+        "voltageRange": {
+          "min": 2.1,
+          "max": 3.6
+        }
+      },
+      "uart": {
+        "logicVoltageFrom": "power"
+      },
+      "reset": {
+        "logicVoltageFrom": "power"
+      },
+      "gpio0": {
+        "logicVoltageFrom": "power"
+      }
+    }
+  },
+  {
+    "id": "26a4964b-f61b-4d7e-8472-2e2eba53721e",
+    "model": "RP2040",
+    "version": 4,
+    "sha256": "3c13608ffc6d96a1a178e66b7e1b421e2ff648b0730d8254ee32d86d842bc873",
+    "source": "https://datasheets.raspberrypi.com/rp2040/rp2040-datasheet.pdf",
+    "note": "IOVDD se fija en la placa. Comprobar la alimentación del banco correspondiente.",
+    "ports": {
+      "iovdd": {
+        "label": "IOVDD",
+        "protocol": "POWER",
+        "direction": "in",
+        "voltageRange": {
+          "min": 1.62,
+          "max": 3.63
+        }
+      },
+      "power": {
+        "voltageRange": {
+          "min": 1.62,
+          "max": 3.63
+        }
+      },
+      "i2c": {
+        "logicVoltageFrom": "iovdd"
+      },
+      "spi": {
+        "logicVoltageFrom": "iovdd"
+      },
+      "uart": {
+        "logicVoltageFrom": "iovdd"
+      },
+      "gpio": {
+        "logicVoltageFrom": "iovdd"
+      },
+      "swd": {
+        "logicVoltageFrom": "iovdd"
+      },
+      "pwm": {
+        "logicVoltageFrom": "iovdd"
+      }
+    }
+  },
+  {
+    "id": "5f85e861-a142-4281-9373-3b831e2403a8",
+    "model": "RP2350",
+    "version": 4,
+    "sha256": "97e53b82a40087e0a58ca632c5221f850bc7cee9b4d307e354a753ef1859af61",
+    "source": "https://datasheets.raspberrypi.com/rp2350/rp2350-datasheet.pdf",
+    "note": "IOVDD se fija en la placa. Comprobar la alimentación del banco correspondiente.",
+    "ports": {
+      "iovdd": {
+        "label": "IOVDD",
+        "protocol": "POWER",
+        "direction": "in",
+        "voltageRange": {
+          "min": 1.62,
+          "max": 3.63
+        }
+      },
+      "power": {
+        "voltageRange": {
+          "min": 2.7,
+          "max": 5.5
+        }
+      },
+      "i2c": {
+        "logicVoltageFrom": "iovdd"
+      },
+      "spi": {
+        "logicVoltageFrom": "iovdd"
+      },
+      "uart": {
+        "logicVoltageFrom": "iovdd"
+      },
+      "gpio": {
+        "logicVoltageFrom": "iovdd"
+      },
+      "swd": {
+        "logicVoltageFrom": "iovdd"
+      },
+      "pwm": {
+        "logicVoltageFrom": "iovdd"
+      }
+    }
+  },
+  {
+    "id": "5f20a25e-5934-4fc7-83e8-386d99f89b32",
+    "model": "RP2354",
+    "version": 4,
+    "sha256": "b158dc53fd4a5a29a1d5e255229b0a8e8ac178ad8ad88dc07e732cd425519a69",
+    "source": "https://datasheets.raspberrypi.com/rp2350/rp2350-datasheet.pdf",
+    "note": "IOVDD se fija en la placa. Comprobar la alimentación del banco correspondiente.",
+    "ports": {
+      "iovdd": {
+        "label": "IOVDD",
+        "protocol": "POWER",
+        "direction": "in",
+        "voltageRange": {
+          "min": 1.62,
+          "max": 3.63
+        }
+      },
+      "power": {
+        "voltageRange": {
+          "min": 2.7,
+          "max": 5.5
+        }
+      },
+      "i2c": {
+        "logicVoltageFrom": "iovdd"
+      },
+      "spi": {
+        "logicVoltageFrom": "iovdd"
+      },
+      "uart": {
+        "logicVoltageFrom": "iovdd"
+      },
+      "gpio": {
+        "logicVoltageFrom": "iovdd"
+      },
+      "swd": {
+        "logicVoltageFrom": "iovdd"
+      },
+      "pwm": {
+        "logicVoltageFrom": "iovdd"
+      }
+    }
+  },
+  {
+    "id": "607079ff-40cf-40af-8170-20ab12cb4d89",
+    "model": "SN65HVD230",
+    "version": 3,
+    "sha256": "954e4cb5af66781f7f78a0cf7f854eece15e8588bd1c768a920b84b9bf4dbf65",
+    "source": "https://www.ti.com/lit/ds/symlink/sn65hvd230.pdf",
+    "note": "En modo digital RS usa el dominio de 3,3 V. En modo de control de pendiente comprobar la resistencia a masa.",
+    "ports": {
+      "power": {
+        "voltageRange": {
+          "min": 3,
+          "max": 3.6
+        }
+      }
+    }
+  },
+  {
+    "id": "a766282f-e7d7-44f1-a0e3-61a104160d6a",
+    "model": "SN65HVD3082E",
+    "version": 3,
+    "sha256": "e228f3e68c9243ce837e129546c796be8a8a1d7e51d07f3c940cc9562bbffe3a",
+    "source": "https://www.ti.com/lit/ds/symlink/sn65hvd3082e.pdf",
+    "note": "La salida RO pertenece al dominio de 5 V. DE y /RE aceptan distintos niveles altos desde 2 V. Elegir el del controlador.",
+    "ports": {
+      "power": {
+        "voltageRange": {
+          "min": 4.5,
+          "max": 5.5
+        }
+      },
+      "de": {
+        "electrical": {
+          "vihMin": 2,
+          "vilMax": 0.8
+        }
+      },
+      "re": {
+        "electrical": {
+          "vihMin": 2,
+          "vilMax": 0.8
+        }
+      }
+    }
+  },
+  {
+    "id": "64412042-2d78-4ec5-a8f9-b81d4f67f921",
+    "model": "Texas Instruments SN74AUP1G17DBVR",
+    "version": 2,
+    "sha256": "2deb84409c975fa2c04e137045fa3e6be060ff3a0641357685317ad4f83a3162",
+    "source": "https://www.ti.com/lit/ds/symlink/sn74aup1g17.pdf",
+    "note": "La alimentación VCC de esta familia permite varios niveles de funcionamiento. A e InX admiten 0–3,6 V. Los umbrales varían con VCC. Se conserva la comparación nominal simple. Ver tabla de características eléctricas.",
+    "ports": {
+      "vcc": {
+        "voltageRange": {
+          "min": 0.8,
+          "max": 3.6
+        }
+      },
+      "a": {
+        "logicVoltageFrom": "vcc"
+      },
+      "y": {
+        "logicVoltageFrom": "vcc"
+      }
+    }
+  },
+  {
+    "id": "7e1f2177-767d-46fc-81fe-b01e379bb525",
+    "model": "Texas Instruments SN74AUP1G58DBVR",
+    "version": 2,
+    "sha256": "2165c1af12cb5aae3ede91be0fc9bd58f6268d40f2f52e341acd0044e574e06a",
+    "source": "https://www.ti.com/lit/ds/symlink/sn74aup1g58.pdf",
+    "note": "La alimentación VCC de esta familia permite varios niveles de funcionamiento. A e InX admiten 0–3,6 V. Los umbrales varían con VCC. Se conserva la comparación nominal simple. Ver tabla de características eléctricas.",
+    "ports": {
+      "vcc": {
+        "voltageRange": {
+          "min": 0.8,
+          "max": 3.6
+        }
+      },
+      "in0": {
+        "logicVoltageFrom": "vcc"
+      },
+      "in1": {
+        "logicVoltageFrom": "vcc"
+      },
+      "in2": {
+        "logicVoltageFrom": "vcc"
+      },
+      "y": {
+        "logicVoltageFrom": "vcc"
+      }
+    }
+  },
+  {
+    "id": "2f5896a6-0c41-41fe-8906-c17add20b09f",
+    "model": "STM32F103C8",
+    "version": 4,
+    "sha256": "81fe371f46df09b3c867e2ed1402c12b9b279c56ee39bcdb8fedc73603a512da",
+    "source": "https://www.st.com/resource/en/datasheet/stm32f103c8.pdf",
+    "note": "Los niveles de los pines dependen de la alimentación de E/S. Verificar el banco y VDD de la placa. La tolerancia a 5 V no implica que el pin entregue 5 V.",
+    "ports": {
+      "power": {
+        "voltageRange": {
+          "min": 2,
+          "max": 3.6
+        }
+      },
+      "i2c": {
+        "logicVoltageFrom": "power"
+      },
+      "spi": {
+        "logicVoltageFrom": "power"
+      },
+      "uart": {
+        "logicVoltageFrom": "power"
+      },
+      "gpio": {
+        "logicVoltageFrom": "power"
+      },
+      "swd": {
+        "logicVoltageFrom": "power"
+      }
+    }
+  },
+  {
+    "id": "d17b888f-0df0-47dd-9013-db28bf5bf9b1",
+    "model": "STM32F401CC",
+    "version": 4,
+    "sha256": "c52e10631d874d17a1f7c02054cc16f11e7dfb7e30c90aa57baafe19896d1d98",
+    "source": "https://www.st.com/resource/en/datasheet/stm32f401cc.pdf",
+    "note": "Los niveles de los pines dependen de la alimentación de E/S. Verificar el banco y VDD de la placa. La tolerancia a 5 V no implica que el pin entregue 5 V. Se usa el rango con supervisor activo. No se presupone PDR_ON en 48 pines.",
+    "ports": {
+      "power": {
+        "voltageRange": {
+          "min": 1.8,
+          "max": 3.6
+        }
+      },
+      "i2c": {
+        "logicVoltageFrom": "power"
+      },
+      "spi": {
+        "logicVoltageFrom": "power"
+      },
+      "uart": {
+        "logicVoltageFrom": "power"
+      },
+      "gpio": {
+        "logicVoltageFrom": "power"
+      },
+      "swd": {
+        "logicVoltageFrom": "power"
+      }
+    }
+  },
+  {
+    "id": "8f349cbc-2abe-4bf9-8385-6d910402768f",
+    "model": "STM32F407VG",
+    "version": 4,
+    "sha256": "184ee937d240f4f84d0dd3827cc22bbda7e99d104a480bdf6e1666f0d384d676",
+    "source": "https://www.st.com/resource/en/datasheet/stm32f407vg.pdf",
+    "note": "Los niveles de los pines dependen de la alimentación de E/S. Verificar el banco y VDD de la placa. La tolerancia a 5 V no implica que el pin entregue 5 V.",
+    "ports": {
+      "power": {
+        "voltageRange": {
+          "min": 1.8,
+          "max": 3.6
+        }
+      },
+      "i2c": {
+        "logicVoltageFrom": "power"
+      },
+      "spi": {
+        "logicVoltageFrom": "power"
+      },
+      "uart": {
+        "logicVoltageFrom": "power"
+      },
+      "gpio": {
+        "logicVoltageFrom": "power"
+      },
+      "swd": {
+        "logicVoltageFrom": "power"
+      }
+    }
+  },
+  {
+    "id": "a8d93ad9-207b-4ea7-88c8-50cccccced11",
+    "model": "STM32F411CE",
+    "version": 4,
+    "sha256": "2256130c93a9562e7675a0afd8093c06ea4c8b128e9c30b5bdba9e7fc6e79304",
+    "source": "https://www.st.com/resource/en/datasheet/stm32f411cc.pdf",
+    "note": "Los niveles de los pines dependen de la alimentación de E/S. Verificar el banco y VDD de la placa. La tolerancia a 5 V no implica que el pin entregue 5 V. Se usa el rango con supervisor activo. No se presupone PDR_ON en 48 pines.",
+    "ports": {
+      "power": {
+        "voltageRange": {
+          "min": 1.8,
+          "max": 3.6
+        }
+      },
+      "i2c": {
+        "logicVoltageFrom": "power"
+      },
+      "spi": {
+        "logicVoltageFrom": "power"
+      },
+      "uart": {
+        "logicVoltageFrom": "power"
+      },
+      "gpio": {
+        "logicVoltageFrom": "power"
+      },
+      "swd": {
+        "logicVoltageFrom": "power"
+      }
+    }
+  },
+  {
+    "id": "d7e81e47-3a8e-4864-9df2-a7b22a06740c",
+    "model": "STM32G031K8",
+    "version": 4,
+    "sha256": "395bbaea5fc9f3bc5227d52d330f86e2b43bad57d99106f9328c761a3f8a8053",
+    "source": "https://www.st.com/resource/en/datasheet/stm32g031k8.pdf",
+    "note": "Los niveles de los pines dependen de la alimentación de E/S. Verificar el banco y VDD de la placa. La tolerancia a 5 V no implica que el pin entregue 5 V. Se usa el rango de alimentación de la sección de funcionamiento normal.",
+    "ports": {
+      "power": {
+        "voltageRange": {
+          "min": 1.7,
+          "max": 3.6
+        }
+      },
+      "i2c": {
+        "logicVoltageFrom": "power"
+      },
+      "spi": {
+        "logicVoltageFrom": "power"
+      },
+      "uart": {
+        "logicVoltageFrom": "power"
+      },
+      "gpio": {
+        "logicVoltageFrom": "power"
+      },
+      "swd": {
+        "logicVoltageFrom": "power"
+      }
+    }
+  },
+  {
+    "id": "b10974bf-6700-489d-bfe6-3207e3335777",
+    "model": "STM32G431CB",
+    "version": 4,
+    "sha256": "38db74b8c289e4fe9f5c807d1ecc13c43a890c180fb6a94719e19396ba3f524b",
+    "source": "https://www.st.com/resource/en/datasheet/stm32g431cb.pdf",
+    "note": "Los niveles de los pines dependen de la alimentación de E/S. Verificar el banco y VDD de la placa. La tolerancia a 5 V no implica que el pin entregue 5 V. Se usa el rango de alimentación de la sección de funcionamiento normal.",
+    "ports": {
+      "power": {
+        "voltageRange": {
+          "min": 1.71,
+          "max": 3.6
+        }
+      },
+      "i2c": {
+        "logicVoltageFrom": "power"
+      },
+      "spi": {
+        "logicVoltageFrom": "power"
+      },
+      "uart": {
+        "logicVoltageFrom": "power"
+      },
+      "gpio": {
+        "logicVoltageFrom": "power"
+      },
+      "swd": {
+        "logicVoltageFrom": "power"
+      }
+    }
+  },
+  {
+    "id": "912ff632-0769-4112-b87a-d4919f712f17",
+    "model": "STM32H743VI",
+    "version": 4,
+    "sha256": "020091c72ae4b88224417772975a4e0d76ffb38c2bb77766abd074084f2264d2",
+    "source": "https://www.st.com/resource/en/datasheet/stm32h743vi.pdf",
+    "note": "Los niveles de los pines dependen de la alimentación de E/S. Verificar el banco y VDD de la placa. La tolerancia a 5 V no implica que el pin entregue 5 V. El LQFP100 no expone PDR_ON. Mínimo de 1,71 V.",
+    "ports": {
+      "power": {
+        "voltageRange": {
+          "min": 1.71,
+          "max": 3.6
+        }
+      }
+    }
+  },
+  {
+    "id": "ba6bcae7-0883-4b18-b04a-16cb88c43a2b",
+    "model": "STM32L476RG",
+    "version": 4,
+    "sha256": "d3218d3ea7e7cace53f598b94c94dc47b6d9d6b6780345044f0cbb49c8364afc",
+    "source": "https://www.st.com/resource/en/datasheet/stm32l476rg.pdf",
+    "note": "Los niveles de los pines dependen de la alimentación de E/S. Verificar el banco y VDD de la placa. La tolerancia a 5 V no implica que el pin entregue 5 V.",
+    "ports": {
+      "power": {
+        "voltageRange": {
+          "min": 1.71,
+          "max": 3.6
+        }
+      }
+    }
+  },
+  {
+    "id": "d01f1468-c9f5-415c-80a9-3c145e021baa",
+    "model": "STM32WB55RG",
+    "version": 4,
+    "sha256": "3da94bf0a9bb327c8eeb89660a9d568223bd28d258f5f150d9d868e6968adef2",
+    "source": "https://www.st.com/resource/en/datasheet/stm32wb55rg.pdf",
+    "note": "Los niveles de los pines dependen de la alimentación de E/S. Verificar el banco y VDD de la placa. La tolerancia a 5 V no implica que el pin entregue 5 V.",
+    "ports": {
+      "power": {
+        "voltageRange": {
+          "min": 1.71,
+          "max": 3.6
+        }
+      },
+      "i2c": {
+        "logicVoltageFrom": "power"
+      },
+      "spi": {
+        "logicVoltageFrom": "power"
+      },
+      "uart": {
+        "logicVoltageFrom": "power"
+      },
+      "gpio": {
+        "logicVoltageFrom": "power"
+      },
+      "swd": {
+        "logicVoltageFrom": "power"
+      }
+    }
+  },
+  {
+    "id": "011b08ea-7cc8-49d5-81a2-3ee36da755b4",
+    "model": "BME280",
+    "version": 1,
+    "sha256": "1a3d98d76150e7e70759bcc4677378d3f63a96a71b0229dd3bc9d5ac44b71a00",
+    "source": "https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf",
+    "note": "VDDIO fija el nivel de la interfaz independientemente de la alimentación principal. Revisar también las resistencias de I²C.",
+    "ports": {
+      "power": {
+        "voltageRange": {
+          "min": 1.71,
+          "max": 3.6
+        }
+      },
+      "vddio": {
+        "label": "VDDIO",
+        "protocol": "POWER",
+        "direction": "in",
+        "voltageRange": {
+          "min": 1.2,
+          "max": 3.6
+        }
+      },
+      "i2c": {
+        "logicVoltageFrom": "vddio"
+      }
+    }
+  },
+  {
+    "id": "42143b36-2662-484d-b315-a239e0954625",
+    "model": "TCAN1042V-Q1",
+    "version": 2,
+    "sha256": "3b42aecc0e177a2670979f0fb08f5020d0f87bfe8958966d839ea5a02cef2003",
+    "source": "https://www.ti.com/lit/ds/symlink/tcan1042gv-q1.pdf",
+    "note": "El pin VIO de la variante V determina la referencia de STB. CAN-LOGIC no admite referencia dinámica en esta fase.",
+    "ports": {
+      "power": {
+        "voltageRange": {
+          "min": 4.5,
+          "max": 5.5
+        }
+      },
+      "vio": {
+        "voltageRange": {
+          "min": 3,
+          "max": 5.5
+        }
+      },
+      "stb": {
+        "logicVoltageFrom": "vio"
+      }
+    }
+  },
+  {
+    "id": "470c6f45-42ba-45fd-85d7-1372b536eac9",
+    "model": "THVD1450",
+    "version": 2,
+    "sha256": "bd4d8f983a48e233ffdd8ceb8b506f88bc9d9974dc0aedc1caf6888de0466e15",
+    "source": "https://www.ti.com/lit/ds/symlink/thvd1450.pdf",
+    "note": "La alimentación del lado lógico es variable. Seleccionar el nivel de la interfaz según el circuito.",
+    "ports": {
+      "power": {
+        "voltageRange": {
+          "min": 3,
+          "max": 5.5
+        }
+      },
+      "de": {
+        "electrical": {
+          "vihMin": 2,
+          "vilMax": 0.8
+        }
+      },
+      "re": {
+        "electrical": {
+          "vihMin": 2,
+          "vilMax": 0.8
+        }
+      },
+      "logic1": {
+        "logicVoltageFrom": "power"
+      }
+    }
+  },
+  {
+    "id": "a216cc94-a08a-4ef8-be39-77715de0f3c8",
+    "model": "TLV75533P",
+    "version": 2,
+    "sha256": "c0779f7a30a79cd7a9cedd8d808aa155f397d7173d8654773bd5eaa1eaaeacc6",
+    "source": "https://www.ti.com/lit/ds/symlink/tlv755p.pdf",
+    "note": "Salida nominal en regulación. Verificar margen VIN − VOUT, carga y caída del LDO. EN tiene umbrales de activación. El voltaje de salida del regulador no determina el de la señal de control.",
+    "ports": {
+      "vin": {
+        "voltageRange": {
+          "min": 1.45,
+          "max": 5.5
+        }
+      },
+      "vout": {
+        "voltage": 3.3
+      },
+      "en": {
+        "electrical": {
+          "vihMin": 1,
+          "vilMax": 0.3
+        }
+      }
+    }
+  },
+  {
+    "id": "4a911cd3-9f3f-4e19-b37e-53cb45b7c682",
+    "model": "TMP117",
+    "version": 3,
+    "sha256": "ebb518a101e9eca5bc471e47a7d1fa5a3884af1b875586cb05cb384b0a9f6f55",
+    "source": "https://www.ti.com/lit/ds/symlink/tmp117.pdf",
+    "note": "El bus y las salidas de drenador abierto dependen de las resistencias de polarización. Comprobar también la alimentación y los límites de cada pin.",
+    "ports": {
+      "power": {
+        "voltageRange": {
+          "min": 1.8,
+          "max": 5.5
+        }
+      }
+    }
+  },
+  {
+    "id": "b3560496-8e1d-4fa3-b671-c165ae790b89",
+    "model": "TI TPL5110DDCT",
+    "version": 6,
+    "sha256": "3da76d76f391922d08d9fcc5cc9ed623c35ecb93a69edba95735fb4e2dc9f410",
+    "source": "https://datasheet.lcsc.com/lcsc/2410121528_TI-TPL5110DDCT_C125830.pdf",
+    "note": "Los umbrales de DONE y selección de modo son relativos a VDD. DRV controla una compuerta externa. No se modela como fuente de potencia.",
+    "ports": {
+      "vdd": {
+        "voltageRange": {
+          "min": 1.8,
+          "max": 5.5
+        }
+      },
+      "done": {
+        "logicVoltageFrom": "vdd"
+      },
+      "mode": {
+        "logicVoltageFrom": "vdd"
+      }
+    }
+  },
+  {
+    "id": "1fa2e178-df4b-48e6-8a2f-434a81625129",
+    "model": "Texas Instruments TPS22917DBVR",
+    "version": 3,
+    "sha256": "bbfadc1abd2fb395e57724f7ef7043fde4a901350937407555e31399e2680889",
+    "source": "https://www.ti.com/lit/ds/symlink/tps22917.pdf",
+    "note": "ON admite distintos niveles de control. VOUT admite GPIO por compatibilidad, pero entrega alimentación conmutada según VIN. VOUT nominal con interruptor cerrado. Sin simular conmutación ni caída.",
+    "ports": {
+      "vin": {
+        "voltageRange": {
+          "min": 1,
+          "max": 5.5
+        }
+      },
+      "vout": {
+        "voltageFrom": "vin"
+      },
+      "on": {
+        "electrical": {
+          "vihMin": 1,
+          "vilMax": 0.35,
+          "inputMin": 0,
+          "inputMax": 5.5,
+          "absoluteMin": -0.3,
+          "absoluteMax": 6
+        }
+      }
+    }
+  },
+  {
+    "id": "891e07cb-ed4c-4b04-9406-17b713164d26",
+    "model": "Texas Instruments TPS2553DBVR-1",
+    "version": 4,
+    "sha256": "1f02746f59fd7c264d4b0b166a648a39d8f0b4639cb4d0beaf31bc028a97afab",
+    "source": "https://www.ti.com/lit/ds/symlink/tps2553-1.pdf",
+    "note": "EN depende del controlador. FAULT es de drenador abierto y necesita una resistencia de polarización. VOUT nominal con interruptor cerrado. Sin simular conmutación ni caída.",
+    "ports": {
+      "en": {
+        "electrical": {
+          "vihMin": 1.1,
+          "vilMax": 0.66
+        }
+      },
+      "vin": {
+        "voltageRange": {
+          "min": 2.5,
+          "max": 6.5
+        }
+      },
+      "vout": {
+        "voltageFrom": "vin"
+      }
+    }
+  },
+  {
+    "id": "d7cc102f-b511-4647-9d88-2af3be4e3558",
+    "model": "Texas Instruments TPS61023DRLR",
+    "version": 2,
+    "sha256": "5a65a72f3090f09fc711c1b960a2204b15eea1cab00b2b2fdb53c50b65d1e25f",
+    "source": "https://www.ti.com/lit/ds/symlink/tps61023.pdf",
+    "note": "EN tiene umbrales de activación. El voltaje de salida del regulador no determina el de la señal de control. Arranque desde 1,8 V. Definir VOUT en el proyecto según el divisor. VIH 1,2 V y VIL 0,35 V solo bajo las condiciones de la ficha.",
+    "ports": {
+      "vin": {
+        "voltageRange": {
+          "min": 0.5,
+          "max": 5.5
+        }
+      }
+    }
+  },
+  {
+    "id": "974b6fb8-2ce2-463b-af70-5f1e3d75a666",
+    "model": "TPS7A0233",
+    "version": 2,
+    "sha256": "dcc8f641d7a9facb4662c46e485c6dc0665d6134889b387e933fab302b3d7fbf",
+    "source": "https://www.ti.com/lit/ds/symlink/tps7a02.pdf",
+    "note": "Salida nominal en regulación. Verificar margen VIN − VOUT, carga y caída del LDO. EN tiene umbrales de activación. El voltaje de salida del regulador no determina el de la señal de control.",
+    "ports": {
+      "vin": {
+        "voltageRange": {
+          "min": 1.5,
+          "max": 6
+        }
+      },
+      "vout": {
+        "voltage": 3.3
+      },
+      "en": {
+        "electrical": {
+          "vihMin": 1.1,
+          "vilMax": 0.3
+        }
+      }
+    }
+  },
+  {
+    "id": "d43ee95d-64ad-4deb-8b80-8b59e4b81d29",
+    "model": "TPS7A2018",
+    "version": 2,
+    "sha256": "7d98a6e61f8829c6ac41c2a3e2c0a9e20ce4a409c0f785a6854b6b48d732bc46",
+    "source": "https://www.ti.com/lit/ds/symlink/tps7a20.pdf",
+    "note": "Salida nominal en regulación. Verificar margen VIN − VOUT, carga y caída del LDO. EN tiene umbrales de activación. El voltaje de salida del regulador no determina el de la señal de control.",
+    "ports": {
+      "vin": {
+        "voltageRange": {
+          "min": 1.6,
+          "max": 6
+        }
+      },
+      "vout": {
+        "voltage": 1.8
+      },
+      "en": {
+        "electrical": {
+          "vihMin": 0.9,
+          "vilMax": 0.3
+        }
+      }
+    }
+  },
+  {
+    "id": "b3dce300-8bc9-4b33-8138-81fdc0ad9676",
+    "model": "TRS3221E",
+    "version": 2,
+    "sha256": "1843064bbafb10b34441bbbd343f24f106fa88ca02aa0a3663d0bbfbf4c9079c",
+    "source": "https://www.ti.com/lit/ds/symlink/trs3221e.pdf",
+    "note": "La alimentación del lado lógico es variable. Seleccionar el nivel de la interfaz según el circuito.",
+    "ports": {
+      "power": {
+        "voltageRange": {
+          "min": 3,
+          "max": 5.5
+        }
+      },
+      "logic1": {
+        "logicVoltageFrom": "power"
+      }
+    }
+  },
+  {
+    "id": "342d54bf-5d29-466c-ac65-d49fafb73e96",
+    "model": "Wio-E5",
+    "version": 3,
+    "sha256": "48756cdfa93d144d5ec23f8bef185f1f6be2c6a3fca4ba59ef90c3f20e4f8786",
+    "source": "https://files.seeedstudio.com/products/317990687/res/LoRa-E5%20module%20datasheet_V1.1.pdf",
+    "note": "Las E/S dependen de la alimentación del módulo. Un valor típico de alimentación no determina todo el intervalo de operación.",
+    "ports": {
+      "power": {
+        "voltageRange": {
+          "min": 1.8,
+          "max": 3.6
+        }
+      },
+      "uart": {
+        "logicVoltageFrom": "power"
+      },
+      "rst": {
+        "logicVoltageFrom": "power"
+      },
+      "pb5": {
+        "logicVoltageFrom": "power"
+      }
+    }
+  }
+]
