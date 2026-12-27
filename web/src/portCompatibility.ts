@@ -48,7 +48,7 @@ export function portVoltage(port: Port, side: 'in' | 'out', result?: PortReading
   if (state?.status === 'cycle') return '↻'
   if (state?.status === 'conflict') return '⇄'
   if (state?.status === 'range') return `⚠ ${state.value} V`
-  if (power && side === 'in' && state?.value !== undefined) return `${state.value} V`
+  if (power && state?.value !== undefined) return `${state.value} V`
   if (power ? side === 'out' && port.voltageFrom : port.logicVoltageFrom) {
     return state?.value === undefined ? '? V' : `${state.value} V`
   }

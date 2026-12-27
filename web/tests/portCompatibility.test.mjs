@@ -123,3 +123,27 @@ test('matching I²C ports do not expose missing optional measurements as warning
   a.electrical.pullUp = 1.8
   assert.equal(diagnostics(doc,resolveVoltages(doc))[0].electrical.fault.reason,'high')
 })
+
+test('bidirectional POWER displays the incoming rail on both sides and forwards it without a manual value', async () => {
+  const { portVoltage } = await import('../src/portCompatibility.ts')
+  const { resolveVoltages } = await import('../src/voltageGraph.js')
+  const battery = { ...output, direction: 'bidirectional', voltage: 6 }
+  const sensor = { ...input, protocol: 'POWER', direction: 'bidirectional' }
+  const load = { ...sensor, direction: 'in' }
+  const doc = { nodes: [node('a', battery), node('b', sensor), node('c', load)], edges: [
+    edge, { ...edge, id: 'next', source: 'b', sourcePort: sensor.id, target: 'c' }
+  ] }
+  function check(label) {
+    const graph = resolveVoltages(doc)
+    const reading = graph.port('b', sensor.id)
+    assert.equal(portVoltage(sensor, 'in', reading), label)
+    assert.equal(portVoltage(sensor, 'out', reading), label)
+    assert.equal(portVoltage(load, 'in', graph.port('c', load.id)), label)
+    assert.equal(sensor.voltage, undefined)
+  }
+  check('6 V')
+  battery.voltage = 3.3
+  check('3.3 V')
+  doc.edges.shift()
+  check('? V')
+})

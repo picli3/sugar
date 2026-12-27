@@ -8,13 +8,15 @@ const emit = defineEmits<{ change: [port: Port] }>()
 const text = computed(() => messages[props.language])
 const reference = ref<string | null>(''), output = ref(''), low = ref(''), high = ref('')
 const current = computed(() => [props.port.voltage, props.port.voltageRange?.min, props.port.voltageRange?.max, props.port.voltageFrom].map(v => String(v ?? '')))
+const automatic = computed(() => props.port.direction === 'bidirectional')
+const hasOptions = computed(() => automatic.value || props.sources.length > 0)
 function reset() {
   output.value = current.value[0]
   low.value = current.value[1]
   high.value = current.value[2]
-  reference.value = current.value[3] || (output.value || !props.sources.length ? '' : null)
+  reference.value = current.value[3] || (output.value || !hasOptions.value ? '' : null)
 }
-watch([() => current.value.join('|'), () => !!props.sources.length], reset, { immediate: true })
+watch([() => current.value.join('|'), () => !!hasOptions.value], reset, { immediate: true })
 const changed = computed(() => [reference.value === null ? '' : output.value, low.value, high.value, reference.value ?? ''].some((v, i) => v !== current.value[i]))
 function decimal(value: string) {
   return /^(?:\d+(?:[.,]\d*)?|[.,]\d+)$/.test(value) ? Number(value.replace(',', '.')) : NaN
@@ -41,9 +43,9 @@ function apply() {
 
 <template>
   <div class="power-fields" @keydown.enter.prevent.stop="apply">
-    <label v-if="port.direction !== 'in' && sources.length">{{ text.powerOrigin }}
+    <label v-if="port.direction !== 'in' && hasOptions">{{ text.powerOrigin }}
       <select v-model="reference" :disabled="!editable">
-        <option :value="null">{{ text.unspecifiedVoltage }}</option>
+        <option :value="null">{{ automatic ? text.powerFromWire : text.unspecifiedVoltage }}</option>
         <option value="">{{ text.fixedPower }}</option>
         <option v-for="p in sources" :key="p.id" :value="p.id">↳ {{ p.label }} ({{ p.id }})</option>
       </select>
