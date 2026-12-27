@@ -36,6 +36,7 @@ import { organizeBlocks, layoutBlocks } from './blockLayout'
 import { createDiagramHistory, editorCommand, copyFragment, pasteFragment, type DiagramFragment } from './editorCommands'
 import EditorHelp from './EditorHelp.vue'
 import { templateDiagram, templateIds, templateInfo, type TemplateId } from './projectTemplates'
+import { clampPanelWidth, panelWidthFromKey, panelWidthFromPointer, panelWidthLimits, panelWidthMax, storedPanelWidth } from './panelWidth'
 import { canvasShortcut, copyDiagramNode } from './canvasShortcuts'
 import { selectedId, type SelectionChange } from './canvasSelection'
 import { sessionRequest } from './sessionRequest'
@@ -110,7 +111,38 @@ onUnmounted(() => compactScreen.removeEventListener('change', resizeNavigation))
 const sidebarCollapsed = ref(localStorage.getItem('sidebarCollapsed') === 'true')
 const paletteCollapsed = ref(true)
 const inspectorCollapsed = ref(true)
-const yamlPanelWidth = ref(Math.min(800, Math.max(300, Number(localStorage.getItem('yamlPanelWidth')) || 380)))
+// The key keeps its historical name: the width now applies to every tab of the panel.
+const yamlPanelWidth = ref(storedPanelWidth(localStorage.getItem('yamlPanelWidth')))
+const viewportWidth = ref(window.innerWidth)
+const panelWidth = computed(() => clampPanelWidth(yamlPanelWidth.value, viewportWidth.value))
+const panelResizing = ref(false)
+const editorLayout = ref<HTMLElement>()
+const trackViewport = () => { viewportWidth.value = window.innerWidth }
+onMounted(() => window.addEventListener('resize', trackViewport))
+onUnmounted(() => window.removeEventListener('resize', trackViewport))
+function startPanelResize(event: PointerEvent) {
+  if (event.button !== 0 || !editorLayout.value) return
+  event.preventDefault()
+  const handle = event.currentTarget as HTMLElement, right = editorLayout.value.getBoundingClientRect().right
+  handle.setPointerCapture(event.pointerId)
+  panelResizing.value = true
+  const move = (e: PointerEvent) => { yamlPanelWidth.value = panelWidthFromPointer(right, e.clientX, window.innerWidth) }
+  const stop = () => {
+    panelResizing.value = false
+    handle.removeEventListener('pointermove', move)
+    handle.removeEventListener('pointerup', stop)
+    handle.removeEventListener('pointercancel', stop)
+  }
+  handle.addEventListener('pointermove', move)
+  handle.addEventListener('pointerup', stop)
+  handle.addEventListener('pointercancel', stop)
+}
+function resizePanelWithKey(event: KeyboardEvent) {
+  const next = panelWidthFromKey(panelWidth.value, event.key, event.shiftKey, window.innerWidth)
+  if (next === null) return
+  event.preventDefault()
+  yamlPanelWidth.value = next
+}
 const libraryWide = ref(localStorage.getItem('libraryWide') === 'true')
 watch(yamlPanelWidth, value => localStorage.setItem('yamlPanelWidth', String(value)))
 watch(libraryWide, value => localStorage.setItem('libraryWide', String(value)))
@@ -1696,7 +1728,7 @@ onMounted(async () => {
         <template v-else-if="page === 'editor' && project">
           <ShortcutDialog ref="shortcuts" :language="lang" />
           <DraftNotices :language="lang" :draft="pendingDraft" :revision="project.revision" :conflict="saveConflict" :busy="busy" @recover="recoverDraft" @discard="discardDraft" @keep-mine="keepMineAfterConflict" @load-server="loadServerAfterConflict" @download-mine="downloadMineAfterConflict" />
-          <div class="editor-layout" @keydown.esc="closePanels" :class="{ 'palette-hidden': paletteCollapsed, 'inspector-hidden': inspectorCollapsed }" :style="{'--yaml-panel-width': yamlPanelWidth + 'px'}"><button v-if="smallScreen && (!paletteCollapsed || !inspectorCollapsed)" class="board-scrim" :aria-label="t('close')" @click="closePanels"></button>
+          <div ref="editorLayout" class="editor-layout" @keydown.esc="closePanels" :class="{ 'palette-hidden': paletteCollapsed, 'inspector-hidden': inspectorCollapsed, 'panel-resizing': panelResizing }" :style="{'--yaml-panel-width': panelWidth + 'px'}"><button v-if="smallScreen && (!paletteCollapsed || !inspectorCollapsed)" class="board-scrim" :aria-label="t('close')" @click="closePanels"></button>
             <aside id="block-palette" class="palette"><div class="section-heading"><h3>{{ t('blocks') }}</h3><span>{{ blocks.length }}</span></div><p class="hint">{{ t('dragHint') }}</p><BlockCatalogStatus :count="blocks.length" :status="catalogStatus" :failure="catalogFailure" :language="lang" @retry="blockCatalog.load" @refresh="blockCatalog.refresh" /><BlockCatalog :items="blocks" :complete="catalogStatus === 'complete'" :categories="categories" mode="palette" :editable="editable" :language="lang" @add="addCatalogBlock" @dragstart="dragStart" /><CategoryPagesControl :cursor="categoriesCursor" :loading="busy || categoriesLoading" :count="categories.length" :language="lang" @more="moreCategories" /></aside>
             <div ref="board" class="canvas" :class="{ 'is-panning': panning, 'extending-selection': multiSelectionActive }" tabindex="-1" @click.capture="focusBoardSelection" @keydown.capture="onBoardKey" @dragover.prevent @drop="dropBlock"><VueFlow :min-zoom="0.05" :multi-selection-key-code="selectionModifiers" selection-key-code="Shift" @selection-end="finishAreaSelection" v-model:nodes="flowNodes" v-model:edges="flowEdges" :nodes-draggable="editable" :nodes-connectable="editable" :elements-selectable="true" :delete-key-code="null" fit-view-on-init @nodes-initialized="focusInsertedNode" @connect="connect" @node-click="inspectSelection($event.node.id, 'node')" @edge-click="inspectSelection($event.edge.id, 'edge')" @pane-click="selectedNode=null; selectedEdge=null" @nodes-change="changes => onCanvasSelect(changes, 'node')" @edges-change="changes => onCanvasSelect(changes, 'edge')"><Background :pattern-color="(user?.theme || 'light') === 'light' ? '#D1D5DB' : '#353A45'" :gap="16" :size="1" /><CanvasControls :language="lang" /><template #edge-routed="edgeProps"><RoutedEdge :language="lang" v-bind="edgeProps" :voltage-check="voltages?.edges.get(edgeProps.id)" /></template><template #node-annotation="{ id, data, selected: active }">
                   <BoardAnnotation :annotation="data.annotation" :block="data.block" :active="active && canChangeVisibility && !data.locked" @resize="updateAnnotation(id, $event)" />
@@ -1720,6 +1752,9 @@ onMounted(async () => {
                 <WrenchScrewdriverIcon class="ui-icon" aria-hidden="true" /> {{ t('properties') }}
               </button>
             </div>
+            <div v-if="!smallScreen" v-show="!inspectorCollapsed" class="panel-resizer" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="editor-inspector"
+              :aria-label="t('panelWidth')" :title="t('panelWidthHint')" :aria-valuenow="panelWidth" :aria-valuemin="panelWidthLimits.min" :aria-valuemax="panelWidthMax(viewportWidth)" :aria-valuetext="panelWidth + ' px'"
+              @pointerdown="startPanelResize" @keydown="resizePanelWithKey" @dblclick="yamlPanelWidth = panelWidthLimits.default"></div>
             <aside v-show="!inspectorCollapsed" id="editor-inspector" class="inspector"><div class="tabs"><button :class="{active: panel==='ai'}" @click="openAi"><SparklesIcon class="ui-icon" aria-hidden="true" /> {{ t('ai') }}</button><button :class="{active: panel==='properties'}" @click="panel='properties'"><WrenchScrewdriverIcon class="ui-icon" aria-hidden="true" /> {{ t('properties') }}</button><button :class="{active: panel==='yaml'}" @click="panel='yaml'"><CodeBracketIcon class="ui-icon" aria-hidden="true" /> YAML</button><button :class="{active: panel==='history'}" @click="panel='history'; loadRevisions()"><ClockIcon class="ui-icon" aria-hidden="true" /> {{ t('history') }}</button><button :class="{active: panel==='settings'}" @click="openProjectSettings"><Cog6ToothIcon class="ui-icon" aria-hidden="true" /> {{ t('projectSettings') }}</button><button :class="{active: panel==='help'}" @click="panel='help'"><QuestionMarkCircleIcon class="ui-icon" aria-hidden="true" /> {{ t('help') }}</button></div>
               <AiPanel v-show="panel==='ai'" :key="user?.id + ':' + user?.role + ':' + project.id + ':' + editable" :project-id="project.id" :revision="project.revision" :snapshot="diagram" :yaml-dirty="yamlDirty" :editable="editable" :language="lang" @select="selectAiNode" />
               <div v-if="panel==='properties'" class="inspector-content">
@@ -1748,7 +1783,7 @@ onMounted(async () => {
                 <button v-if="editable" class="secondary wide" :disabled="busy || yamlDirty" @click="duplicateNode">{{ t('duplicateNode') }}</button><button v-if="editable" class="danger wide" @click="removeNode">{{ t('removeNode') }}</button></template><template v-else-if="selectedEdge"><h2>{{ t('connections') }}</h2>
                   <VoltageReport :graph="voltages" :doc="diagram" :language="lang" :edge-id="selectedEdge" @locate="locateVoltage" /><p class="hint">{{ t('routeHint') }}</p><button v-if="editable" class="secondary wide" @click="resetEdgeRoute"><ArrowPathIcon class="ui-icon" aria-hidden="true" /> {{ t('resetRoute') }}</button><button v-if="editable" class="danger wide" @click="removeEdge">{{ t('removeEdge') }}</button></template><div v-else class="inspector-empty"><CubeIcon class="ui-icon icon-empty" aria-hidden="true" /><p>{{ t('select') }}</p></div></div>
 
-              <div v-else-if="panel==='yaml'" class="inspector-content yaml-content"><label class="yaml-width-control">{{ t('editorWidth') }} <span>{{ yamlPanelWidth }} px</span><input v-model.number="yamlPanelWidth" type="range" min="300" max="800" step="10" :aria-label="t('editorWidth')"></label><p class="hint">{{ t('blockYaml') }}</p><DocumentLimitsHint kind="project" :language="lang" /><textarea v-model="yamlDraft" spellcheck="false" :readonly="!editable" @input="onYamlInput"></textarea><div v-if="yamlError" class="message error">{{ yamlError }}</div><button v-if="editable" class="secondary wide" :disabled="!yamlDirty" @click="applyYaml">{{ t('apply') }}</button></div>
+              <div v-else-if="panel==='yaml'" class="inspector-content yaml-content"><p class="hint">{{ t('blockYaml') }}</p><DocumentLimitsHint kind="project" :language="lang" /><textarea v-model="yamlDraft" spellcheck="false" :readonly="!editable" @input="onYamlInput"></textarea><div v-if="yamlError" class="message error">{{ yamlError }}</div><button v-if="editable" class="secondary wide" :disabled="!yamlDirty" @click="applyYaml">{{ t('apply') }}</button></div>
               <div v-else-if="panel==='settings'" class="inspector-content project-settings-panel"><h2>{{ t('projectSettings') }}</h2><div class="detail-line"><span>{{ t('creator') }}</span><strong>{{ project.creator || t('sugarUser') }}</strong></div><div class="detail-line"><span>{{ t('createdAt') }}</span><strong>{{ new Date(project.created_at || '').toLocaleString(lang) }}</strong></div><label>{{ t('visibility') }}<select v-model="projectSettings.visibility" :disabled="!projectOwner"><option value="private">{{ t('private') }}</option><option value="public">{{ t('public') }}</option></select></label><p class="hint">{{ projectSettings.visibility === 'public' ? t('publicHint') : t('privateHint') }}</p><button v-if="projectOwner" class="primary wide" :disabled="busy" @click="saveProjectSettings">{{ t('saveSettings') }}</button><GithubProjectTarget v-if="project" :key="user.id + ':' + user.role + ':' + project.id + ':' + mfaSessionEpoch" :project="project" :user-id="user.id" :language="lang" @updated="githubTargetUpdated" @refresh="refreshProjectSync" /><div class="share-section"><h3>{{ t('share') }}</h3>
                 <template v-if="shareContext && shareReady">
                   <label>{{ t('shareDuration') }}

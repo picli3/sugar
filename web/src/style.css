@@ -132,10 +132,6 @@
 
 /* YAML workspace and notices */
 @media(min-width:1200px){.editor-layout{grid-template-columns:235px minmax(0,1fr) minmax(300px,var(--yaml-panel-width))}.editor-layout.palette-hidden{grid-template-columns:minmax(0,1fr) minmax(300px,var(--yaml-panel-width))}}
-.yaml-width-control{@apply flex flex-wrap items-center justify-between gap-2; margin:0 0 12px;color:var(--text)}
-.yaml-width-control span{color:var(--muted);font-variant-numeric:tabular-nums}
-.yaml-width-control input{@apply w-full cursor-ew-resize; accent-color:var(--accent);padding:0;border:0;background:transparent}
-@media(max-width:1199px){.yaml-width-control{display:none}}
 .yaml-editor-heading{@apply mb-2 flex items-center justify-between gap-3}
 .yaml-editor-heading p{margin:0}
 .yaml-editor-heading button{@apply shrink-0}
