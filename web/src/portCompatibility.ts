@@ -32,6 +32,33 @@ export function withProtocols(port: Port, names: string[]): Port {
   return updated
 }
 
+export function powerConflict(source: Port, target: Port) {
+  const voltage = source.voltage, range = target.voltageRange
+  if (voltage !== undefined && range && (voltage < range.min || voltage > range.max)) {
+    return { voltage, ...range, label: target.label }
+  }
+}
+
+export function portVoltage(port: Port, side: 'in' | 'out') {
+  if (port.protocol.trim() !== 'POWER') return supportsLogic(port) ? (port.logicVoltage ? port.logicVoltage + ' V' : '? V') : ''
+  if (side === 'out') return port.voltage ? port.voltage + ' V' : ''
+  const range = port.voltageRange
+  return range ? `${range.min}–${range.max} V` : ''
+}
+
+export function powerEditConflict(doc: Diagram, nodeId: string, port: Port) {
+  const nodes = new Map(doc.nodes.map(n => [n.id, n.block.ports]))
+  for (const edge of doc.edges) {
+    const source = edge.source === nodeId && edge.sourcePort === port.id
+    if (!source && !(edge.target === nodeId && edge.targetPort === port.id)) continue
+    const other = nodes.get(source ? edge.target : edge.source)?.find(p => p.id === (source ? edge.targetPort : edge.sourcePort))
+    if (other) {
+      const conflict = source ? powerConflict(port, other) : powerConflict(other, port)
+      if (conflict) return conflict
+    }
+  }
+}
+
 // Keep an existing wire valid when removing an exception from a project copy.
 export function connectedPorts(doc: Diagram, nodeId: string, port: Port) {
   const nodes = new Map(doc.nodes.map(n => [n.id, n.block.ports]))

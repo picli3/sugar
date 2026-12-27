@@ -73,7 +73,7 @@ import NodePort from './NodePort.vue'
 import NodeProperties from './NodeProperties.vue'
 import { blockProperties, formatProperty } from './propertyDisplay'
 import PortCompatibility from './PortCompatibility.vue'
-import { connectedPorts, supportsConnections, voltageIssue } from './portCompatibility'
+import { connectedPorts, powerConflict, powerEditConflict, supportsConnections, voltageIssue } from './portCompatibility'
 import type { Port, Block, CatalogBlockItem, Category, Diagram, DiagramNode, LibraryItem, ProjectItem, ProjectListItem, Revision, Role, User } from './types'
 
 const user = ref<User | null>(null)
@@ -859,7 +859,12 @@ function dropBlock(event: DragEvent) {
   const item = blocks.value.find(block => block.id === id)
   if (item) void addCatalogBlock(item, screenToFlowCoordinate({ x: event.clientX, y: event.clientY }))
 }
+function powerError(issue: NonNullable<ReturnType<typeof powerConflict>>) {
+  return t('powerMismatch').replace('{v}', String(issue.voltage)).replace('{range}', `${issue.min}–${issue.max}`).replace('{port}', () => issue.label)
+}
 function voltageError(a: Port, b: Port) {
+  const conflict = powerConflict(a, b)
+  if (conflict) return powerError(conflict)
   const issue = voltageIssue(a, b)
   return issue ? t(issue).replace('{a}', String(a.logicVoltage)).replace('{b}', String(b.logicVoltage)) : ''
 }
@@ -1196,6 +1201,11 @@ function setProjectPort(index: number, port: Port) {
   if (!node || !editable.value || busy.value || yamlDirty.value || pendingDraft.value || saveConflict.value) return
   if (!supportsConnections(diagram.value, node.id, port)) {
     errorMessage.value = t('protocolInUse')
+    return
+  }
+  const conflict = powerEditConflict(diagram.value, node.id, port)
+  if (conflict) {
+    errorMessage.value = powerError(conflict)
     return
   }
   const peers = connectedPorts(diagram.value, node.id, port)

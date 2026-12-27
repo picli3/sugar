@@ -48,10 +48,13 @@ function hardware(node, image, detail) {
     for (const side of [0,220]) {
       if (side ? direction === 'in' : direction === 'out') continue
       svg += `<circle cx="${side}" cy="${y}" r="5" fill="${color(port.color) || accent}" stroke="white" stroke-width="1.5"/>`
-      const voltage = supportsLogic(port) ? (port.logicVoltage ? port.logicVoltage + ' V' : '? V') : ''
+      const range = port.voltageRange
+      const voltage = port.protocol.trim() === 'POWER'
+        ? (side ? (port.voltage ? port.voltage + ' V' : '') : (range ? `${range.min}–${range.max} V` : ''))
+        : supportsLogic(port) ? (port.logicVoltage ? port.logicVoltage + ' V' : '? V') : ''
       const x = side ? 208 : 12, anchor = side ? 'end' : 'start'
       svg += text(x, voltage ? y-2 : y+4, protocol, 10, 7, 700, accent, anchor)
-      if (voltage) svg += text(x, y+10, voltage, 10, 7, 600, ink, anchor)
+      if (voltage) svg += text(x, y+10, voltage, voltage.length > 8 ? 8 : 10, 12, 600, ink, anchor)
     }
   }
   return svg

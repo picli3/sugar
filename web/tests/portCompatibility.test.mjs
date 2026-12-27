@@ -41,3 +41,24 @@ test('logic level options and digital protocols agree with the API', async () =>
   assert.deepEqual(ui.withVoltage(ui.withVoltage(a,5)),a)
   assert.equal(ui.voltageIssue(output,input), undefined)
 })
+
+test('POWER follows wire direction for edits and keeps project instances independent', async () => {
+  const { powerConflict, powerEditConflict, portVoltage } = await import('../src/portCompatibility.ts')
+  const source = { ...output, voltage: 3.3 }
+  const target = { ...input, protocol: 'POWER', voltageRange: { min: 0.8, max: 3.6 } }
+  const doc = { name: 'Test', nodes: [node('a', source), node('b', target), node('c', source)], edges: [edge] }
+  const changed = { ...source, voltage: 5 }
+  assert.equal(powerEditConflict(doc, 'c', changed), undefined)
+  assert.equal(powerEditConflict(doc, 'a', changed).voltage, 5)
+  assert.equal(powerEditConflict(doc, 'b', { ...target, voltageRange: { min: 4, max: 6 } }).voltage, 3.3)
+  assert.equal(portVoltage(source, 'out'), '3.3 V')
+  assert.equal(portVoltage(target, 'in'), '0.8–3.6 V')
+  assert.equal(portVoltage(output, 'out'), '')
+  assert.equal(portVoltage(input, 'in'), '')
+  for (const voltage of [undefined, 0.5, 0.8, 3.3, 3.6, 5]) {
+    const port = voltage ? { ...source, voltage } : output
+    const yaml = stringify({ ...doc, nodes: [node('a', port), node('b', target)] })
+    if (powerConflict(port, target)) assert.throws(() => validateProject(yaml), /Voltaje fuera de rango/)
+    else validateProject(yaml)
+  }
+})

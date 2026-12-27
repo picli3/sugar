@@ -124,6 +124,17 @@ function validateBlockValue(b, annotation = false) {
         protocols.add(name.trim())
       }
     }
+    const power = p.protocol.trim() === 'POWER'
+    if ('voltage' in p && (!power || p.direction === 'in' || !Number.isFinite(p.voltage) || p.voltage <= 0)) {
+      fail(`Voltaje inválido en ${b.name} · ${p.label}. Usa voltage positivo en una salida POWER / Use a positive voltage on a POWER output`)
+    }
+    if ('voltageRange' in p) {
+      const range = p.voltageRange
+      if (!power || p.direction === 'out' || !object(range) || Object.keys(range).length !== 2 ||
+          !Number.isFinite(range.min) || !Number.isFinite(range.max) || range.min < 0 || range.max <= 0 || range.min > range.max) {
+        fail(`Rango inválido en ${b.name} · ${p.label}. Usa voltageRange en una entrada POWER / Use voltageRange on a POWER input (0 ≤ min ≤ max, max > 0)`)
+      }
+    }
     if ('logicVoltage' in p && (!supportsLogic(p) || !logicLevels.includes(p.logicVoltage))) {
       fail(`Nivel lógico inválido en ${b.name} · ${p.label}. Usa logicVoltage en voltios para señales digitales / Invalid digital logic voltage (${logicLevels.join(', ')} V)`)
     }
@@ -196,6 +207,10 @@ export function validateProject(text, { previousYaml } = {}) {
     if (!ap || !bp) fail(`La conexión referencia un puerto inexistente (${!ap ? `${a.block.name} · ${e.sourcePort}` : `${b.block.name} · ${e.targetPort}`}); revisa sourcePort y targetPort en el YAML / The connection references a missing port; check sourcePort and targetPort in the YAML`)
     if (!protocolsMatch(ap, bp)) fail(`Protocolos incompatibles: ${ap.protocol} y ${bp.protocol}. Usa el mismo protocolo o configura compatibleWith (${where(a, ap)} → ${where(b, bp)}) / Incompatible protocols: ${ap.protocol} and ${bp.protocol}. Use the same protocol or configure compatibleWith`)
     if (ap.direction === 'in' || bp.direction === 'out') fail(`Dirección de puertos incompatible (${where(a, ap)}: ${ap.direction} → ${where(b, bp)}: ${bp.direction}). Conecta desde una salida (out) o bidireccional hacia una entrada (in) o bidireccional / Incompatible port direction. Connect from an output (out) or bidirectional port to an input (in) or bidirectional port`)
+    const range = bp.voltageRange
+    if (ap.voltage !== undefined && range && (ap.voltage < range.min || ap.voltage > range.max)) {
+      fail(`Voltaje fuera de rango / Voltage outside range: ${where(a, ap)} (${ap.voltage} V) → ${where(b, bp)} (${range.min}–${range.max} V)`)
+    }
     if (isDigital(ap.protocol) || isDigital(bp.protocol)) {
       const left = ap.logicVoltage, right = bp.logicVoltage
       if (left === undefined || right === undefined) {

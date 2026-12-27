@@ -213,3 +213,27 @@ test('a level shifter bridges two separate voltage domains through distinct pins
       { id: 'b', source: 'shifter', sourcePort: 'low', target: 'sensor', targetPort: 'bus' }] }
   assert.doesNotThrow(() => validateProject(stringify(doc), { previousYaml: null }))
 })
+
+test('POWER ratings are optional, directional and finite, with inclusive bounds', () => {
+  const block = p => ({ name: 'Fuente', function: 'Alimentar', ports: [{ id: 'v', label: 'V', protocol: 'POWER', direction: 'out', ...p }] })
+  const check = p => validateBlock(stringify(block(p)))
+  const voltageRange = { min: 0, max: 3.6 }
+  check({ voltage: 12.75 })
+  check({ direction: 'bidirectional', voltage: 5, voltageRange })
+  for (const voltage of [0, -1, Infinity, NaN, '3.3', null, true]) assert.throws(() => check({ voltage }), /Voltaje inválido/)
+  for (const range of [null, [], {}, { min: 1 }, { min: '0', max: 1 }, { min: 1, max: 0.5 },
+    { min: -1, max: 2 }, { min: 0, max: 0 }, { min: 0, max: Infinity }, { ...voltageRange, units: 'V' }]) {
+    assert.throws(() => check({ direction: 'in', voltageRange: range }), /Rango inválido/)
+  }
+  for (const port of [{ direction: 'in', voltage: 5 }, { voltageRange }, { protocol: 'GPIO', compatibleWith: ['POWER'], voltage: 5 },
+    { protocol: 'ANALOG', direction: 'in', voltageRange }]) assert.throws(() => check(port), /Voltaje inválido|Rango inválido/)
+  const wire = (source, target) => validateProject(stringify({
+    name: 'POWER', nodes: [node('a', block(source)), node('b', block({ direction: 'in', ...target }))],
+    edges: [{ id: 'w', source: 'a', target: 'b', sourcePort: 'v', targetPort: 'v' }],
+  }), { previousYaml: null })
+  wire({}, { voltageRange })
+  wire({ voltage: 5 }, {})
+  wire({ voltage: 3.6 }, { voltageRange })
+  wire({ voltage: 1.8 }, { voltageRange: { min: 1.8, max: 1.8 } })
+  for (const voltage of [0.7,5]) assert.throws(() => wire({ voltage }, { voltageRange: { min: 0.8, max: 3.6 } }), /Voltaje fuera de rango/)
+})

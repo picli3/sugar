@@ -3,7 +3,8 @@ import { computed, ref } from 'vue'
 import { PlusIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import type { Port } from './types'
 import { messages } from './i18n'
-import { logicLevels, supportsLogic, withProtocols, withVoltage } from './portCompatibility'
+import PowerFields from './PowerFields.vue'
+import { portVoltage, logicLevels, supportsLogic, withProtocols, withVoltage } from './portCompatibility'
 import { safeHexColor } from './blockAppearance'
 
 const props = defineProps<{ port: Port; language: 'es' | 'en'; editable: boolean; suggestions: string[] }>()
@@ -34,10 +35,12 @@ function setVoltage(event: Event) {
       <span v-if="safeHexColor(port.color)" class="port-color-swatch" :style="{ backgroundColor: port.color }"></span>
       <strong>{{ port.label }}</strong>
       <code>{{ port.protocol }} · {{ port.direction }}{{ port.color ? ' · ' + port.color : '' }}</code>
+      <span v-if="port.protocol.trim() === 'POWER'" class="extra">{{ [portVoltage(port, 'in'), portVoltage(port, 'out')].filter(Boolean).join(' · ') }}</span>
       <span v-if="supportsLogic(port)" class="extra">{{ port.logicVoltage ? port.logicVoltage + ' V' : text.unspecifiedVoltage }}</span>
       <span v-if="names.length" class="extra">+{{ names.length }}</span>
     </summary>
     <div class="options">
+      <PowerFields v-if="port.protocol.trim() === 'POWER'" :port="port" :language="language" :editable="editable" @change="emit('change', $event)" />
       <label v-if="supportsLogic(port)" class="logic-level">
         {{ text.logicVoltage }}
         <select :disabled="!editable" :value="port.logicVoltage ?? ''" @change="setVoltage">
