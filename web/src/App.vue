@@ -52,6 +52,8 @@ import { selectedId, type SelectionChange } from './canvasSelection'
 import { sessionRequest } from './sessionRequest'
 import { startPresence } from './presence'
 import { revisionLabels, startRevisionSync, withoutAuthorLines, type BoardState, type RemoteRevision } from './revisionSync'
+import { mergeDiagrams, readDiagram } from './diagramMerge'
+import { combineRevisions, mergeLabels, mergeText, saveRevision, type Rejected } from './revisionMerge'
 import { defineAsyncComponent, computed, nextTick, onMounted, onUnmounted, provide, ref, shallowRef, watch } from 'vue'
 import { VueFlow, useVueFlow, type Connection } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
@@ -253,7 +255,8 @@ const selectedNode = ref<string | null>(null), selectedEdge = ref<string | null>
 const panel = ref<'properties' | 'yaml' | 'history' | 'settings' | 'ai' | 'help'>('properties')
 const yamlDraft = ref(''), yamlDirty = ref(false), yamlError = ref(''), changeSummary = ref('')
 // #27 unsaved-work recovery: local drafts per user+project and explicit conflict decisions.
-const pendingDraft = ref<Draft | null>(null), saveConflict = ref<{ revision: number; optional?: boolean } | null>(null), draftBaseline = ref(''), expectedRevisionOverride = ref<number | null>(null)
+type SaveConflict = { revision: number; optional?: boolean } & Partial<Pick<Rejected, 'reason' | 'conflicts' | 'message'>>
+const pendingDraft = ref<Draft | null>(null), saveConflict = ref<SaveConflict | null>(null), draftBaseline = ref(''), expectedRevisionOverride = ref<number | null>(null)
 const draftStore = () => { try { return window.localStorage } catch { return null } }
 const savingProject = ref(false), saveFailed = ref(false)
 const saveState = computed(() => {
@@ -268,11 +271,18 @@ const saveLabel = computed(() => t('save') + ' · ' + t(saveState.value))
 watch(yamlDraft, () => { saveFailed.value = false })
 let draftTimer = 0
 function stopDraftTimer() { window.clearTimeout(draftTimer); draftTimer = 0 }
+// Properties this editor doesn't know are kept: when combining versions, a missing one means it was deleted.
+function graphEdges(): Diagram['edges'] {
+  const saved = new Map(diagram.value.edges.map(e => [e.id, e]))
+  return flowEdges.value.map(e => {
+    const { route: _route, ...edge } = saved.get(e.id) || {} as Partial<Diagram['edges'][number]>
+    return { ...edge, id: e.id, source: e.source, target: e.target, sourcePort: e.sourceHandle, targetPort: e.targetHandle, ...(e.data?.route ? { route: e.data.route } : {}) }
+  })
+}
 function graphSnapshot() {
   const positions = new Map(flowNodes.value.map(n => [n.id, n.position]))
   const nodes = diagram.value.nodes.filter(n => positions.has(n.id)).map(n => ({ ...n, position: positions.get(n.id) || n.position }))
-  const edges = flowEdges.value.map(e => ({ id: e.id, source: e.source, target: e.target, sourcePort: e.sourceHandle, targetPort: e.targetHandle, ...(e.data?.route ? { route: e.data.route } : {}) }))
-  return YAML.stringify({ ...diagram.value, nodes, edges }, { lineWidth: 0 })
+  return YAML.stringify({ ...diagram.value, nodes, edges: graphEdges() }, { lineWidth: 0 })
 }
 function recordDraft() {
   const store = draftStore(), owner = user.value, current = project.value
@@ -304,18 +314,26 @@ function restoreDraftState(keepClipboard = false) {
 }
 function recoverDraft() {
   const draft = pendingDraft.value; if (!draft || !project.value) return
-  if (draft.raw) { yamlDraft.value = draft.yaml; yamlDirty.value = true; panel.value = 'yaml'; showInspector() }
-  else { diagram.value = parseHardwareYaml(draft.yaml) as Diagram; yamlDraft.value = draft.yaml; yamlDirty.value = false; graphFromDiagram() }
+  let recovered: Diagram | null = null
+  if (!draft.raw) try { recovered = readDiagram(draft.yaml) } catch { /* A damaged draft opens as text, to be fixed or downloaded. */ }
+  if (!recovered) { yamlDraft.value = draft.yaml; yamlDirty.value = true; panel.value = 'yaml'; showInspector() }
+  else { diagram.value = recovered; yamlDraft.value = draft.yaml; yamlDirty.value = false; graphFromDiagram() }
   // A draft based on an older revision must not silently overwrite newer server work: saving it
-  // sends its original base revision, so the server answers with a conflict to decide on.
+  // sends its original base revision, so both versions are combined from there (#100).
   expectedRevisionOverride.value = draft.baseRevision !== project.value.revision ? draft.baseRevision : null
   pendingDraft.value = null; notice.value = t('draftRecovered'); scheduleDraft()
 }
 function discardDraft() { const store = draftStore(); if (store && user.value && project.value) removeDraft(store, user.value.id, project.value.id); pendingDraft.value = null }
 // YAML that was not applied can't be saved, so it doesn't consume the decision.
-async function keepMineAfterConflict() { if (!saveConflict.value || yamlDirty.value) return; expectedRevisionOverride.value = saveConflict.value.revision; saveConflict.value = null; await saveProject() }
+// It replaces only the revision that was shown. The base stays until the server accepts the save.
+async function keepMineAfterConflict() {
+  const conflict = saveConflict.value
+  if (!conflict || yamlDirty.value) return
+  saveConflict.value = null
+  await submitRevision(conflict.revision)
+}
 async function loadServerAfterConflict() { if (saveConflict.value) await loadRemote(true) }
-// Only for conflicts opened from the notice: the base revision stays, so saving still returns a 409.
+// The base revision stays, so the next save or synchronization compares everything again.
 function cancelSync() { if (saveConflict.value?.optional) { saveConflict.value = null; scheduleDraft() } }
 function downloadMineAfterConflict() {
   if (yamlDirty.value && project.value) return download(`${project.value.name}.yaml`, withoutAuthorLines(yamlDraft.value), 'text/yaml')
@@ -350,7 +368,8 @@ function boardState(): BoardState {
   return draftTimer ? 'busy' : 'clean'
 }
 // Replaces the board but keeps the viewport, the open panel, the selection and any unsaved settings.
-function applyRevision(detail: ProjectItem, discard = false) {
+// `combined` is own work already merged with `detail` (#100): it stays on the board as an unsaved draft.
+function applyRevision(detail: ProjectItem, discard = false, combined?: Diagram) {
   const current = project.value
   if (!current) return
   const next = parseHardwareYaml(detail.yaml || '') as Diagram
@@ -366,16 +385,26 @@ function applyRevision(detail: ProjectItem, discard = false) {
     projectSettings.value = { visibility: detail.visibility, sync_repository: detail.sync_repository || '', sync_branch: detail.sync_branch || 'main' }
   }
   textPeople.value = detail.text_authors || {}
-  const nodeIds = new Set(next.nodes.map(node => node.id))
+  const shown = combined || next, nodeIds = new Set(shown.nodes.map(node => node.id))
   const kept = new Set(getSelectedNodes.value.map(node => node.id).filter(id => nodeIds.has(id)))
   if (selectedNode.value && !nodeIds.has(selectedNode.value)) selectedNode.value = null
-  if (selectedEdge.value && !next.edges.some(edge => edge.id === selectedEdge.value)) selectedEdge.value = null
+  if (selectedEdge.value && !shown.edges.some(edge => edge.id === selectedEdge.value)) selectedEdge.value = null
   if (!kept.size) nodesSelectionActive.value = false
   diagram.value = next
   yamlDirty.value = false; yamlError.value = ''; saveFailed.value = false
   graphFromDiagram(false, kept)
-  for (const edge of flowEdges.value) if (edge.id === selectedEdge.value) Object.assign(edge, { selected: true, zIndex: 1001 })
   restoreDraftState(true)
+  if (combined) {
+    // The baseline is already the server version. The previous draft is replaced, never removed first.
+    pendingDraft.value = null
+    diagram.value = combined
+    graphFromDiagram(false, kept)
+    syncFromGraph()
+    editHistory.reset()
+    editHistory.record(diagram.value)
+    recordDraft()
+  }
+  for (const edge of flowEdges.value) if (edge.id === selectedEdge.value) Object.assign(edge, { selected: true, zIndex: 1001 })
   if (held && !pendingDraft.value && editable.value && (held.raw || held.yaml !== draftBaseline.value)) pendingDraft.value = held
   remoteRevision.value = null
   syncedRevision.value = detail.revision
@@ -405,7 +434,54 @@ async function syncRevision() {
   syncFromGraph()
   stopDraftTimer()
   recordDraft()
-  saveConflict.value = { revision: remote.revision, optional: true }
+  // Text that was not applied yet is not a diagram to compare.
+  if (yamlDirty.value) { saveConflict.value = { revision: remote.revision, optional: true }; return }
+  await combineRevision()
+}
+// Requests shared by synchronizing and saving. The latest permission decides, not the one on screen.
+function mergeSources(id: string, context: number) {
+  return {
+    latest: async (): Promise<ProjectItem> => {
+      const detail: ProjectItem = await api('/projects/' + id)
+      if (!detail.permissions?.canEdit) throw Object.assign(new Error(mergeLabels[lang.value].readonly), { status: 403 })
+      return detail
+    },
+    revision: (revision: number): Promise<string> => api(`/projects/${id}/revisions/${revision}`, 'GET', undefined, true),
+    validate: (yaml: string) => api('/validate', 'POST', { kind: 'project', projectId: id, yaml }),
+    active: () => context === editorContext && project.value?.id === id,
+  }
+}
+function showConflict({ revision, reason, conflicts, message }: Rejected) {
+  stopDraftTimer()
+  recordDraft()
+  saveConflict.value = { revision, reason, conflicts, message, optional: true }
+}
+// Synchronizing leaves the combination on the board as a draft to review; only saving writes it (#100).
+async function combineRevision() {
+  const id = project.value?.id, context = editorContext, yaml = yamlDraft.value
+  if (!id) return
+  await run(async () => {
+    const result = await combineRevisions<ProjectItem>({ yaml, baseRevision: baseRevision(), ...mergeSources(id, context) })
+    if (!result) return
+    // Edits made during the download are not part of the combination, so it is not applied over them.
+    if (yamlDirty.value || boardPressed || typingProperty() || graphSnapshot() !== yaml) throw new Error(revisionLabels[lang.value].changed)
+    if (result.status === 'conflict') return showConflict(result)
+    if (result.status === 'same') applyRevision(result.remote, true)
+    else applyRevision(result.remote, false, result.document)
+    notice.value = mergeText(result.status === 'same' ? 'same' : 'combined', lang.value, { remote: result.remote.revision })
+    board.value?.focus({ preventScroll: true })
+  })
+}
+// Shows a document that includes the submitted one, plus whatever was edited during the request.
+// When that is not possible, the board keeps its own base revision and can be synchronized later.
+function adoptSaved(detail: ProjectItem, submitted: string) {
+  if (yamlDirty.value || boardPressed || typingProperty()) return false
+  syncFromGraph()
+  if (yamlDraft.value === submitted) { applyRevision(detail, true); return true }
+  const later = mergeDiagrams(readDiagram(submitted), readDiagram(yamlDraft.value), readDiagram(detail.yaml || ''))
+  if (later.conflicts.length) return false
+  applyRevision(detail, false, later.document)
+  return true
 }
 // Without access, a board with nothing of its own closes; own work stays available to download.
 function revisionDenied() {
@@ -851,7 +927,7 @@ function syncFromGraph() {
   if (!project.value) return
   const positions = new Map(flowNodes.value.map(n => [n.id, n.position]))
   diagram.value.nodes = diagram.value.nodes.filter(n => positions.has(n.id)).map(n => ({ ...n, position: positions.get(n.id) || n.position }))
-  diagram.value.edges = flowEdges.value.map(e => ({ id: e.id, source: e.source, target: e.target, sourcePort: e.sourceHandle, targetPort: e.targetHandle, ...(e.data?.route ? { route: e.data.route } : {}) }))
+  diagram.value.edges = graphEdges()
   if (!yamlDirty.value) yamlDraft.value = YAML.stringify(diagram.value, { lineWidth: 0 })
 }
 watch(flowNodes, syncFromGraph, { deep: true })
@@ -1006,43 +1082,60 @@ async function createFromTemplate(id: TemplateId) { newProjectTemplate.value = i
 // Templates are self-contained snapshots (#26): creating one never reads the library or other projects.
 async function createProject() { await run(async () => { const yaml = YAML.stringify(templateDiagram(newProjectTemplate.value, lang.value, newProjectName.value.trim() || (newProjectTemplate.value === 'empty' ? t('newProject') : ''))); newProjectTemplate.value = 'empty'; const made = await api('/projects', 'POST', { yaml }); showNewProject.value = false; newProjectName.value = ''; await loadBasics(); await openProject(made.id) }) }
 async function importProject(file?: File) { if (!file) return; await run(async () => { const yaml = await file.text(); await api('/validate', 'POST', { kind: 'project', yaml }); const made = await api('/projects', 'POST', { yaml, summary: 'Imported YAML' }); await loadBasics(); await openProject(made.id) }) }
-async function saveProject() {
+async function saveProject() { await submitRevision() }
+// `replaced` is the revision the person decided to replace. Otherwise newer revisions are combined.
+async function submitRevision(replaced?: number) {
   const current = project.value, context = editorContext
   if (!current || !editable.value || savingProject.value || pendingDraft.value || saveConflict.value) return
   await run(async () => {
     if (yamlDirty.value) throw new Error(t('unappliedYaml'))
     syncFromGraph()
     const yaml = yamlDraft.value, summary = changeSummary.value
-    const expectedRevision = expectedRevisionOverride.value ?? current.revision
     savingProject.value = true
     saveFailed.value = false
     try {
-      await api('/validate', 'POST', { kind: 'project', projectId: current.id, yaml })
-      if (context !== editorContext) return
-      const saved = await api('/projects/' + current.id, 'PUT', { yaml, expectedRevision, summary: summary.trim() || undefined })
-      if (context !== editorContext) return
-      current.revision = saved.revision
-      const stored = parseHardwareYaml(yaml) as Diagram
-      const acknowledged = applyTextAuthors(stored.nodes, saved.annotation_authors) ? YAML.stringify(stored, { lineWidth: 0 }) : yaml
-      textPeople.value = { ...textPeople.value, ...saved.text_authors }
-      current.yaml = acknowledged
-      expectedRevisionOverride.value = null
-      // Edits made during the request still need saving. Only acknowledge the submitted snapshot.
-      draftBaseline.value = acknowledged
-      if (applyTextAuthors(diagram.value.nodes, saved.annotation_authors)) syncFromGraph()
-      if (changeSummary.value === summary) changeSummary.value = ''
+      const result = await saveRevision<ProjectItem, any>({
+        yaml, baseRevision: replaced ?? baseRevision(), combine: replaced === undefined, ...mergeSources(current.id, context),
+        save: (content, expectedRevision) => api('/projects/' + current.id, 'PUT', { yaml: content, expectedRevision, summary: summary.trim() || undefined }),
+      })
+      if (!result) return
+      if (result.status === 'conflict') {
+        saveFailed.value = true
+        showConflict(result)
+        return
+      }
+      if (result.status === 'same') {
+        // The server already has this work, for example when the answer to a previous save was lost.
+        const { remote } = result
+        const shown = adoptSaved(remote, yaml)
+        notice.value = mergeText(shown ? 'same' : 'later', lang.value, { remote: remote.revision, revision: remote.revision })
+        if (!shown) remoteRevision.value = { revision: remote.revision, author: null }
+      } else {
+        const { saved, remote } = result
+        const stored = parseHardwareYaml(result.yaml) as Diagram
+        const acknowledged = applyTextAuthors(stored.nodes, saved.annotation_authors) ? YAML.stringify(stored, { lineWidth: 0 }) : result.yaml
+        if (changeSummary.value === summary) changeSummary.value = ''
+        if (remote) {
+          const detail = { ...remote, name: stored.name, revision: saved.revision, yaml: acknowledged, text_authors: { ...remote.text_authors, ...saved.text_authors } }
+          const shown = adoptSaved(detail, yaml)
+          notice.value = mergeText(shown ? 'saved' : 'later', lang.value, { remote: remote.revision, revision: saved.revision })
+          if (!shown) remoteRevision.value = { revision: saved.revision, author: null }
+        } else {
+          current.revision = saved.revision
+          textPeople.value = { ...textPeople.value, ...saved.text_authors }
+          current.yaml = acknowledged
+          expectedRevisionOverride.value = null
+          // Edits made during the request still need saving. Only acknowledge the submitted snapshot.
+          draftBaseline.value = acknowledged
+          if (applyTextAuthors(diagram.value.nodes, saved.annotation_authors)) syncFromGraph()
+        }
+      }
       stopDraftTimer()
       recordDraft()
     } catch (error) {
       if (context !== editorContext) return
       saveFailed.value = true
-      if ((error as { status?: number }).status !== 409) throw error
-      const latest = await api('/projects/' + current.id)
-      if (context !== editorContext) return
-      stopDraftTimer()
-      recordDraft()
-      saveConflict.value = { revision: latest.revision }
-      return
+      throw error
     } finally {
       if (context === editorContext) savingProject.value = false
     }
