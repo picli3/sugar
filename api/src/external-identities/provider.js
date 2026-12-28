@@ -17,7 +17,10 @@ export function enabledProviders(env, origin, adapters) {
   return providers
 }
 
-function createProvider({ server, client, authenticate, scopes, profile, request = fetch }, redirectUri) {
+const claimedEmail = claims => claims.email_verified === true ? claims.email : undefined
+
+function createProvider({ server, client, clientSecret, scopes, profile, request = fetch, verifiedEmail = claimedEmail,
+  authenticate = clientSecret && oauth.ClientSecretPost(clientSecret) }, redirectUri) {
   const oidc = scopes.includes('openid')
   const endpoints = [server.issuer, server.authorization_endpoint, server.token_endpoint]
   if (oidc) endpoints.push(server.jwks_uri)
@@ -42,7 +45,7 @@ function createProvider({ server, client, authenticate, scopes, profile, request
       if (!oidc) return profile(tokens.access_token)
       await oauth.validateApplicationLevelSignature(server, response, options())
       const claims = oauth.getValidatedIdTokenClaims(tokens)
-      return { subject: claims.sub, verifiedEmail: claims.email_verified === true ? claims.email : undefined }
+      return { subject: claims.sub, verifiedEmail: verifiedEmail(claims) }
     },
   }
 }
