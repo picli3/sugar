@@ -49,6 +49,7 @@ import { clampPanelWidth, panelWidthFromKey, panelWidthFromPointer, panelWidthLi
 import { canvasShortcut, copyDiagramNode } from './canvasShortcuts'
 import { selectedId, type SelectionChange } from './canvasSelection'
 import { sessionRequest } from './sessionRequest'
+import { startPresence } from './presence'
 import { defineAsyncComponent, computed, nextTick, onMounted, onUnmounted, provide, ref, shallowRef, watch } from 'vue'
 import { VueFlow, useVueFlow, type Connection } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
@@ -110,6 +111,13 @@ async function refreshProfile() {
   } catch { /* The navigation still works without an avatar. */ }
 }
 watch(() => user.value?.id, () => { profilePhoto.value = null; void refreshProfile() })
+// Every signed-in screen signals presence. Public, shared and embedded views have no user here.
+let stopPresence: (() => void) | undefined
+watch(() => user.value?.id, id => {
+  stopPresence?.()
+  stopPresence = id ? startPresence({ send: () => api('/presence', 'POST') }) : undefined
+})
+onUnmounted(() => stopPresence?.())
 function saveProfileName(name: string | null) {
   if (user.value) user.value.display_name = name
   void refreshProfile()
