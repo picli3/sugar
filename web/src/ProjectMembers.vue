@@ -25,8 +25,9 @@ async function run(action: () => Promise<void>) {
   busy.value = true; error.value = ''
   try { await action() } catch { if (active) error.value = t.value.failed } finally { if (active) busy.value = false }
 }
-async function save() { await run(async () => { await request('', 'PUT', { email: email.value, role: role.value }); if (active) { email.value = ''; await pages.first() } }) }
-async function remove(member: Member) { await run(async () => { await request('/' + member.user_id, 'DELETE'); if (active) await pages.first() }) }
+const announce = () => window.dispatchEvent(new Event('sugar:team'))
+async function save() { await run(async () => { await request('', 'PUT', { email: email.value, role: role.value }); announce(); if (active) { email.value = ''; await pages.first() } }) }
+async function remove(member: Member) { await run(async () => { await request('/' + member.user_id, 'DELETE'); announce(); if (active) await pages.first() }) }
 onMounted(() => run(() => pages.first()))
 onUnmounted(() => { active = false; pages.reset() })
 </script>
