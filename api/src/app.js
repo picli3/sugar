@@ -72,6 +72,7 @@ import { registerAccessRoutes, registerExternalRoutes } from './external-identit
 import { createAccessRepository } from './external-identities/access-repository.js'
 import { createAccessService } from './external-identities/access.js'
 import { enabledProviders } from './external-identities/provider.js'
+import { xAdapter } from './external-identities/x.js'
 import { createExternalService } from './external-identities/service.js'
 import { createExternalIdentities, externalLogin } from './external-identities/repository.js'
 
@@ -133,7 +134,7 @@ export function createApp({ q, transaction, secret, externalEnv = process.env, e
   registerPublicProjectRoutes(app, projects, preview)
   registerAuthRoutes(app, { auth, sessionSecure, loginGate: controls.login, mfaGate: controls.mfa })
   const external = createExternalService({
-    providers: enabledProviders(externalEnv, origin, externalAdapters),
+    providers: enabledProviders(externalEnv, origin, { ...externalAdapters, x: externalAdapters.x || xAdapter(externalEnv) }),
     registration: registrationConfig, identities: createExternalIdentities(q, transaction),
     login: externalLogin(transaction, auth), sendVerification: sendVerification || mail.sendVerification,
   })

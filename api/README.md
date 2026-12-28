@@ -302,6 +302,49 @@ Use same-origin JSON requests with cookies. All paths below are relative to `/ap
 
 The HttpOnly flow cookie is restricted to the API path. Single-use attempts are held in one API process, capped at 5000 with a ten-minute lifetime. Verification mail starts a fresh ten-minute window. Starting again replaces the browser cookie. Restarting the API cancels pending attempts. Before scaling to multiple replicas, move attempts to shared storage with atomic consumption. Provider tokens are never saved. No schema change beyond #70.
 
+### X adapter (#76)
+
+**Off by default and blocked until the owner decides on its cost.** The code in `external-identities/x.js` is ready, but nobody has created an X app, bought credits or tried it against X.
+
+Official documentation, checked on 27 December 2026:
+
+| Topic | What X documents | Effect on Sugar |
+| --- | --- | --- |
+| [Access](https://docs.x.com/x-api/getting-started/getting-access) | Sign in to the Developer Console with an X account, accept the Developer Agreement, describe the use case and create an app. | Only the owner can do it. |
+| [App type](https://docs.x.com/fundamentals/developer-apps) | "Web App" is a confidential client. Exact callbacks, at most 10 per app, and `127.0.0.1` instead of `localhost`. | The `localhost:8088` preview cannot be registered as documented. Test on `127.0.0.1`. |
+| [Authorization](https://docs.x.com/fundamentals/authentication/oauth-2-0/authorization-code) and [token](https://docs.x.com/fundamentals/authentication/oauth-2-0/user-access-token) | Authorization code with PKCE (S256), HTTP Basic client authentication and codes valid for 30 seconds. | A slow return must start again. |
+| [`GET /2/users/me`](https://docs.x.com/x-api/users/get-my-user) | Requires `users.read` and `tweet.read`. `confirmed_email` is optional and has its own `users.email` scope. | Both read scopes are requested. Nothing allows posting, and `offline.access` is not requested. |
+| [Limits](https://docs.x.com/x-api/fundamentals/rate-limits) | 75 requests per user every 15 minutes on that endpoint. No limit is listed for the token endpoint. | One read per sign-in, no retries. |
+| [Price](https://docs.x.com/x-api/getting-started/pricing) | Prepaid credits, no free tier described. "User: Read" costs USD 0.010 per resource, normally charged once per resource and UTC day. The spending limit is configurable. | See the estimate below. |
+| [Errors](https://docs.x.com/x-api/fundamentals/response-codes-and-errors) | 402 without credits, 403 without access, 429 over a limit, 503 overloaded. | Sign-in with X fails without a session. Everything else keeps working. |
+
+**Estimated cost.** The price list does not name `/2/users/me`, and it is not among the discounted "Owned Reads". If it is billed as "User: Read", each person who signs in with X costs about USD 0.01 per UTC day: 100 people signing in daily for 30 days would be about USD 30. This is an estimate, not a quote. X offers [promotional credits](https://docs.x.com/x-api/getting-started/free-credits.md), but they require a card and a first purchase.
+
+**Owner decisions before activation:**
+
+1. Whether X is worth a paid, prepaid service. The alternative is to leave it off, with no effect on the other methods.
+2. If so, who holds the X developer account and the card, the spending limit, and whether automatic recharge stays off. Running out of credits locks out people who only use X, so they need account recovery or another method.
+3. Acceptance of the X Developer Agreement and the matching privacy notice.
+
+| Setting | Value |
+| --- | --- |
+| `EXTERNAL_X_ENABLED` | `false` by default. Only `true` enables X. |
+| `X_CLIENT_ID` | OAuth 2.0 client ID of a "Web App". Not the API key. |
+| `X_CLIENT_SECRET` | OAuth 2.0 client secret. `X_CLIENT_SECRET_FILE` is supported with the file rules above. |
+
+Missing or malformed values stop startup only when the flag is on, and the error names only the variable. The adapter is created in `app.js` from the injected `externalEnv`. The Compose files do **not pass the two credentials yet**. Use one app per environment, with the callback `<PUBLIC_ORIGIN>/auth/external/x`.
+
+Account rules:
+
+- The key is the numeric `id`, kept as text. Changing the alias keeps the account and its projects. Whoever takes the old alias gets no access.
+- X's email is not requested. The person writes an address and Sugar verifies it before creating the account, so signup needs working SMTP. This follows the rule for addresses that the provider does not control (#74).
+- A matching email never links accounts, and enrolled MFA is still required.
+- Sugar discards the X token after reading the `id`. Revoking Sugar on X does not close Sugar sessions. The next sign-in asks for authorization again and returns the same `id`.
+
+X's pages do not mention the `iss` return parameter. Sugar accepts its absence and, if present, requires `https://x.com`. Confirm that value, the Basic header and the real charge in the first authorized test.
+
+`x.test.js` and `x.flow.test.js` cover configuration, scopes, signup without email, alias change, collision with a local account, linking, MFA handoff, cancellation, revocation, provider limits and outages with local doubles. No test contacts X.
+
 ## Sign-in methods in Settings (#73)
 
 `external-identities/access.js` holds the rules and `access-repository.js` the locked transactions. Authenticated endpoints, relative to `/api/me/access`:
