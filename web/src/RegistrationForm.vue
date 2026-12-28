@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import UButton from '@nuxt/ui/components/Button.vue'
+import ExternalProviders from './ExternalProviders.vue'
 import NewsPreferences from './NewsPreferences.vue'
 import TextField from './TextField.vue'
+import type { ExternalProvider, ReturnTarget } from './externalAccess'
 import { choices } from './news'
 import { messages } from './i18n'
-const props = defineProps<{ language: 'es' | 'en'; token: string; enabled: boolean }>()
+const props = defineProps<{ language: 'es' | 'en'; token: string; enabled: boolean; providers?: ExternalProvider[]; target?: ReturnTarget | null }>()
 const emit = defineEmits<{ cancel: []; complete: [] }>()
 const news = ref(choices(true))
 const email = ref(''), password = ref(''), confirm = ref(''), busy = ref(false), sent = ref(false), failure = ref('')
@@ -49,6 +51,7 @@ async function submit() {
     </form>
     <p v-if="sent" role="status">{{ t('verificationSent') }}</p>
     <p v-if="failure" class="message error" role="alert">{{ failure }}</p>
+    <ExternalProviders v-if="enabled && !verifying && providers?.length" divider :language="language" :providers="providers" :target="target || null" />
     <UButton variant="link" class="mt-2 min-h-11" :disabled="busy" @click="emit('cancel')">{{ t('backToSignIn') }}</UButton>
   </section>
 </template>

@@ -22,6 +22,9 @@ import type { GalleryImage } from './types'
 import TrashPanel from './TrashPanel.vue'
 import GithubProjectTarget from './GithubProjectTarget.vue'
 import { takeGithubCallback, githubMessage, githubText } from './github'
+import { createExternalFlow, enabledExternal, returnTarget, takeExternalEntry, takeExternalProof, takeExternalReturn, type ExternalEntry, type ExternalFlow, type ExternalProvider, type ReturnTarget } from './externalAccess'
+import ExternalAccess from './ExternalAccess.vue'
+import ExternalProviders from './ExternalProviders.vue'
 import MfaLoginForm from './MfaLoginForm.vue'
 import type { MfaChallenge } from './mfa'
 import PrivacyHelp from './PrivacyHelp.vue'
@@ -43,7 +46,7 @@ import { clampPanelWidth, panelWidthFromKey, panelWidthFromPointer, panelWidthLi
 import { canvasShortcut, copyDiagramNode } from './canvasShortcuts'
 import { selectedId, type SelectionChange } from './canvasSelection'
 import { sessionRequest } from './sessionRequest'
-import { defineAsyncComponent, computed, nextTick, onMounted, onUnmounted, provide, ref, watch } from 'vue'
+import { defineAsyncComponent, computed, nextTick, onMounted, onUnmounted, provide, ref, shallowRef, watch } from 'vue'
 import { VueFlow, useVueFlow, type Connection } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
 import { toPng, toSvg } from 'html-to-image'
@@ -93,6 +96,8 @@ import type { Port, Block, CatalogBlockItem, Category, Diagram, DiagramNode, Lib
 const user = ref<User | null>(null)
 const startup = ref<'checking' | 'ready' | 'failed'>('checking')
 const githubCallback = ref(takeGithubCallback(window.location, window.history))
+// Sign-in returns (#72) use other paths than the repository callback above.
+const externalEntry = takeExternalEntry(window.location, window.history), externalReturn = takeExternalReturn()
 const SettingsPage = defineAsyncComponent(() => import('./SettingsPage.vue'))
 const UserManagement = defineAsyncComponent(() => import('./UserManagement.vue'))
 const compactScreen = window.matchMedia('(max-width: 1024px)')
@@ -162,11 +167,14 @@ const privacyOpen = ref(new URLSearchParams(window.location.search).has('privacy
 function openPrivacy() { history.pushState(null, '', '/?privacy'); privacyOpen.value = true; window.scrollTo(0, 0) }
 function closePrivacy() { history.pushState(null, '', '/'); privacyOpen.value = false }
 window.addEventListener('popstate', () => { privacyOpen.value = new URLSearchParams(window.location.search).has('privacy') })
-const publicLanguage = ref<'es' | 'en'>('es'), registrationEnabled = ref(false), registrationOpen = ref(false)
+const publicLanguage = ref<'es' | 'en'>(externalReturn.language || 'es'), registrationEnabled = ref(false), registrationOpen = ref(false)
 const unsubscribeToken = /^#unsubscribe=([a-f0-9]{64})$/.exec(location.hash)?.[1]
 if (unsubscribeToken) window.history.replaceState(null, '', location.pathname)
 const verificationToken = ref(takeVerificationToken(window.location, window.history))
 const accountAction = ref(takeAccountAction(window.location, window.history)), recoveryOpen = ref(false), recoveryEnabled = ref(false)
+const externalProviders = ref<ExternalProvider[]>([]), external = shallowRef<ExternalFlow>()
+// The project that was open when the session ended. An external sign-in reopens it for the same person.
+const accessTarget = ref<ReturnTarget | null>(externalReturn.target)
 const projectView = ref(collectionViewPreference('projects')), imageView = ref(collectionViewPreference('images'))
 const projectFilters = ref(emptyCollectionFilters()), imageFilters = ref(emptyCollectionFilters())
 const hasProjectFilters = computed(() => hasCollectionFilters(projectFilters.value))
@@ -482,7 +490,33 @@ async function toggleProjectFavorite(item: ProjectListItem) {
   })
 }
 async function acceptSignIn(value: User) { user.value = value; mfaChallenge.value = undefined; loginPassword.value = ''; await loadBasics(); page.value = 'projects' }
-async function completeMfaSignIn(value: User) { await run(() => acceptSignIn(value)) }
+async function completeMfaSignIn(value: User) { await run(() => external.value ? acceptExternal(value) : acceptSignIn(value)) }
+async function acceptExternal(value: User) {
+  const target = accessTarget.value
+  accessTarget.value = null
+  try {
+    await acceptSignIn(value)
+    if (target) await restoreEditor(value.id, target)
+  } finally { external.value = undefined }
+}
+function openExternal(entry: ExternalEntry) {
+  const flow: ExternalFlow = createExternalFlow(entry, async result => {
+    if (external.value !== flow) return
+    if ('mfaRequired' in result) mfaChallenge.value = result
+    else await run(() => acceptExternal(result))
+  })
+  mfaChallenge.value = undefined; recoveryOpen.value = false; registrationOpen.value = false
+  notice.value = ''; errorMessage.value = ''
+  external.value = flow
+  void flow.callback()
+}
+// The verification link can also be pasted into a tab that already shows Sugar.
+function onExternalHash() {
+  const entry = takeExternalProof(window.location, window.history)
+  if (entry && !user.value) openExternal(entry)
+}
+onMounted(() => window.addEventListener('hashchange', onExternalHash))
+onUnmounted(() => window.removeEventListener('hashchange', onExternalHash))
 async function signIn() {
   if (busy.value) return
   await run(async () => {
@@ -492,9 +526,14 @@ async function signIn() {
     await acceptSignIn(result)
   })
 }
-function endSession() { mfaChallenge.value = undefined; user.value = null; project.value = null; projectPages.reset(); blockCatalog.reset(); categoryContext.reset(); gallery.reset(); userPages.reset(); page.value = 'projects'; loginPassword.value = '' }
+function endSession() { accessTarget.value = null; external.value = undefined; mfaChallenge.value = undefined; user.value = null; project.value = null; projectPages.reset(); blockCatalog.reset(); categoryContext.reset(); gallery.reset(); userPages.reset(); page.value = 'projects'; loginPassword.value = '' }
 function handleSessionExpired() { if (user.value) expireSession() }
-function expireSession() { const message = t('sessionExpiredDrafts'); window.clearTimeout(draftTimer); recordDraft(); endSession(); notice.value = message }
+function expireSession() {
+  const message = t('sessionExpiredDrafts')
+  const target = page.value === 'editor' ? returnTarget({ owner: user.value?.id, id: project.value?.id }) : null
+  window.clearTimeout(draftTimer); recordDraft(); endSession()
+  accessTarget.value = target; notice.value = message
+}
 // Keyboard selection (Tab + Enter) reaches the inspector the same way a click does (#28).
 function onCanvasSelect(changes: SelectionChange[], kind: 'node' | 'edge') {
   const id = selectedId(changes)
@@ -1492,15 +1531,17 @@ function closeRegistration(complete = false) { verificationToken.value = ''; reg
 function closeRecovery(kind?: 'reset' | 'email_change') { accountAction.value = null; recoveryOpen.value = false; notice.value = kind ? t(kind === 'reset' ? 'recoveryComplete' : 'emailChangeComplete') : ''; errorMessage.value = '' }
 async function loadLoginOptions() {
   const enabled = (path: string) => api(path).then(result => !!result.enabled).catch(() => false)
-  const [registration, recovery] = await Promise.all([enabled('/registration'), enabled('/recovery')])
+  const [registration, recovery, providers] = await Promise.all([enabled('/registration'), enabled('/recovery'),
+    api('/auth/external').then(result => enabledExternal(result.providers)).catch(() => [])])
   registrationEnabled.value = registration
   recoveryEnabled.value = recovery
+  externalProviders.value = providers
 }
 
 // Opening or leaving an access form replaces the focused button, so move the focus to the new heading.
 // A heading doesn't open the virtual keyboard. The MFA form focuses its own code field.
 const loginCard = ref<HTMLElement>()
-watch(() => mfaChallenge.value ? 'mfa' : recoveryOpen.value ? 'recovery' : registrationOpen.value ? 'registration' : 'signIn', () => {
+watch(() => mfaChallenge.value ? 'mfa' : external.value ? 'external' : recoveryOpen.value ? 'recovery' : registrationOpen.value ? 'registration' : 'signIn', () => {
   loginCard.value?.querySelector<HTMLElement>('h1[tabindex]')?.focus()
 }, { flush: 'post' })
 
@@ -1521,10 +1562,9 @@ watch([startup, page, () => user.value?.id, () => project.value?.id], () => {
   history.replaceState(state, '')
 })
 
-async function restoreEditor(owner: string) {
-  const saved = history.state?.sugarEditor
-  if (saved?.owner !== owner || typeof saved.id !== 'string' ||
-      !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(saved.id)) return
+async function restoreEditor(owner: string, target: unknown = history.state?.sugarEditor) {
+  const saved = returnTarget(target)
+  if (saved?.owner !== owner) return
   try {
     await loadEditor(saved.id, true)
   } catch (error) {
@@ -1548,6 +1588,8 @@ async function restoreSession() {
       startup.value = 'failed'
       return
     }
+    // The ready watcher clears this entry, so keep it for an external sign-in.
+    accessTarget.value = returnTarget(history.state?.sugarEditor) || accessTarget.value
     if (githubCallback.value) {
       githubCallback.value = null
       errorMessage.value = githubText(publicLanguage.value, 'session')
@@ -1565,6 +1607,11 @@ onMounted(async () => {
     await loadLoginOptions()
     if (accountAction.value) recoveryOpen.value = true
     else registrationOpen.value = true
+    startup.value = 'ready'
+    return
+  }
+  if (externalEntry) {
+    openExternal(externalEntry)
     startup.value = 'ready'
     return
   }
@@ -1611,9 +1658,10 @@ onMounted(async () => {
               :variant="publicLanguage === locale ? 'soft' : 'ghost'" @click="publicLanguage = locale">{{ name }}</UButton>
           </div>
         </header>
-        <MfaLoginForm v-if="mfaChallenge" :language="publicLanguage" :challenge="mfaChallenge" @complete="completeMfaSignIn" @cancel="mfaChallenge=undefined; errorMessage=''; notice=''" />
+        <MfaLoginForm v-if="mfaChallenge" :language="publicLanguage" :challenge="mfaChallenge" @complete="completeMfaSignIn" @cancel="mfaChallenge=undefined; external=undefined; errorMessage=''; notice=''" />
+        <ExternalAccess v-else-if="external" :key="external.id" :flow="external" :providers="externalProviders" :target="accessTarget" v-model:language="publicLanguage" @cancel="external=undefined" />
         <AccountRecoveryForm v-else-if="recoveryOpen" :language="publicLanguage" :kind="accountAction?.kind || 'request'" :token="accountAction?.token || ''" :enabled="recoveryEnabled" @cancel="closeRecovery()" @complete="closeRecovery" />
-        <RegistrationForm v-else-if="registrationOpen" :language="publicLanguage" :token="verificationToken" :enabled="registrationEnabled" @cancel="closeRegistration()" @complete="closeRegistration(true)" />
+        <RegistrationForm v-else-if="registrationOpen" :language="publicLanguage" :token="verificationToken" :enabled="registrationEnabled" :providers="externalProviders" :target="accessTarget" @cancel="closeRegistration()" @complete="closeRegistration(true)" />
         <template v-else>
           <h1 tabindex="-1">{{ t('welcome') }}</h1>
           <p>{{ t('welcomeSub') }}</p>
@@ -1622,10 +1670,11 @@ onMounted(async () => {
             <TextField v-model="loginPassword" :label="t('password')" type="password" autocomplete="current-password" required />
             <UButton type="submit" block class="min-h-11" :disabled="busy">{{ t('signIn') }}</UButton>
           </form>
+          <ExternalProviders v-if="externalProviders.length" divider :language="publicLanguage" :providers="externalProviders" :target="accessTarget" />
         </template>
         <p v-if="notice" role="status">{{ notice }}</p>
         <div v-if="errorMessage" class="message error" role="alert">{{ errorMessage }}</div>
-        <div v-if="!mfaChallenge && !recoveryOpen && !registrationOpen && (recoveryEnabled || registrationEnabled)" class="login-actions">
+        <div v-if="!mfaChallenge && !external && !recoveryOpen && !registrationOpen && (recoveryEnabled || registrationEnabled)" class="login-actions">
           <UButton v-if="recoveryEnabled" variant="link" class="min-h-11" @click="recoveryOpen=true; notice=''; errorMessage=''">{{ t('forgotPassword') }}</UButton>
           <UButton v-if="registrationEnabled" variant="link" class="min-h-11" @click="registrationOpen=true; notice=''; errorMessage=''">{{ t('createAccount') }}</UButton>
         </div>

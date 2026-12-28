@@ -1,4 +1,4 @@
-import { sessionRequest } from './sessionRequest'
+import { sessionRequest } from './sessionRequest.ts'
 export const topics = ['features', 'updates', 'tutorials'] as const
 export type Topic = typeof topics[number]
 export const choices = (enabled: boolean) => ({ features: enabled, updates: enabled, tutorials: enabled })
