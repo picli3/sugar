@@ -2,7 +2,9 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 import { sessionRequest } from './sessionRequest'
 import { formatQuota } from './quota'
+import UButton from '@nuxt/ui/components/Button.vue'
 import QuotaMeter from './QuotaMeter.vue'
+import TextField from './TextField.vue'
 import { messages } from './i18n'
 
 const props = defineProps<{ language: 'es' | 'en' }>()
@@ -38,7 +40,7 @@ onUnmounted(() => { generation++ })
 </script>
 
 <template>
-  <section class="content-card">
+  <section class="content-card sugar-ui">
     <h2>{{ t('totalStorageTitle') }}</h2><p class="hint">{{ t('totalStorageHint') }}</p>
     <p v-if="error" class="message error" role="alert">{{ error }}</p><p v-if="saved" role="status">{{ t('totalStorageSaved') }}</p>
     <template v-if="config">
@@ -51,8 +53,8 @@ onUnmounted(() => { generation++ })
       <p class="hint" v-for="key in ['images','documents']" :key="key">
         {{ t('totalStorageUsage_' + key) }} · {{ formatQuota(config.usage[key], language, true) }}
       </p>
-      <form @submit.prevent="save"><fieldset :disabled="busy"><label v-for="key in fields" :key="key">{{ t('totalStorage_' + key) }}<input v-model.number="config[key]" type="number" min="0" max="10000000000000" step="1" required></label><button class="primary" type="submit">{{ t('saveSettings') }}</button></fieldset></form>
+      <form @submit.prevent="save"><fieldset :disabled="busy" class="form-stack"><TextField v-for="key in fields" :key="key" v-model="config[key]" :label="t('totalStorage_' + key)" type="number" min="0" max="10000000000000" step="1" required /><UButton type="submit" class="min-h-11">{{ t('saveSettings') }}</UButton></fieldset></form>
     </template>
-    <button class="secondary" type="button" :disabled="busy" @click="load()">{{ t('imageStorageReload') }}</button>
+    <UButton color="neutral" variant="outline" class="mt-3 min-h-11" :disabled="busy" @click="load()">{{ t('imageStorageReload') }}</UButton>
   </section>
 </template>

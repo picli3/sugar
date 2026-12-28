@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { ArrowDownTrayIcon } from '@heroicons/vue/24/outline'
+import UButton from '@nuxt/ui/components/Button.vue'
+import TextField from './TextField.vue'
 import { sessionRequest } from './sessionRequest'
 import { messages } from './i18n'
 
@@ -24,7 +26,7 @@ async function closeAccount() {
 </script>
 
 <template>
-  <section class="content-card">
+  <section class="content-card sugar-ui">
     <h2>{{ t('accountData') }}</h2>
     <p class="hint">{{ t('accountExportHint') }}</p>
     <a class="secondary" href="/api/me/export" download><ArrowDownTrayIcon class="ui-icon" aria-hidden="true" /> {{ t('accountExport') }}</a>
@@ -32,11 +34,11 @@ async function closeAccount() {
       <summary>{{ t('accountClose') }}</summary>
       <p class="hint">{{ t('accountCloseHint') }}</p>
       <p v-if="admin" class="hint">{{ t('accountCloseAdminHint') }}</p>
-      <form @submit.prevent="closeAccount">
-        <label>{{ t('accountCloseConfirm') }}<input v-model="confirmEmail" type="email" autocomplete="off" :placeholder="email" :disabled="busy"></label>
-        <label>{{ t('currentPassword') }}<input v-model="password" type="password" autocomplete="current-password" :disabled="busy"></label>
+      <form class="form-stack" @submit.prevent="closeAccount">
+        <TextField v-model="confirmEmail" :label="t('accountCloseConfirm')" type="email" autocomplete="off" :placeholder="email" :disabled="busy" />
+        <TextField v-model="password" :label="t('currentPassword')" type="password" autocomplete="current-password" :disabled="busy" />
         <p v-if="error" class="message error" role="alert">{{ error }}</p>
-        <button class="danger" type="submit" :disabled="busy || !password || confirmEmail.trim().toLowerCase() !== email.toLowerCase()">{{ t('accountCloseButton') }}</button>
+        <UButton color="error" variant="outline" type="submit" :disabled="busy || !password || confirmEmail.trim().toLowerCase() !== email.toLowerCase()">{{ t('accountCloseButton') }}</UButton>
       </form>
     </details>
   </section>
@@ -46,5 +48,5 @@ async function closeAccount() {
 a.secondary { display: inline-flex; text-decoration: none; }
 .account-close { margin-top: 24px; border-top: 1px solid var(--border); padding-top: 16px; }
 .account-close summary { cursor: pointer; font-weight: 700; color: var(--danger, #b42318); }
-.account-close form { display: grid; gap: 12px; margin-top: 12px; }
+.account-close form { margin-top: 12px; }
 </style>

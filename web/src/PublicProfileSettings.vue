@@ -2,7 +2,9 @@
 import { ref, watch } from 'vue'
 import { sessionRequest } from './sessionRequest'
 import { messages } from './i18n'
+import UButton from '@nuxt/ui/components/Button.vue'
 import ProfilePhoto from './ProfilePhoto.vue'
+import TextField from './TextField.vue'
 
 const props = defineProps<{ language: 'es' | 'en'; displayName: string | null | undefined }>()
 const emit = defineEmits<{ saved: [displayName: string | null] }>()
@@ -26,15 +28,15 @@ async function save() {
 </script>
 
 <template>
-  <section class="content-card">
+  <section class="content-card sugar-ui">
     <h2>{{ t('publicProfile') }}</h2>
     <p class="hint">{{ t('publicProfileHint') }}</p>
     <ProfilePhoto :language="language" :display-name="displayName" />
-    <form @submit.prevent="save">
-      <label>{{ t('publicName') }}<input v-model="value" maxlength="60" autocomplete="nickname" :placeholder="t('sugarUser')" :disabled="busy"></label>
+    <form class="form-stack" @submit.prevent="save">
+      <TextField v-model="value" :label="t('publicName')" maxlength="60" autocomplete="nickname" :placeholder="t('sugarUser')" :disabled="busy" />
       <p v-if="error" class="message error" role="alert">{{ error }}</p>
       <p v-if="saved" role="status">{{ t('publicNameSaved') }}</p>
-      <button class="secondary" type="submit" :disabled="busy || value.trim() === (displayName || '')">{{ t('saveSettings') }}</button>
+      <UButton color="neutral" variant="outline" type="submit" :disabled="busy || value.trim() === (displayName || '')">{{ t('saveSettings') }}</UButton>
     </form>
   </section>
 </template>

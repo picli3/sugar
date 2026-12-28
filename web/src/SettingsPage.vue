@@ -16,7 +16,6 @@ import AuditPanel from './AuditPanel.vue'
 import ImageStoragePanel from './ImageStoragePanel.vue'
 import { computed, ref } from 'vue'
 import UButton from '@nuxt/ui/components/Button.vue'
-import UInput from '@nuxt/ui/components/Input.vue'
 import USelect from '@nuxt/ui/components/Select.vue'
 import {
   NewspaperIcon, BellIcon, UserCircleIcon, ShieldCheckIcon, CodeBracketIcon, LockClosedIcon, EnvelopeIcon,
@@ -27,6 +26,7 @@ import type { User } from './types'
 import type { GithubCallback } from './github'
 import { settingsGroups, type SettingsSection } from './settingsSections'
 import HelpLinks from './HelpLinks.vue'
+import TextField from './TextField.vue'
 import { settingsHelp } from './helpTopics'
 
 const props = defineProps<{ user: User; busy: boolean; callback: GithubCallback | null; sessionEpoch: number }>()
@@ -134,16 +134,10 @@ function selectSection(value: string) {
             <h2>{{ text.changePassword }}</h2>
             <form @submit.prevent="emit('password', currentPassword, newPassword)">
               <div class="settings-pairs">
-                <div>
-                  <label for="current-password">{{ text.currentPassword }}</label>
-                  <UInput id="current-password" v-model="currentPassword" type="password" required autocomplete="current-password"
-                    :disabled="busy" class="w-full" :ui="{ base: 'min-h-11 text-base' }" />
-                </div>
-                <div>
-                  <label for="new-password">{{ text.newPassword }} (12+)</label>
-                  <UInput id="new-password" v-model="newPassword" type="password" required autocomplete="new-password"
-                    minlength="12" :disabled="busy" class="w-full" :ui="{ base: 'min-h-11 text-base' }" />
-                </div>
+                <TextField v-model="currentPassword" :label="text.currentPassword" type="password" required
+                  autocomplete="current-password" :disabled="busy" />
+                <TextField v-model="newPassword" :label="text.newPassword + ' (12+)'" type="password" required
+                  autocomplete="new-password" minlength="12" :disabled="busy" />
               </div>
               <UButton type="submit" class="mt-4 min-h-11" :disabled="busy">{{ labels.savePassword }}</UButton>
             </form>
@@ -155,10 +149,10 @@ function selectSection(value: string) {
           <GithubSettings :key="sessionEpoch" :language="lang" :callback="callback" @consumed="emit('consumed')" />
         </div>
         <div v-if="visited.has('privacy')" v-show="active === 'privacy'" class="settings-block">
-          <section class="content-card">
+          <section class="content-card sugar-ui">
             <h2>{{ text.privacyHelp }}</h2>
             <p class="hint">{{ text.privacyHelpHint }}</p>
-            <button class="secondary" type="button" @click="emit('privacy')">{{ text.privacyHelp }}</button>
+            <UButton color="neutral" variant="outline" @click="emit('privacy')">{{ text.privacyHelp }}</UButton>
           </section>
           <AccountDataSettings :language="lang" :email="user.email" :admin="admin" @closed="emit('closed')" />
         </div>
@@ -210,24 +204,15 @@ function selectSection(value: string) {
 .settings-block p { margin-block: 8px; }
 .settings-block .hint { font-size: 14px; line-height: 1.55; }
 .settings-block fieldset { min-width: 0; }
-.settings-block label, .settings-block legend { display: block; font-size: 14px; font-weight: 600; color: var(--text); margin: 0 0 7px; }
-.settings-block .content-card:not(.sugar-ui) label { margin: 16px 0; min-width: 0; }
-.settings-block .content-card:not(.sugar-ui) :is(input:not([type=checkbox]), select) {
-  display: block;
-  min-width: 0;
-  width: 100%;
-  min-height: 44px;
-  margin-top: 6px;
-  font-size: 16px;
-  font-weight: 400;
-}
-.settings-block :is(input, select):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.settings-block .content-card label:has(input[type=checkbox]) { display: flex; gap: 10px; align-items: center; min-height: 44px; }
-.settings-block .content-card input[type=checkbox] { margin: 0; flex: none; width: 20px; height: 20px; }
-.settings-block :is(button, a.secondary, summary) { min-height: 44px; max-width: 100%; white-space: normal; }
+.settings-block label:not(.check-label), .settings-block legend { display: block; font-size: 14px; font-weight: 600; color: var(--text); margin: 0 0 7px; }
+.settings-block h2:focus { outline: none; }
+.settings-block input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Checkboxes and switches are buttons too; their label provides the 44 px target. */
+.settings-block :is(button:not([role=checkbox], [role=switch]), a.secondary, summary) { min-height: 44px; max-width: 100%; white-space: normal; }
 .settings-block a.secondary { align-items: center; justify-content: center; }
 .settings-block .history-item small { font-size: 13px; }
 .settings-block .header-actions { margin-top: 14px; }
+.settings-block .form-stack > .header-actions { margin-top: 0; }
 .settings-choice { display: flex; gap: 4px; padding: 4px; border-radius: 10px; background: var(--surface2); }
 .settings-choice button { flex: 1; justify-content: center; }
 .settings-choice button[aria-pressed=true] { background: var(--surface); box-shadow: 0 1px 4px #0001; }
@@ -248,17 +233,15 @@ function selectSection(value: string) {
   }
   .settings-pairs { align-items: stretch; }
   .settings-block.storage-settings fieldset, .settings-block.mail-settings form, .settings-block .ai-settings fieldset:has(input[type=number]) { margin-top: 18px; }
-  .settings-block.storage-settings .content-card fieldset label, .settings-block.mail-settings .content-card form label,
-  .settings-block .ai-settings fieldset:has(input[type=number]) label { margin: 0; }
-  .settings-block.storage-settings fieldset button, .settings-block.mail-settings form > :not(label),
-  .settings-block.mail-settings label:has(input[type=password], input[type=checkbox]), .settings-block .ai-actions {
+  .settings-block.storage-settings fieldset button, .settings-block.mail-settings form > :not(.form-field), .settings-block .ai-actions {
     grid-column: 1 / -1;
     justify-self: start;
   }
+  .settings-block.mail-settings .form-field:has(input[type=password]) { grid-column: 1 / -1; }
 }
 @container panels (max-width: 480px) {
   .settings-block { gap: 14px; }
-  .settings-block :is(button:not(.settings-choice button), a.secondary) { width: 100%; justify-content: center; }
+  .settings-block :is(button:not(.settings-choice button, [role=checkbox], [role=switch]), a.secondary) { width: 100%; justify-content: center; }
   .settings-block .header-actions { display: grid; grid-template-columns: minmax(0, 1fr); }
 }
 </style>

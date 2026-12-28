@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import UButton from '@nuxt/ui/components/Button.vue'
+import SelectField from './SelectField.vue'
+import TextField from './TextField.vue'
 import { sessionRequest } from './sessionRequest'
 
 // Admin-only view of the durable security log (#23). Shows closed fields only.
@@ -15,14 +18,15 @@ const copy = {
 }
 const t = (key: keyof typeof copy.es) => copy[props.language][key]
 const events = ref<AuditEvent[]>([]), next = ref<string | null>(null), days = ref(180), busy = ref(false), failure = ref('')
-const result = ref(''), operation = ref('')
+// Select items can't use an empty value, so 'all' stands for no filter.
+const result = ref('all'), operation = ref('')
 let generation = 0
 async function load(append = false) {
   const current = ++generation
   busy.value = true; failure.value = ''
   const query = new URLSearchParams({ limit: '50' })
   if (append && next.value) query.set('before', next.value)
-  if (result.value) query.set('result', result.value)
+  if (result.value !== 'all') query.set('result', result.value)
   if (operation.value.trim()) query.set('operation', operation.value.trim())
   try {
     const response = await sessionRequest('/api/audit?' + query)
@@ -36,17 +40,19 @@ async function load(append = false) {
 }
 const when = (value: string) => new Date(value).toLocaleString(props.language === 'es' ? 'es' : 'en')
 const label = (value: string) => (['success', 'denied', 'error', 'aborted'].includes(value) ? t(value as 'success') : value)
+const results = computed(() => ['all', 'success', 'denied', 'error', 'aborted'].map(value => ({ value, label: t(value as 'all') })))
+watch(result, () => load())
 onMounted(() => load())
 onUnmounted(() => { generation++ })
 </script>
 
 <template>
-  <section class="content-card audit-panel">
+  <section class="content-card sugar-ui">
     <h2>{{ t('title') }}</h2><p class="hint">{{ t('hint').replace('{days}', String(days)) }}</p>
     <form class="audit-filters" @submit.prevent="load()">
-      <label>{{ t('filter') }}<select v-model="result" @change="load()"><option value="">{{ t('all') }}</option><option v-for="value in ['success','denied','error','aborted']" :key="value" :value="value">{{ label(value) }}</option></select></label>
-      <label>{{ t('operation') }}<input v-model="operation" maxlength="60" pattern="[a-z]+(\.[a-z_]+)?"></label>
-      <button class="secondary" type="submit" :disabled="busy">{{ t('reload') }}</button>
+      <SelectField v-model="result" :label="t('filter')" :items="results" />
+      <TextField v-model="operation" :label="t('operation')" maxlength="60" pattern="[a-z]+(\.[a-z_]+)?" />
+      <UButton color="neutral" variant="outline" type="submit" :disabled="busy">{{ t('reload') }}</UButton>
     </form>
     <p v-if="failure" class="message error" role="alert">{{ failure }}</p>
     <div class="audit-table-wrap" v-if="events.length">
@@ -60,13 +66,13 @@ onUnmounted(() => { generation++ })
       </table>
     </div>
     <p v-else-if="!busy && !failure" class="hint">{{ t('empty') }}</p>
-    <button v-if="next" class="secondary" type="button" :disabled="busy" @click="load(true)">{{ t('more') }}</button>
+    <UButton v-if="next" color="neutral" variant="outline" :disabled="busy" @click="load(true)">{{ t('more') }}</UButton>
   </section>
 </template>
 
 <style scoped>
 .audit-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-bottom: 12px; }
-.audit-filters label { flex: 1 1 180px; }
+.audit-filters :deep(.form-field) { flex: 1 1 180px; }
 .audit-table-wrap { overflow-x: auto; margin-bottom: 12px; }
 .audit-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .audit-table th, .audit-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border, #d0d7de); white-space: nowrap; }

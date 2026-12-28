@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import UButton from '@nuxt/ui/components/Button.vue'
+import TextField from './TextField.vue'
 import { messages } from './i18n'
 const props = defineProps<{ language: 'es' | 'en'; kind: 'request' | 'reset' | 'email_change'; token: string; enabled: boolean }>()
 const emit = defineEmits<{ cancel: []; complete: [kind: 'reset' | 'email_change'] }>()
 const email = ref(''), password = ref(''), confirm = ref(''), sent = ref(false), pending = ref(false), busy = ref(false), failure = ref('')
 const t = (key: string) => (messages[props.language] as Record<string, string>)[key] || key
 async function submit() {
+  if (busy.value) return
   failure.value = ''
   if (props.kind === 'reset' && password.value !== confirm.value) { failure.value = t('passwordMismatch'); return }
   busy.value = true
@@ -25,19 +28,20 @@ async function submit() {
 </script>
 <template>
   <section>
-    <h1>{{ t(kind === 'email_change' ? 'confirmAccountEmail' : 'recoverAccount') }}</h1>
+    <h1 tabindex="-1">{{ t(kind === 'email_change' ? 'confirmAccountEmail' : 'recoverAccount') }}</h1>
     <p>{{ t(kind === 'email_change' ? 'confirmEmailHint' : 'recoveryHint') }}</p>
     <p v-if="!enabled" role="status">{{ t('recoveryDisabled') }}</p>
     <p v-else-if="pending" role="status">{{ t('emailSecondConfirmation') }}</p>
-    <form v-else @submit.prevent="submit">
-      <label v-if="kind === 'request'">{{ t('email') }}<input v-model="email" type="email" autocomplete="email" maxlength="254" required></label>
-      <template v-else>
-        <label>{{ t(kind === 'reset' ? 'newPassword' : 'currentPassword') }}<input v-model="password" type="password" :autocomplete="kind === 'reset' ? 'new-password' : 'current-password'" :minlength="kind === 'reset' ? 12 : 1" :maxlength="kind === 'reset' ? 72 : 1024" required></label>
-        <template v-if="kind === 'reset'"><p class="hint">{{ t('registrationPasswordHint') }}</p><label>{{ t('confirmPassword') }}<input v-model="confirm" type="password" autocomplete="new-password" minlength="12" maxlength="72" required></label></template>
+    <form v-else class="form-stack" @submit.prevent="submit">
+      <TextField v-if="kind === 'request'" v-model="email" :label="t('email')" type="email" autocomplete="email" maxlength="254" required />
+      <template v-else-if="kind === 'reset'">
+        <TextField v-model="password" :label="t('newPassword')" :help="t('registrationPasswordHint')" type="password" autocomplete="new-password" minlength="12" maxlength="72" required />
+        <TextField v-model="confirm" :label="t('confirmPassword')" type="password" autocomplete="new-password" minlength="12" maxlength="72" required />
       </template>
-      <button class="primary wide" :disabled="busy">{{ t(kind === 'request' ? 'sendRecovery' : kind === 'reset' ? 'resetPassword' : 'confirmAccountEmail') }}</button>
+      <TextField v-else v-model="password" :label="t('currentPassword')" type="password" autocomplete="current-password" minlength="1" maxlength="1024" required />
+      <UButton type="submit" block class="min-h-11" :disabled="busy">{{ t(kind === 'request' ? 'sendRecovery' : kind === 'reset' ? 'resetPassword' : 'confirmAccountEmail') }}</UButton>
     </form>
     <p v-if="sent" role="status">{{ t('recoverySent') }}</p><p v-if="failure" class="message error" role="alert">{{ failure }}</p>
-    <button class="link-button" :disabled="busy" @click="emit('cancel')">{{ t('backToSignIn') }}</button>
+    <UButton variant="link" class="mt-2 min-h-11" :disabled="busy" @click="emit('cancel')">{{ t('backToSignIn') }}</UButton>
   </section>
 </template>

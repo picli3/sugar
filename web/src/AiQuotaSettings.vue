@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import UButton from '@nuxt/ui/components/Button.vue'
+import TextField from './TextField.vue'
 import AiUsagePanel from './AiUsage.vue'
 import { aiApi, type AiUsage, aiMessages } from './ai'
 const props = defineProps<{ language: 'es' | 'en' }>()
@@ -47,11 +49,11 @@ async function save() {
 onMounted(load)
 </script>
 <template>
-  <section class="content-card ai-settings">
+  <section class="content-card sugar-ui ai-settings">
     <h2>{{ t('aiQuotaTitle') }}</h2><p class="hint">{{ language === 'es' ? 'Presupuestos de solicitudes y tokens; no representan dinero ni el saldo de DeepSeek. Se reserva una estimación conservadora antes de llamar. Los fallos sin consumo confirmado conservan la reserva. Las pruebas de conexión también cuentan.' : 'Request and token budgets, not money or DeepSeek account balance. A conservative allowance is reserved before calling. Failures without confirmed usage retain the reservation. Connection tests also count.' }}</p>
     <p v-if="error" class="message error" role="alert">{{ error }}</p><p v-if="saved" role="status">{{ t('aiSave') }} ✓</p>
     <p v-if="usageError" class="message error" role="alert">{{ usageError }}</p>
     <AiUsagePanel v-if="budget" :budget="budget" :language="language" />
-    <fieldset v-if="config" :disabled="busy"><label v-for="[key,es,en,min,max] in fields" :key="key">{{ language === 'es' ? es : en }}<input v-model.number="config[key]" type="number" :min="min" :max="max" step="1" required></label><div class="ai-actions"><button class="primary" @click="save">{{ t('aiSave') }}</button><button class="secondary" @click="load">{{ t('aiReload') }}</button></div></fieldset>
+    <form v-if="config" @submit.prevent="save"><fieldset :disabled="busy" class="form-stack"><TextField v-for="[key,es,en,min,max] in fields" :key="key" v-model="config[key]" :label="language === 'es' ? es : en" type="number" :min="min" :max="max" step="1" required /><div class="ai-actions"><UButton type="submit">{{ t('aiSave') }}</UButton><UButton color="neutral" variant="outline" @click="load">{{ t('aiReload') }}</UButton></div></fieldset></form>
   </section>
 </template>

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import UButton from '@nuxt/ui/components/Button.vue'
 import NewsPreferences from './NewsPreferences.vue'
+import TextField from './TextField.vue'
 import { choices } from './news'
 import { messages } from './i18n'
 const props = defineProps<{ language: 'es' | 'en'; token: string; enabled: boolean }>()
@@ -10,6 +12,7 @@ const email = ref(''), password = ref(''), confirm = ref(''), busy = ref(false),
 const t = (key: string) => (messages[props.language] as Record<string, string>)[key] || key
 const verifying = computed(() => !!props.token)
 async function submit() {
+  if (busy.value) return
   failure.value = ''
   if (verifying.value && password.value !== confirm.value) { failure.value = t('passwordMismatch'); return }
   busy.value = true
@@ -32,21 +35,20 @@ async function submit() {
 
 <template>
   <section>
-    <h1>{{ verifying ? t('verifyEmail') : t('createAccount') }}</h1>
+    <h1 tabindex="-1">{{ verifying ? t('verifyEmail') : t('createAccount') }}</h1>
     <p>{{ t('registrationHint') }}</p>
     <p v-if="!enabled" role="status">{{ t('registrationDisabled') }}</p>
-    <form v-else @submit.prevent="submit">
+    <form v-else class="form-stack" @submit.prevent="submit">
       <template v-if="verifying">
-        <label>{{ t('newPassword') }}<input v-model="password" type="password" autocomplete="new-password" minlength="12" maxlength="72" required></label>
-        <p class="hint">{{ t('registrationPasswordHint') }}</p>
-        <label>{{ t('confirmPassword') }}<input v-model="confirm" type="password" autocomplete="new-password" minlength="12" maxlength="72" required></label>
-      <NewsPreferences registration :language="language" v-model="news" />
+        <TextField v-model="password" :label="t('newPassword')" :help="t('registrationPasswordHint')" type="password" autocomplete="new-password" minlength="12" maxlength="72" required />
+        <TextField v-model="confirm" :label="t('confirmPassword')" type="password" autocomplete="new-password" minlength="12" maxlength="72" required />
+        <NewsPreferences registration :language="language" v-model="news" />
       </template>
-      <label v-else>{{ t('email') }}<input v-model="email" type="email" autocomplete="email" maxlength="254" required></label>
-      <button class="primary wide" :disabled="busy">{{ verifying ? t('verifyAndCreate') : t('sendVerification') }}</button>
+      <TextField v-else v-model="email" :label="t('email')" type="email" autocomplete="email" maxlength="254" required />
+      <UButton type="submit" block class="min-h-11" :disabled="busy">{{ verifying ? t('verifyAndCreate') : t('sendVerification') }}</UButton>
     </form>
     <p v-if="sent" role="status">{{ t('verificationSent') }}</p>
     <p v-if="failure" class="message error" role="alert">{{ failure }}</p>
-    <button class="link-button" :disabled="busy" @click="emit('cancel')">{{ t('backToSignIn') }}</button>
+    <UButton variant="link" class="mt-2 min-h-11" :disabled="busy" @click="emit('cancel')">{{ t('backToSignIn') }}</UButton>
   </section>
 </template>

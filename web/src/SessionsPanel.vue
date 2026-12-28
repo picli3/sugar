@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { sessionRequest } from './sessionRequest'
 import { onMounted, ref } from 'vue'
+import UButton from '@nuxt/ui/components/Button.vue'
 const props = defineProps<{ language: 'es' | 'en' }>()
 type Session = { id: string; created_at: string; expires_at: string; current: boolean }
 const sessions = ref<Session[]>([]), busy = ref(false), error = ref(''), notice = ref('')
@@ -29,14 +30,14 @@ async function close(path: string, method: string) {
 onMounted(refresh)
 </script>
 <template>
-  <section class="content-card">
+  <section class="content-card sugar-ui">
     <h2>{{ text().title }}</h2><p class="hint">{{ text().hint }}</p>
-    <div class="header-actions"><button class="secondary" :disabled="busy" @click="refresh">{{ text().refresh }}</button><button class="secondary" :disabled="busy || !sessions.some(s => !s.current)" @click="close('/revoke-others', 'POST')">{{ text().others }}</button></div>
+    <div class="header-actions"><UButton color="neutral" variant="outline" :disabled="busy" @click="refresh">{{ text().refresh }}</UButton><UButton color="neutral" variant="outline" :disabled="busy || !sessions.some(s => !s.current)" @click="close('/revoke-others', 'POST')">{{ text().others }}</UButton></div>
     <p v-if="error" role="alert" class="message error">{{ error }}</p><p v-if="notice" role="status">{{ notice }}</p>
     <div v-for="session in sessions" :key="session.id" class="history-item">
       <strong v-if="session.current">{{ text().current }}</strong>
       <p>{{ text().created }}: {{ new Date(session.created_at).toLocaleString(language) }}</p><small>{{ text().expires }}: {{ new Date(session.expires_at).toLocaleString(language) }}</small>
-      <button v-if="!session.current" class="link-button" :disabled="busy" @click="close('/' + session.id, 'DELETE')">{{ text().close }}</button>
+      <UButton v-if="!session.current" class="mt-2" color="neutral" variant="outline" :disabled="busy" :aria-label="text().close + ' · ' + new Date(session.created_at).toLocaleString(language)" @click="close('/' + session.id, 'DELETE')">{{ text().close }}</UButton>
     </div>
   </section>
 </template>

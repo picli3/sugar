@@ -63,11 +63,6 @@
   gap: 12px;
   margin-bottom: 28px;
 }
-.login-language {
-  min-height: 36px;
-  padding: 6px 8px;
-  font-size: 13px;
-}
 .login-card h1 {
   font: 700 28px/1.15 'Inter', sans-serif;
   letter-spacing: -0.5px;
@@ -79,9 +74,10 @@
   line-height: 1.5;
   margin: 0 0 16px;
 }
-.login-card label { margin: 0 0 16px; }
-.login-card label input:not([type=checkbox]) { font-size: 16px; }
-.login-card form .primary { min-height: 44px; }
+.login-card h1:focus { outline: none; }
+.form-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.form-stack > button { justify-self: start; }
+.form-stack > p { margin: 0; }
 .login-card .message, .login-card form + p { margin-top: 14px; }
 .login-actions {
   display: grid;
@@ -103,7 +99,7 @@
   line-height: 1.4;
 }
 .login-card .link-button:hover { text-decoration: underline; }
-.login-card .link-button:focus-visible, .login-language:focus-visible {
+.login-card .link-button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -205,7 +201,7 @@
 .catalog{min-width:0;width:100%}.catalog-search{position:relative;margin-bottom:13px}.catalog-search input{width:100%;min-width:0;padding-right:30px;font-size:12px}.catalog-search button{position:absolute;right:5px;top:4px;width:auto!important;padding:4px 8px!important;font-size:18px}.catalog-count{font-size:11px;color:var(--muted);margin:0 0 8px}.catalog-group{margin:5px 0;border:1px solid var(--border);border-radius:9px;overflow:hidden;background:var(--surface2)}.catalog-toggle{display:flex!important;align-items:center!important;gap:7px!important;width:100%;padding:9px!important;border:0;background:transparent;color:var(--text);text-align:left;font-size:12px}.catalog-toggle:hover{background:var(--surface3)}.catalog-toggle strong{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}.catalog-arrow{display:inline-block;transition:transform .15s;color:var(--accent)}.catalog-arrow.open{transform:rotate(90deg)}.catalog-badge{font-size:10px;color:var(--muted);background:var(--surface3);border-radius:10px;padding:2px 6px}.catalog-children{padding:0 6px 6px 10px}.catalog-subgroup{margin:5px 0;border-left:1px solid var(--border)}.catalog-toggle-child{padding-left:7px!important}.catalog-leaves{padding-left:8px}.catalog-block{min-width:0}.catalog-block.palette-item{margin:6px 0;padding:8px 6px}.catalog-block.library-block{margin:4px 0;width:100%;padding:7px}.catalog-block strong{white-space:normal;overflow-wrap:anywhere}.catalog-empty{padding:10px}.category-admin{margin:0 48px 22px;padding:15px 18px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}.category-admin summary{cursor:pointer;font-size:13px;font-weight:700}.category-admin-content{display:grid;gap:9px;margin-top:16px}.category-create,.category-admin-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.category-create input,.category-admin-row input{flex:1;min-width:140px}.category-create select{min-width:180px}.category-admin-row{padding:7px 0;border-top:1px solid var(--border)}.category-admin-row small{font-size:10px;color:var(--muted)}.block-classification{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.block-classification select{display:block;width:100%;min-width:0;margin-top:7px}.restore-category{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;margin:15px 0;border:1px solid var(--accent);border-radius:9px}.restore-category p{width:100%;margin:0}.restore-category select{min-width:150px}@media(max-width:600px){.palette .catalog{min-width:200px}.category-admin{margin:0 20px 18px}.block-classification{grid-template-columns:1fr}}
 
 /* Project AI review */
-.canvas{position:relative}.ai-canvas-button{position:absolute;bottom:20px;right:20px;z-index:5;box-shadow:0 4px 16px #0003}.inspector .tabs{flex-wrap:wrap}.inspector .tabs button{flex:1;min-width:60px}.ai-settings fieldset{border:0;padding:0;margin:0;min-width:0}.ai-settings label{margin:15px 0}.ai-settings select,.ai-settings input:not([type=checkbox]),.ai-panel textarea{width:100%}.ai-enable{display:flex;align-items:center;gap:10px}.ai-enable input{width:auto}.ai-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.ai-panel textarea{resize:vertical;min-height:80px}.ai-panel .hint{line-height:1.6}.ai-response{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.7}.ai-result{border-top:1px solid var(--border);border-bottom:1px solid var(--border);margin:22px 0;padding:12px 0}.ai-result h3{font-size:15px}.ai-history-item{display:flex;flex-direction:column;gap:7px;width:100%;text-align:left;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:12px;margin:8px 0;overflow-wrap:anywhere}.ai-history-item.chosen{border-color:var(--accent)}.ai-history-item small,.ai-node small{color:var(--muted);font-size:10px}.ai-history-item span{font-size:12px}.ai-node{display:flex;flex-direction:column;margin:8px 0;overflow-wrap:anywhere}.ai-panel details summary{cursor:pointer;font-size:12px}.ai-panel .section-heading{flex-wrap:wrap}.ai-panel button:disabled{opacity:.5}
+.canvas{position:relative}.ai-canvas-button{position:absolute;bottom:20px;right:20px;z-index:5;box-shadow:0 4px 16px #0003}.inspector .tabs{flex-wrap:wrap}.inspector .tabs button{flex:1;min-width:60px}.ai-settings fieldset{border:0;padding:0;margin:0;min-width:0}.ai-panel textarea{width:100%}.ai-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.ai-panel textarea{resize:vertical;min-height:80px}.ai-panel .hint{line-height:1.6}.ai-response{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.7}.ai-result{border-top:1px solid var(--border);border-bottom:1px solid var(--border);margin:22px 0;padding:12px 0}.ai-result h3{font-size:15px}.ai-history-item{display:flex;flex-direction:column;gap:7px;width:100%;text-align:left;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:12px;margin:8px 0;overflow-wrap:anywhere}.ai-history-item.chosen{border-color:var(--accent)}.ai-history-item small,.ai-node small{color:var(--muted);font-size:10px}.ai-history-item span{font-size:12px}.ai-node{display:flex;flex-direction:column;margin:8px 0;overflow-wrap:anywhere}.ai-panel details summary{cursor:pointer;font-size:12px}.ai-panel .section-heading{flex-wrap:wrap}.ai-panel button:disabled{opacity:.5}
 
 .inspector .tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}.inspector .tabs button{min-width:0;padding:12px 4px}.ai-panel{min-width:0;overflow-wrap:anywhere}
 @media(max-width:800px){.sidebar.expanded{width:68px;flex:none}.sidebar.expanded .brand{padding:0 5px;gap:3px}.sidebar.expanded .brand-icon{width:28px;height:28px}.sidebar.expanded .brand-name,.sidebar.expanded .sidebar-foot div,.sidebar.expanded .sidebar-foot .icon-button{display:none}.sidebar.expanded nav button{font-size:0;justify-content:center}.sidebar.expanded .sidebar-foot{justify-content:center}.editor-header .header-actions{flex-wrap:wrap;max-width:100%;gap:6px}.breadcrumb strong{overflow-wrap:anywhere;white-space:normal}.ai-settings .ai-actions button{max-width:100%;white-space:normal}}
@@ -244,12 +240,8 @@ html,body,#app{height:100%;overflow:hidden}
 .block-color-inputs button { flex: none; }
 .project-pagination{padding:0 48px 24px}@media(max-width:1100px){.project-pagination{padding-left:30px;padding-right:30px}}@media(max-width:800px){.project-pagination{padding-left:20px;padding-right:20px}}
 
-.mfa-fields { border: 0; padding: 0; margin: 0; min-width: 0; }
-.mfa-check { display: flex; align-items: flex-start; gap: .6rem; }
-.mfa-check input[type="checkbox"] { width: auto; flex: none; margin-top: .2rem; }
 .mfa-codes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: .5rem; margin: 1rem 0; }
 .mfa-codes code { display: block; padding: .6rem; background: var(--surface2); border-radius: .4rem; overflow-wrap: anywhere; user-select: all; }
-.mfa-settings input { min-width: 0; }
 
 /* #28: keyboard focus on canvas nodes and a skip link that appears only when focused. */
 .vue-flow .vue-flow__node:focus-visible,.vue-flow .vue-flow__node.selectable:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:12px}
