@@ -35,3 +35,7 @@ Keep one active development branch, currently `dev/public-readiness`, accumulati
 ## Security & Configuration
 
 Keep `.env`, credentials, encryption keys, and database dumps out of Git. Preserve existing data and API contracts. Never use production for integration tests.
+
+## Shared development
+
+Read [COORDINATION.md](COORDINATION.md) before editing. Reserve the issue, check overlapping files, and use the designated local stack and shared development branch.
