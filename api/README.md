@@ -160,7 +160,7 @@ Guardar/restaurar y modificar accesos se serializan sobre la fila del proyecto. 
 
 `auth/bootstrap.js` crea un único administrador solo con una base sin usuarios, dentro de una transacción con bloqueo entre réplicas. Requiere contraseña explícita de 12 caracteres y máximo 72 bytes; solo registra un mensaje genérico. Si ya existen usuarios, no cambia contraseñas ni crea accesos alternativos a partir de variables de arranque. La recuperación y rotación se describen en `deploy/security/README.md`.
 
-El servidor carga `config/load-env.js` antes de crear el pool PostgreSQL. Admite `_FILE` para DATABASE_URL, ADMIN_PASSWORD, JWT_SECRET, AI_ENCRYPTION_KEY, GOOGLE_CLIENT_SECRET y GITHUB_CLIENT_SECRET/GITHUB_USER_ENCRYPTION_KEY. Rechaza archivos no regulares, symlinks, propietarios ajenos a root/UID del proceso, modos distintos de 0400/0600, archivos vacíos o mayores de 64 KiB y conflicto entre valor y archivo. JWT_SECRET explícito requiere 32 bytes y AI_ENCRYPTION_KEY 64 caracteres hexadecimales. La construcción programática de createApp sigue sin leer secretos ni iniciar procesos; su caller inyecta las dependencias. El Compose habitual usa `.env` privada; los archivos deben montarse y configurarse expresamente, no aparecen por indicar su nombre.
+El servidor carga `config/load-env.js` antes de crear el pool PostgreSQL. Admite `_FILE` para DATABASE_URL, ADMIN_PASSWORD, JWT_SECRET, AI_ENCRYPTION_KEY, GOOGLE_CLIENT_SECRET, GITHUB_LOGIN_CLIENT_SECRET y GITHUB_CLIENT_SECRET/GITHUB_USER_ENCRYPTION_KEY. Rechaza archivos no regulares, symlinks, propietarios ajenos a root/UID del proceso, modos distintos de 0400/0600, archivos vacíos o mayores de 64 KiB y conflicto entre valor y archivo. JWT_SECRET explícito requiere 32 bytes y AI_ENCRYPTION_KEY 64 caracteres hexadecimales. La construcción programática de createApp sigue sin leer secretos ni iniciar procesos; su caller inyecta las dependencias. El Compose habitual usa `.env` privada; los archivos deben montarse y configurarse expresamente, no aparecen por indicar su nombre.
 
 Los fallos inesperados HTTP, GitHub y arranque registran códigos permitidos; no se serializan mensajes, detalles, stack, cabeceras o cuerpos ajenos. La cola GitHub guarda códigos de fallo (por ejemplo GITHUB_WRITE_403), sin cuerpos de respuesta. Los errores de dominio que se devuelven a clientes siguen sus contratos habituales. No se eliminan registros históricos: si contenían una contraseña anterior, considerarla expuesta y rotarla únicamente durante una intervención autorizada.
 
@@ -200,7 +200,7 @@ Run `node --test src/external-identities/identities.integration.test.js` with `A
 
 ## External sign-in protocol (#71)
 
-The common service is present. Google has an adapter (#74) that is **off by default**; GitHub and X have none. Until each provider is approved, keep `EXTERNAL_GOOGLE_ENABLED`, `EXTERNAL_GITHUB_ENABLED` and `EXTERNAL_X_ENABLED` false. Enabling one without a corresponding trusted adapter and valid `PUBLIC_ORIGIN` fails startup. Issues #74–76 supply server-side metadata, OAuth client authentication and scopes. OAuth-only adapters must resolve the stable subject and any trustworthy verified address from the provider with a bounded profile request. GitHub repository permissions are separate.
+The common service is present. Google (#74) and GitHub (#75) have adapters that are **off by default**. X is handled separately in #76. Until each provider is approved, keep `EXTERNAL_GOOGLE_ENABLED`, `EXTERNAL_GITHUB_ENABLED` and `EXTERNAL_X_ENABLED` false. Enabling one without a corresponding trusted adapter and valid `PUBLIC_ORIGIN` fails startup. Issues #74–76 supply server-side metadata, OAuth client authentication and scopes. OAuth-only adapters must resolve the stable subject and any trustworthy verified address from the provider with a bounded profile request. GitHub repository permissions are separate.
 
 `oauth4webapi` handles the authorization code exchange with S256 PKCE. OpenID Connect adapters request openid and supply issuer and JWKS metadata. The service checks nonce, issuer, audience and signature before reading claims. The callback is fixed per provider. See [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html) and [OpenID Connect ID token validation](https://openid.net/specs/openid-connect-core-1_0.html#IDTokenValidation).
 
@@ -238,6 +238,57 @@ Account rules:
 - Turning the flag off and restarting removes the option and cancels pending attempts. Identities stay stored and work again if Google returns. Before turning it off, check that people who only use Google can recover access by email.
 
 `google.test.js` covers configuration, scopes and the email rule. `google.flow.test.js` runs signup, return, address change, MFA handoff, cancellation, revoked consent and outages against a local double with synthetic keys. Neither contacts Google. Before proposing activation, integrate #73 and walk through signup, return, linking, cancellation, MFA and revocation in a browser with Google test accounts.
+
+### GitHub adapter (#75)
+
+`external-identities/github.js` only identifies the person. It asks for **no scopes**, so GitHub grants read access to public information: no code, no repositories, no installation and no private email addresses. Sugar reads the numeric `id` once from `GET /user`, discards the token and stores nothing else.
+
+| Setting | Value |
+| --- | --- |
+| `EXTERNAL_GITHUB_ENABLED` | `false` by default. Only `true` enables GitHub sign-in. |
+| `GITHUB_LOGIN_CLIENT_ID` | Client ID of an OAuth app used only for sign-in. It cannot be the same as `GITHUB_CLIENT_ID`. |
+| `GITHUB_LOGIN_CLIENT_SECRET` | Secret of that app. `GITHUB_LOGIN_CLIENT_SECRET_FILE` is supported with the file rules above. |
+
+Missing or malformed values stop startup only when the flag is on, and the error names only the variable. The Compose files do **not pass the two credentials yet**, so container installations need that change before activation.
+
+Sign-in and repository synchronization are independent:
+
+| | Sign-in (#75) | Repositories (`github-link/`) |
+| --- | --- | --- |
+| GitHub registration | OAuth app without scopes | GitHub App installed on chosen repositories |
+| Settings | `EXTERNAL_GITHUB_ENABLED`, `GITHUB_LOGIN_*` | `GITHUB_CONNECT_ENABLED`, `GITHUB_CLIENT_*`, `GITHUB_APP_SLUG` |
+| Return address | `/auth/external/github` | `/oauth/github/callback` |
+| Stored data | Numeric ID in `external_identities` | Encrypted tokens and authorized repositories |
+| Disconnect in Sugar | Settings → Sign-in methods | Settings → GitHub |
+
+Turning off or disconnecting one does not change the other. They may even use different GitHub accounts.
+
+GitHub setup, by the owner: create one OAuth app per environment (Settings → Developer settings → OAuth Apps) with the exact callback below, leave device flow and wildcard matching off, and generate a client secret. Do not reuse the repositories app.
+
+| Environment | Authorization callback URL |
+| --- | --- |
+| Integration preview | `http://localhost:8088/auth/external/github` |
+| Claude clone | `http://127.0.0.1:8089/auth/external/github` |
+| Production | `<PUBLIC_ORIGIN>/auth/external/github` |
+
+Account rules:
+
+- The key is the numeric `id`. Renaming the GitHub account keeps the same Sugar account. Whoever takes the old username gets no access.
+- **Email always goes through Sugar's own verification link**, whether it is private, missing, unverified or public. GitHub does not control the mailboxes, which is the same rule applied to Google's external addresses (#74). Signup therefore needs working SMTP. Signing in to an existing account does not. Reading GitHub's verified addresses would require the `user:email` scope and expose all of them. It would save one step at signup and is a possible owner decision.
+- A matching email never links accounts, and enrolled MFA is still required.
+- Revoking the authorization on GitHub does not close Sugar sessions. The next sign-in asks for authorization again and returns the same `id`. GitHub may also ask again after more than ten sign-ins in one hour.
+- Before turning the flag off, check that people who only use GitHub can recover access by email.
+
+Official documentation, checked on 27 December 2026:
+
+- [Authorizing OAuth apps](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps): endpoints, exact callback, PKCE with S256, ten-minute codes and token limits.
+- [Scopes for OAuth apps](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps): access without scopes and `user:email`.
+- [Best practices for OAuth apps](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/best-practices-for-creating-an-oauth-app): identify by `id`, never by username or email, and ask for minimal scopes.
+- [Get the authenticated user](https://docs.github.com/en/rest/users/users#get-the-authenticated-user), [email addresses](https://docs.github.com/en/rest/users/emails) and [API versions](https://docs.github.com/en/rest/about-the-rest-api/api-versions).
+
+These pages do not mention the `iss` return parameter. Sugar accepts its absence and, if present, requires `https://github.com/login/oauth`. Confirm the real value in the first test with a GitHub account: a different one would reject every sign-in.
+
+`github.test.js` and `github.flow.test.js` cover configuration, separation from repositories, signup, return, rename, linking, MFA handoff, cancellation, revocation and outages with local doubles. `access.integration.test.js` checks in PostgreSQL that unlinking sign-in keeps the repository connection. No test contacts GitHub. Before activation, the owner must create the OAuth apps, pass the credentials in Compose, update the privacy notice and walk through the same cases in a browser with GitHub test accounts.
 
 ### Browser contract for #72
 

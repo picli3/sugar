@@ -11,6 +11,7 @@ import { registrationSchemaReady } from './registration/repository.js'
 import { createMailService } from './mail/service.js'
 import { recoverySchemaReady } from './recovery/repository.js'
 import { googleAdapter } from './external-identities/google.js'
+import { githubAdapter } from './external-identities/github.js'
 
 async function start() {
   for (let attempt = 1; ; attempt++) {
@@ -33,7 +34,7 @@ async function start() {
   const auditStore = createAuditStore({ q })
   const auditWriter = event => { console.log(JSON.stringify(event)); return auditStore.write(event) }
   const app = createApp({ q, transaction, secret, enqueue, syncOne, auditWriter, newsConfig, registrationConfig: registration, recoveryConfig: recovery, mailService: mail,
-    externalAdapters: { google: googleAdapter() } })
+    externalAdapters: { google: googleAdapter(), github: githubAdapter() } })
   startSync()
   if (newsConfig.enabled) {
     const tick = createNewsWorker({ q, transaction, mail, config: newsConfig })
