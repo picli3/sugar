@@ -65,6 +65,7 @@ import IconPicker from './IconPicker.vue'
 import type { CategoryIconMap, CategoryIconKey } from './categoryIcons'
 import AiPanel from './AiPanel.vue'
 import ProjectMembers from './ProjectMembers.vue'
+import ProjectTeam from './ProjectTeam.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import TextField from './TextField.vue'
 import SelectField from './SelectField.vue'
@@ -419,6 +420,8 @@ watch(() => user.value ? user.value.id + ':' + user.value.role : '', () => {
   newCategoryName.value = ''; newCategoryParent.value = ''; categoryEdits.value = {}; categoryIconEdits.value = {}
   if (user.value) void blockCatalog.load()
 }, { flush: 'sync' })
+// A new project, account or permission starts from an empty team (#94).
+const teamKey = computed(() => [project.value?.id, user.value?.id, user.value?.role, project.value?.permissions?.role].join(':'))
 const projectOwner = computed(() => !!project.value && (admin.value || project.value.created_by === user.value?.id))
 const projectSettingsDirty = computed(() => !!project.value && (projectSettings.value.visibility !== project.value.visibility || projectSettings.value.sync_repository !== (project.value.sync_repository || '') || projectSettings.value.sync_branch !== (project.value.sync_branch || 'main')))
 const selected = computed(() => diagram.value.nodes.find(n => n.id === selectedNode.value) || null)
@@ -1743,6 +1746,7 @@ onMounted(async () => {
             </details>
             <span v-if="editable" class="sr-only" role="status" aria-atomic="true">{{ t(saveState) }}</span>
             <span class="revision-pill">v{{ project.revision }}</span>
+            <ProjectTeam v-if="!smallScreen" :key="teamKey" class="header-team" :project-id="project.id" :me="user.id" :language="lang" :limit="4" />
           </div>
           <div class="header-actions">
             <button class="secondary shortcut-trigger" :title="t('keyboardShortcuts') + ' (?)'" :aria-label="t('keyboardShortcuts')" @click="showShortcuts"><QuestionMarkCircleIcon class="ui-icon" aria-hidden="true" /></button>
@@ -1853,7 +1857,7 @@ onMounted(async () => {
                   <SchematicDownload :url="data.block.design_block_kicad" :language="lang" badge /><span v-if="hasNotes(data.block)" class="node-badge notes" role="img" :aria-label="t('blockHasNotes').replace('{preview}', notePreview(data.block))" :title="t('blockHasNotes').replace('{preview}', notePreview(data.block))"><ChatBubbleLeftEllipsisIcon class="ui-icon" aria-hidden="true" /></span><span v-if="outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)" class="node-badge outdated" role="img" :aria-label="t('blockOutdated').replace('{current}', String(data.libraryVersion)).replace('{latest}', String(outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)))" :title="t('blockOutdated').replace('{current}', String(data.libraryVersion)).replace('{latest}', String(outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)))"><ArrowUpCircleIcon class="ui-icon" aria-hidden="true" /></span></span></div><div class="node-model">{{ data.block.model || data.block.function }}</div>
                   <NodeProperties :properties="data.block.properties" :keys="data.visibleProperties" />
                   <NodePort :language="lang" :reading="voltages?.port(id, port.id)" v-for="port in data.block.ports" :key="port.id" :port="port" /></div></template></VueFlow>
-              <VoltageReport :key="project.id" :graph="voltages" :doc="diagram" :language="lang" @locate="locateVoltage" />
+              <ProjectTeam v-if="smallScreen" :key="teamKey" class="board-team" :project-id="project.id" :me="user.id" :language="lang" :limit="3" /><VoltageReport :key="project.id" :graph="voltages" :doc="diagram" :language="lang" @locate="locateVoltage" />
               <AnnotationTools v-if="editable && project" :key="project.id" :t="t" :disabled="!canChangeVisibility" :request="api"
                 :upload="storeGalleryImage" @text="addText" @image="addImage" />
               <div v-if="!diagram.nodes.length" class="canvas-hint"><CpuChipIcon class="ui-icon icon-empty" aria-hidden="true" /><p v-if="editable">{{ t('insertHint') }}</p>
