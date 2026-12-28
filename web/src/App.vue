@@ -52,8 +52,11 @@ import { selectedId, type SelectionChange } from './canvasSelection'
 import { sessionRequest } from './sessionRequest'
 import { startPresence } from './presence'
 import { revisionLabels, startRevisionSync, withoutAuthorLines, type BoardState, type RemoteRevision } from './revisionSync'
-import { mergeDiagrams, readDiagram } from './diagramMerge'
+import { mergeDiagrams, readDiagram, type Side } from './diagramMerge'
 import { combineRevisions, mergeLabels, mergeText, saveRevision, type Rejected } from './revisionMerge'
+import { decide, finishResolution, prepareResolution, type Prepared, type Resolution, type Target } from './conflictResolution'
+import { resolutionText } from './resolutionText'
+import ConflictResolver from './ConflictResolver.vue'
 import { defineAsyncComponent, computed, nextTick, onMounted, onUnmounted, provide, ref, shallowRef, watch } from 'vue'
 import { VueFlow, useVueFlow, type Connection } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
@@ -471,6 +474,7 @@ async function combineRevision() {
     notice.value = mergeText(result.status === 'same' ? 'same' : 'combined', lang.value, { remote: result.remote.revision })
     board.value?.focus({ preventScroll: true })
   })
+  await resolveConflict()
 }
 // Shows a document that includes the submitted one, plus whatever was edited during the request.
 // When that is not possible, the board keeps its own base revision and can be synchronized later.
@@ -482,6 +486,125 @@ function adoptSaved(detail: ProjectItem, submitted: string) {
   if (later.conflicts.length) return false
   applyRevision(detail, false, later.document)
   return true
+}
+// Decisions about what could not be combined (#101). They stay while the project is open, so closing the
+// view, editing again or a newer revision only asks about what changed. The board and its draft are not
+// touched until the result is confirmed.
+const resolution = shallowRef<Resolution<ProjectItem> | null>(null), resolving = ref(false)
+const resolutionNotice = ref(''), resolutionRefused = ref('')
+function closeResolution() { resolving.value = false }
+function decideConflict(key: string, side?: Side) {
+  if (!resolution.value || busy.value) return
+  resolution.value = decide(resolution.value, key, side)
+  // The refusal was about the previous result.
+  resolutionRefused.value = ''
+}
+function resetResolution() { closeResolution(); resolution.value = null; resolutionNotice.value = resolutionRefused.value = '' }
+watch([page, () => project.value?.id, () => user.value?.id], resetResolution, { flush: 'sync' })
+// Every way of leaving the conflict also closes the view.
+watch(saveConflict, conflict => { if (!conflict) closeResolution() }, { flush: 'sync' })
+function resolutionSources(id: string, context: number, yaml: string, base: number) {
+  return {
+    yaml, baseRevision: base, ...mergeSources(id, context),
+    author: async (revision: number): Promise<string | null> => {
+      const item = (await api(`/projects/${id}/revisions/page?limit=1`)).items[0]
+      return item?.revision === revision ? item.author : null
+    },
+  }
+}
+function showResolution(next: Prepared<ProjectItem> | Rejected, moved = false) {
+  resolutionRefused.value = ''
+  if (next.status === 'conflict') { resolution.value = null; closeResolution(); return showConflict(next) }
+  resolution.value = next.resolution
+  const { revision } = next.resolution.server
+  resolutionNotice.value = moved ? resolutionText('moved', lang.value, { revision, kept: next.kept, dropped: next.dropped }) : ''
+  if (saveConflict.value) saveConflict.value = { ...saveConflict.value, revision }
+  resolving.value = true
+}
+// Compares again when the board or the known revision changed since the last time it was open.
+async function openResolution() {
+  const id = project.value?.id, context = editorContext
+  if (!id || !saveConflict.value || yamlDirty.value || busy.value) return
+  syncFromGraph()
+  const yaml = yamlDraft.value, base = baseRevision(), previous = resolution.value
+  const known = Math.max(saveConflict.value.revision, remoteRevision.value?.revision ?? 0)
+  if (previous && previous.yaml === yaml && previous.baseRevision === base && previous.server.revision >= known) {
+    errorMessage.value = ''
+    resolving.value = true
+    return
+  }
+  await run(async () => {
+    const next = await prepareResolution<ProjectItem>(resolutionSources(id, context, yaml, base), previous)
+    if (!next || !saveConflict.value) return
+    if (yamlDirty.value || graphSnapshot() !== yaml) throw new Error(revisionLabels[lang.value].changed)
+    showResolution(next)
+  })
+}
+async function resolveConflict() {
+  if (['conflicts', 'rules'].includes(saveConflict.value?.reason || '')) await openResolution()
+}
+async function locateConflict(target: Target) {
+  closeResolution()
+  if ('node' in target) return locateVoltage({ node: target.node, id: target.port || '' })
+  const edge = findEdge(target.edge)
+  if (!edge) return
+  clearSelection()
+  addSelectedEdges([edge])
+  selectedEdge.value = edge.id
+  if (smallScreen.value) closePanels()
+  await nextTick()
+  void fitView({ nodes: [edge.source, edge.target], padding: 0.35, maxZoom: 1 })
+  board.value?.focus({ preventScroll: true })
+}
+// `save` writes one revision. Otherwise the checked result goes to the board as an unsaved draft.
+async function confirmResolution(save: boolean) {
+  const current = resolution.value, id = project.value?.id, context = editorContext
+  if (!current || !id || !saveConflict.value || busy.value) return
+  const summary = changeSummary.value
+  let saved = false
+  resolutionNotice.value = resolutionRefused.value = ''
+  await run(async () => {
+    // What was compared must still be what is on the board.
+    if (yamlDirty.value || graphSnapshot() !== current.yaml) throw new Error(revisionLabels[lang.value].changed)
+    savingProject.value = save
+    try {
+      const result = await finishResolution<ProjectItem, any>(resolutionSources(id, context, current.yaml, current.baseRevision), current, save
+        ? (yaml, expectedRevision) => api('/projects/' + id, 'PUT', { yaml, expectedRevision, summary: summary.trim() || undefined }) : undefined)
+      if (!result || result.status === 'pending') return
+      if (result.status === 'refused') { resolutionRefused.value = result.message; return }
+      if (result.status === 'moved') return showResolution(result.next, true)
+      const { remote } = result
+      let shown = true, revision = remote.revision
+      if (result.status === 'saved') {
+        saved = true
+        const stored = parseHardwareYaml(result.yaml) as Diagram
+        const yaml = applyTextAuthors(stored.nodes, result.saved.annotation_authors) ? YAML.stringify(stored, { lineWidth: 0 }) : result.yaml
+        revision = result.saved.revision
+        if (changeSummary.value === summary) changeSummary.value = ''
+        saveConflict.value = null
+        shown = adoptSaved({ ...remote, name: stored.name, revision, yaml, text_authors: { ...remote.text_authors, ...result.saved.text_authors } }, current.yaml)
+      } else {
+        if (yamlDirty.value || graphSnapshot() !== current.yaml) throw new Error(revisionLabels[lang.value].changed)
+        if (result.status === 'same') applyRevision(remote, true)
+        else applyRevision(remote, false, result.document)
+      }
+      resetResolution()
+      if (!shown) remoteRevision.value = { revision, author: null }
+      notice.value = shown ? resolutionText(result.status === 'saved' ? 'saved' : result.status === 'same' ? 'same' : 'reviewed', lang.value, { revision })
+        : mergeText('later', lang.value, { revision })
+      stopDraftTimer()
+      recordDraft()
+      // The board can't take the focus until the view is gone.
+      await nextTick()
+      board.value?.focus({ preventScroll: true })
+    } finally {
+      if (context === editorContext) savingProject.value = false
+    }
+    if (saved) {
+      await loadRevisions()
+      await loadBasics()
+    }
+  })
 }
 // Without access, a board with nothing of its own closes; own work stays available to download.
 function revisionDenied() {
@@ -1142,6 +1265,7 @@ async function submitRevision(replaced?: number) {
     await loadRevisions()
     await loadBasics()
   })
+  if (context === editorContext) await resolveConflict()
 }
 async function applyYaml() { await run(async () => {
   await api('/validate', 'POST', { kind: 'project', projectId: project.value?.id, yaml: yamlDraft.value })
@@ -2110,7 +2234,9 @@ onMounted(async () => {
         </section>
         <template v-else-if="page === 'editor' && project">
           <ShortcutDialog ref="shortcuts" :language="lang" />
-          <DraftNotices :language="lang" :draft="pendingDraft" :revision="project.revision" :conflict="saveConflict" :busy="busy" :unapplied="yamlDirty" @cancel="cancelSync" @recover="recoverDraft" @discard="discardDraft" @keep-mine="keepMineAfterConflict" @load-server="loadServerAfterConflict" @download-mine="downloadMineAfterConflict" />
+          <DraftNotices :language="lang" :draft="pendingDraft" :revision="project.revision" :conflict="saveConflict" :busy="busy" :unapplied="yamlDirty" @resolve="openResolution" @cancel="cancelSync" @recover="recoverDraft" @discard="discardDraft" @keep-mine="keepMineAfterConflict" @load-server="loadServerAfterConflict" @download-mine="downloadMineAfterConflict" />
+          <ConflictResolver v-if="resolution" :language="lang" :open="resolving" :resolution="resolution" :busy="busy" :me="user.display_name" :notice="resolutionNotice" :refused="resolutionRefused" :error="errorMessage"
+            @decide="decideConflict" @close="closeResolution" @save="confirmResolution(true)" @review="confirmResolution(false)" @download="downloadMineAfterConflict" @locate="locateConflict" />
           <div ref="editorLayout" class="editor-layout" @keydown.esc="closePanels" :class="{ 'palette-hidden': paletteCollapsed, 'inspector-hidden': inspectorCollapsed, 'panel-resizing': panelResizing }" :style="{'--yaml-panel-width': panelWidth + 'px'}"><button v-if="smallScreen && (!paletteCollapsed || !inspectorCollapsed)" class="board-scrim" :aria-label="t('close')" @click="closePanels"></button>
             <aside id="block-palette" class="palette"><div class="section-heading"><h3>{{ t('blocks') }}</h3><HelpLink topic="catalog" :language="lang" /><span>{{ blocks.length }}</span></div><p class="hint">{{ t('dragHint') }}</p><BlockCatalogStatus :count="blocks.length" :status="catalogStatus" :failure="catalogFailure" :language="lang" @retry="blockCatalog.load" @refresh="blockCatalog.refresh" /><BlockCatalog :items="blocks" :complete="catalogStatus === 'complete'" :categories="categories" mode="palette" :editable="editable" :language="lang" @add="addCatalogBlock" @dragstart="dragStart" /><CategoryPagesControl :cursor="categoriesCursor" :loading="busy || categoriesLoading" :count="categories.length" :language="lang" @more="moreCategories" /></aside>
             <div ref="board" class="canvas" :class="{ 'is-panning': panning, 'extending-selection': multiSelectionActive }" tabindex="-1" @click.capture="focusBoardSelection" @keydown.capture="onBoardKey" @dragover.prevent @drop="dropBlock"><VueFlow :min-zoom="0.05" :multi-selection-key-code="selectionModifiers" selection-key-code="Shift" @selection-end="finishAreaSelection" v-model:nodes="flowNodes" v-model:edges="flowEdges" :nodes-draggable="editable" :nodes-connectable="editable" :elements-selectable="true" :delete-key-code="null" :fit-view-on-init="syncedRevision === null" @nodes-initialized="focusInsertedNode" @connect="connect" @node-click="inspectSelection($event.node.id, 'node')" @edge-click="inspectSelection($event.edge.id, 'edge')" @pane-click="selectedNode=null; selectedEdge=null" @nodes-change="changes => onCanvasSelect(changes, 'node')" @edges-change="changes => onCanvasSelect(changes, 'edge')"><Background :pattern-color="(user?.theme || 'light') === 'light' ? '#D1D5DB' : '#353A45'" :gap="16" :size="1" /><CanvasControls :language="lang" /><template #edge-routed="edgeProps"><RoutedEdge :language="lang" v-bind="edgeProps" :voltage-check="voltages?.edges.get(edgeProps.id)" /></template><template #node-annotation="{ id, data, selected: active }">

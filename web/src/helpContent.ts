@@ -64,7 +64,7 @@ export const editorHelp: Record<Language, { title: string; sections: HelpSection
       ], example: 'edges:\n  - id: mcu-imu\n    source: mcu\n    sourcePort: spi\n    target: imu\n    targetPort: spi' },
       { id: 'save', heading: 'Guardar y revisiones', items: [
         'La flecha en la nube indica cambios pendientes. Pulsa la nube, añade un resumen opcional y confirma con «Guardar revisión». La marca de verificación indica que el proyecto está guardado.',
-        'Si otra persona guardó mientras editabas, Sugar combina los cambios compatibles. Con «Sincronizar» los revisas antes de guardar. Si hay cambios incompatibles, tú decides qué versión conservar.',
+        'Si otra persona guardó mientras editabas, Sugar combina los cambios compatibles. Con «Sincronizar» los revisas antes de guardar. Si hay cambios incompatibles, «Resolver diferencias» muestra cada valor original, tuyo y del servidor para que elijas. No se guarda nada hasta que confirmes.',
         'En «Historial» puedes ver, comparar y restaurar revisiones anteriores.',
       ] },
       { id: 'share', heading: 'Publicar y compartir', items: [
@@ -105,7 +105,7 @@ export const editorHelp: Record<Language, { title: string; sections: HelpSection
       ], example: 'edges:\n  - id: mcu-imu\n    source: mcu\n    sourcePort: spi\n    target: imu\n    targetPort: spi' },
       { id: 'save', heading: 'Saving and revisions', items: [
         'An arrow in the cloud means you have unsaved changes. Select the cloud, add an optional summary and confirm with “Save revision”. A check mark means your project is saved.',
-        'If someone else saved while you were editing, Sugar combines compatible changes. Use “Sync” to review them before saving. If you both changed the same thing, nothing is saved until you decide.',
+        'If someone else saved while you were editing, Sugar combines compatible changes. Use “Sync” to review them before saving. If some changes are incompatible, “Resolve differences” shows the original value, your edit and the server value for each difference. Nothing is saved until you confirm.',
         'Under “History” you can view, compare and restore earlier revisions.',
       ] },
       { id: 'share', heading: 'Publishing and sharing', items: [
