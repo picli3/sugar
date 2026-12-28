@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import { CubeIcon, PlusIcon, FolderIcon, PaperClipIcon, CodeBracketIcon, ClockIcon, MagnifyingGlassIcon } from '@heroicons/vue/24/outline'
 import { messages } from './i18n'
@@ -15,6 +15,7 @@ const props = defineProps<{
 defineEmits<{ create: [] }>()
 const text = computed(() => messages[props.language])
 const page = ref<HTMLElement>()
+const catalog = ref<HTMLElement>()
 const hasBlock = computed(() => !!props.selected || props.creating)
 const sections = computed(() => [
   { key: 'overview', label: text.value.blockDetails, icon: CubeIcon },
@@ -31,7 +32,20 @@ function show(section: string) {
   active.value = section
   page.value?.closest('main')?.scrollTo({ top: 0 })
 }
-watch([() => props.selected, () => props.creating], () => show('overview'))
+// On narrow screens choosing a block hides the catalog, so the focus moves to the button that reopens it.
+async function keepFocus() {
+  const inside = catalog.value?.contains(document.activeElement)
+  await nextTick()
+  if (inside && !catalog.value?.offsetHeight) page.value?.querySelector<HTMLElement>('.library-browse button')?.focus()
+}
+function closeCatalog() {
+  void keepFocus()
+  browsing.value = false
+}
+watch([() => props.selected, () => props.creating], () => {
+  void keepFocus()
+  show('overview')
+})
 watch(() => props.editable, () => { managing.value = false })
 </script>
 
@@ -62,9 +76,9 @@ watch(() => props.editable, () => { managing.value = false })
           <MagnifyingGlassIcon class="size-5" aria-hidden="true" />{{ browsing ? text.blockDetails : text.searchBlocks }}
         </UButton>
       </div>
-      <aside id="library-catalog" class="library-list" :aria-label="text.blocks">
+      <aside id="library-catalog" ref="catalog" class="library-list" :aria-label="text.blocks">
         <h2>{{ text.blocks }}</h2>
-        <slot name="catalog" :close="() => browsing = false" />
+        <slot name="catalog" :close="closeCatalog" />
       </aside>
       <div v-if="hasBlock" class="library-panels">
         <div class="content-card library-head">

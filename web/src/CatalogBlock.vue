@@ -23,7 +23,7 @@ const schematicLabel = computed(() => messages[props.language || 'es'].schematic
     <div><strong>{{ item.name }}</strong><small>v{{ item.latest_version }} <span v-if="item.has_schematic" role="img" :aria-label="schematicLabel" :title="schematicLabel"><DocumentArrowDownIcon class="ui-icon catalog-schematic" aria-hidden="true" /></span></small></div>
     <button v-if="editable" class="add-small" :aria-label="addLabel()" :title="addLabel()" @click="emit('add', item)"><PlusIcon class="ui-icon" aria-hidden="true" /></button>
   </div>
-  <button v-else class="catalog-block library-block" :class="{chosen: selectedId === item.id}" @click="emit('select', item.id)">
+  <button v-else class="catalog-block library-block" :class="{chosen: selectedId === item.id}" :aria-current="selectedId === item.id || undefined" @click="emit('select', item.id)">
     <span class="palette-icon"><BlockSymbol :block="block" :icons="icons" lazy /></span>
     <span><strong>{{ item.name }}</strong><small>v{{ item.latest_version }} <span v-if="item.has_schematic" role="img" :aria-label="schematicLabel" :title="schematicLabel"><DocumentArrowDownIcon class="ui-icon catalog-schematic" aria-hidden="true" /></span></small></span>
   </button>

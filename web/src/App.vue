@@ -62,6 +62,7 @@ import AiPanel from './AiPanel.vue'
 import ProjectMembers from './ProjectMembers.vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import TextField from './TextField.vue'
+import SelectField from './SelectField.vue'
 import RegistrationForm from './RegistrationForm.vue'
 import AccountRecoveryForm from './AccountRecoveryForm.vue'
 import { takeAccountAction } from './accountRecovery'
@@ -762,7 +763,7 @@ async function loadSharedProject() {
   } catch (e) { shareError.value = errorText(e) }
   return true
 }
-const projectNameInput = ref<HTMLInputElement>()
+const projectNameInput = ref<{ focus: () => void }>()
 watch(showNewProject, async visible => {
   if (visible) { await nextTick(); projectNameInput.value?.focus() }
 })
@@ -1708,7 +1709,14 @@ onMounted(async () => {
         <div v-if="errorMessage" class="floating-message error" role="alert" aria-live="assertive"><span class="notice-icon" aria-hidden="true"><ExclamationCircleIcon class="ui-icon" /></span><div><strong>{{ t('errorTitle') }}</strong><p>{{ errorMessage }}</p></div><button :aria-label="t('close')" @click="errorMessage=''"><XMarkIcon class="ui-icon" aria-hidden="true" /></button></div><div v-if="notice" class="floating-message success" role="status"><CheckCircleIcon class="ui-icon" aria-hidden="true" /> {{ notice }} <button :aria-label="t('close')" @click="notice=''"><XMarkIcon class="ui-icon" aria-hidden="true" /></button></div>
         <section v-if="page === 'projects'" class="projects-page">
           <header class="page-header"><div><div class="page-breadcrumb"><span>{{ t('workspace') }}</span><span aria-hidden="true">/</span><span aria-current="page">{{ t('projects') }}</span></div><h1>{{ t('projects') }}</h1><p>{{ t('welcomeSub') }}</p><HelpLinks :topics="['start', 'projects', 'previews', 'lifecycle']" :language="lang" /></div><div class="header-actions"><button v-if="editable" class="secondary" @click="importInput?.click()"><ArrowUpTrayIcon class="ui-icon" aria-hidden="true" /> {{ t('import') }}</button><input ref="importInput" type="file" accept=".yaml,.yml,text/yaml" hidden @change="importProject(($event.target as HTMLInputElement).files?.[0])"><button v-if="projects.length" class="secondary" :aria-expanded="showGuide" @click="showGuide=!showGuide"><BookOpenIcon class="ui-icon" aria-hidden="true" /> {{ t('gettingStarted') }}</button><button v-if="editable" class="primary" :aria-expanded="showNewProject" @click="showNewProject=!showNewProject"><PlusIcon class="ui-icon" aria-hidden="true" /> {{ t('newProject') }}</button></div></header>
-          <div v-if="showNewProject" class="inline-form"><input ref="projectNameInput" v-model="newProjectName" :placeholder="t('name')" :aria-label="t('name')" @keyup.enter="createProject"><select v-model="newProjectTemplate" :aria-label="t('projectTemplate')"><option v-for="id in templateIds" :key="id" :value="id">{{ templateInfo(id, lang).name }}</option></select><button class="primary" :disabled="busy" @click="createProject">{{ t('create') }}</button><button class="secondary" @click="showNewProject=false">{{ t('cancel') }}</button></div>
+          <form v-if="showNewProject" class="new-project sugar-ui" @submit.prevent="busy || createProject()">
+            <TextField ref="projectNameInput" v-model="newProjectName" :label="t('name')" />
+            <SelectField v-model="newProjectTemplate" :label="t('projectTemplate')" :items="templateIds.map(id => ({ value: id, label: templateInfo(id, lang).name }))" />
+            <div class="flex flex-wrap gap-2">
+              <UButton type="submit" class="min-h-11" :aria-disabled="busy">{{ t('create') }}</UButton>
+              <UButton color="neutral" variant="outline" class="min-h-11" @click="showNewProject=false">{{ t('cancel') }}</UButton>
+            </div>
+          </form>
           <CollectionControls :search-label="t('projectSearch')" :language="lang" :mode="projectView" :filters="projectFilters" :busy="busy || projectsLoading" @mode="projectView=$event" @apply="applyCollectionFilters('projects', $event)" />
           <GettingStarted v-if="(!projects.length && !hasProjectFilters && !projectsLoading) || showGuide" :language="lang" :editable="editable" :busy="busy" @create="createFromTemplate" />
 
@@ -1725,10 +1733,10 @@ onMounted(async () => {
                     <p>{{ t('creator') }} · {{ p.creator || t('sugarUser') }}</p>
                     <ProjectUpdates v-if="p.block_updates" :updates="p.block_updates" :language="lang" />
                     <div class="project-meta"><span class="version-badge">v{{ p.revision }}</span><time :datetime="p.updated_at" :title="t('modifiedAt')">{{ collectionDate(p.updated_at) }}</time><span class="project-visibility"><GlobeAltIcon v-if="p.visibility === 'public'" class="ui-icon" aria-hidden="true" /><LockClosedIcon v-else class="ui-icon" aria-hidden="true" />{{ t(p.visibility) }}</span></div>
-                    <div class="card-bottom"><button class="link-button" @click.stop="openProjectWithSettings(p.id)"><Cog6ToothIcon class="ui-icon" aria-hidden="true" /> {{ t('projectSettings') }}</button><button v-if="admin || (accountEditable && p.created_by === user.id)" class="text-danger" :aria-label="t('moveToTrash') + ': ' + p.name" :title="t('moveToTrash')" @click.stop="deleteProject(p.id)"><TrashIcon class="ui-icon" aria-hidden="true" /></button><span v-else><ArrowTopRightOnSquareIcon class="ui-icon" aria-hidden="true" /></span></div></article></div>
-          <div v-else class="collection-table-wrap projects-table"><table class="collection-table">
+                    <div class="card-bottom"><button class="link-button" :aria-label="t('projectSettings') + ': ' + p.name" @click.stop="openProjectWithSettings(p.id)"><Cog6ToothIcon class="ui-icon" aria-hidden="true" /> {{ t('projectSettings') }}</button><button v-if="admin || (accountEditable && p.created_by === user.id)" class="text-danger" :aria-label="t('moveToTrash') + ': ' + p.name" :title="t('moveToTrash')" @click.stop="deleteProject(p.id)"><TrashIcon class="ui-icon" aria-hidden="true" /></button><span v-else><ArrowTopRightOnSquareIcon class="ui-icon" aria-hidden="true" /></span></div></article></div>
+          <div v-else-if="projects.length" class="collection-table-wrap projects-table"><table class="collection-table">
             <caption class="sr-only">{{ t('projects') }}</caption>
-            <thead><tr><th scope="col">{{ t('projectFavorite') }}</th>
+            <thead><tr><th scope="col"><span class="sr-only">{{ t('projectFavorite') }}</span></th>
               <CollectionSortHeader field="name" :label="t('name')" :filters="projectFilters" :busy="busy || projectsLoading" @sort="sortCollectionBy('projects', $event)" />
               <CollectionSortHeader field="created" :label="t('createdAt')" :filters="projectFilters" :busy="busy || projectsLoading" @sort="sortCollectionBy('projects', $event)" />
               <CollectionSortHeader field="modified" :label="t('modifiedAt')" :filters="projectFilters" :busy="busy || projectsLoading" @sort="sortCollectionBy('projects', $event)" />
@@ -1743,13 +1751,19 @@ onMounted(async () => {
               <td :data-label="t('createdAt')"><time :datetime="p.created_at">{{ collectionDate(p.created_at) }}</time></td>
               <td :data-label="t('modifiedAt')"><time :datetime="p.updated_at">{{ collectionDate(p.updated_at) }}</time></td>
               <td :data-label="t('size')" class="collection-size">{{ formatBytes(p.size_bytes, lang) }}</td>
-              <td><div class="header-actions"><button class="link-button" @click="openProjectWithSettings(p.id)">{{ t('projectSettings') }}</button>
-                <button v-if="admin || (accountEditable && p.created_by === user.id)" class="text-danger" @click="deleteProject(p.id)">{{ t('moveToTrash') }}</button></div></td>
+              <td><div class="header-actions"><button class="link-button" :aria-label="t('projectSettings') + ': ' + p.name" @click="openProjectWithSettings(p.id)">{{ t('projectSettings') }}</button>
+                <button v-if="admin || (accountEditable && p.created_by === user.id)" class="text-danger" :aria-label="t('moveToTrash') + ': ' + p.name" @click="deleteProject(p.id)">{{ t('moveToTrash') }}</button></div></td>
             </tr></tbody>
           </table></div>
           <p v-if="projectsLoading" class="collection-feedback" role="status">{{ t('collectionLoading') }}</p>
-          <p v-else-if="!projects.length && hasProjectFilters" class="collection-feedback" role="status">{{ t('collectionEmpty') }}</p>
-<div class="header-actions project-pagination"><p class="hint" role="status">{{ t('projectsLoaded').replace('{count}', String(projects.length)) }}</p><button v-if="projectsCursor" class="secondary" :disabled="busy || projectsLoading" @click="moreProjects">{{ t('loadMoreProjects') }}</button></div>
+          <div v-else-if="!projects.length && hasProjectFilters" class="collection-empty sugar-ui">
+            <p role="status">{{ t('collectionEmpty') }}</p>
+            <UButton color="neutral" variant="outline" class="min-h-11" @click="applyCollectionFilters('projects', emptyCollectionFilters())">{{ t('clearFilters') }}</UButton>
+          </div>
+          <div class="project-pagination sugar-ui">
+            <p class="hint" role="status">{{ t('projectsLoaded').replace('{count}', String(projects.length)) }}</p>
+            <UButton v-if="projectsCursor" color="neutral" variant="outline" class="min-h-11" :aria-disabled="busy || projectsLoading" @click="moreProjects">{{ t('loadMoreProjects') }}</UButton>
+          </div>
         </section>
         <template v-else-if="page === 'editor' && project">
           <ShortcutDialog ref="shortcuts" :language="lang" />
@@ -2259,7 +2273,7 @@ onMounted(async () => {
         <UserManagement v-else-if="page==='users' && admin" :actor="user" :users="users"
           :busy="busy || usersLoading" :more="!!usersCursor" @reload="manageUsers()" @more="moreUsers"
           @create="createUser" @role-change="setRole" @change="changeAccess" />
-        <template v-else-if="page==='trash'"><header class="page-header"><div><div class="eyebrow">{{ t('trashEyebrow') }}</div><h1>{{ t('trash') }}</h1></div></header><TrashPanel :key="'trash:' + user.id + user.role" :language="lang" :admin="admin" @changed="kind => { if (kind === 'block') void blockCatalog.refresh(); loadBasics(); galleryStorageVersion++ }" /></template>
+        <TrashPanel v-else-if="page==='trash'" :key="'trash:' + user.id + user.role" :language="lang" :admin="admin" @changed="kind => { if (kind === 'block') void blockCatalog.refresh(); loadBasics(); galleryStorageVersion++ }" />
         <SettingsPage v-else-if="page==='settings'" :key="user.id + ':' + user.role"
           :user="user" :busy="busy" :callback="githubCallback" :session-epoch="mfaSessionEpoch"
           @saved="name => { if (user) user.display_name = name }" @closed="accountClosed" @privacy="openPrivacy"
