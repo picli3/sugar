@@ -55,7 +55,7 @@ test('signup, return and a changed address keep the same Google account', async 
   const { accounts, registration, service, visit, enter } = setup()
   const { target, cookie, result } = await visit(person, { code: 'synthetic', iss: issuer })
   assert.equal(target.origin + target.pathname, issuer + '/o/oauth2/v2/auth')
-  assert.equal(target.searchParams.get('scope'), 'openid email')
+  assert.equal(target.searchParams.get('scope'), 'openid email profile')
   assert.equal(target.searchParams.get('access_type'), null)
   assert.deepEqual(await result(), { next: 'confirm' })
   assert.equal(accounts.length, 0)

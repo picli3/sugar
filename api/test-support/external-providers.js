@@ -22,7 +22,7 @@ export function person(name) {
 }
 
 const profiles = {
-  'https://api.github.com/user': ['github', subject => ({ id: Number(subject), type: 'User', login: 'synthetic' })],
+  'https://api.github.com/user': ['github', subject => ({ id: Number(subject), type: 'User', login: 'synthetic', avatar_url: 'https://avatars.githubusercontent.com/u/' + subject })],
   'https://api.x.com/2/users/me': ['x', subject => ({ data: { id: subject, username: 'synthetic' } })],
 }
 const tokenUrls = {
@@ -45,7 +45,7 @@ export function simulatedProviders() {
     const access_token = 'token-' + randomUUID()
     tokens.set(access_token, grant.subject)
     const id_token = name === 'google' ? jwt.sign({ iss: 'https://accounts.google.com', aud: credentials.GOOGLE_CLIENT_ID, nonce: grant.nonce,
-      sub: grant.subject, email: grant.email, email_verified: true }, privateKey, { algorithm: 'RS256', expiresIn: 60 }) : undefined
+      sub: grant.subject, name: 'Ana Ruiz', picture: 'https://lh3.googleusercontent.com/a/synthetic', email: grant.email, email_verified: true }, privateKey, { algorithm: 'RS256', expiresIn: 60 }) : undefined
     return Response.json({ access_token, token_type: 'bearer', id_token })
   }
   return {

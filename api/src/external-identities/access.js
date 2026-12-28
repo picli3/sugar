@@ -5,7 +5,7 @@ import { reportFailure } from '../shared/logging.js'
 
 // Sign-in methods of the authenticated account (#73). The GitHub repository connection
 // lives in github-link/ and is never read or changed here.
-export function createAccessService({ repository, users, external, mail, runCredential = task => task(), comparePassword = bcrypt.compare }) {
+export function createAccessService({ repository, users, external, profiles, mail, runCredential = task => task(), comparePassword = bcrypt.compare }) {
   const available = provider => external.providers.includes(provider)
   // Accounts with a password repeat it. The rest need a recent session, checked under lock.
   async function prove(user, sessionId, input) {
@@ -44,6 +44,7 @@ export function createAccessService({ repository, users, external, mail, runCred
     async complete(user, sessionId, cookie, input) {
       const owner = { userId: user.id, sessionId }, identity = await external.finishLink(owner, cookie, input)
       await notify(await repository.link(owner, identity), 'method_linked', identity.provider)
+      await profiles?.apply(user, identity)
       return { linked: identity.provider }
     },
     async unlink(user, sessionId, input) {

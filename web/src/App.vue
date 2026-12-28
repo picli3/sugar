@@ -2,6 +2,7 @@
 import './workspace.css'
 import './blueprint.css'
 import { ViewColumnsIcon, LockClosedIcon, GlobeAltIcon } from '@heroicons/vue/24/outline'
+import AuthorAvatar from './AuthorAvatar.vue'
 import ProjectThumbnail from './ProjectThumbnail.vue'
 import SidebarToggleIcon from './SidebarToggleIcon.vue'
 import ProjectUpdates from './ProjectUpdates.vue'
@@ -95,6 +96,23 @@ import { connectedPorts, powerConflict, powerEditConflict, supportsConnections, 
 import type { Port, Block, CatalogBlockItem, Category, Diagram, DiagramNode, LibraryItem, ProjectItem, ProjectListItem, Revision, Role, User } from './types'
 
 const user = ref<User | null>(null)
+const profilePhoto = ref<string | null>(null)
+let profileVersion = 0
+async function refreshProfile() {
+  const id = user.value?.id, version = ++profileVersion
+  if (!id) return
+  try {
+    const profile = await api('/me/avatar')
+    if (version !== profileVersion || user.value?.id !== id) return
+    profilePhoto.value = profile.avatar ?? null
+    if ('display_name' in profile) user.value.display_name = profile.display_name
+  } catch { /* The navigation still works without an avatar. */ }
+}
+watch(() => user.value?.id, () => { profilePhoto.value = null; void refreshProfile() })
+function saveProfileName(name: string | null) {
+  if (user.value) user.value.display_name = name
+  void refreshProfile()
+}
 const startup = ref<'checking' | 'ready' | 'failed'>('checking')
 const githubCallback = ref(takeGithubCallback(window.location, window.history))
 // Sign-in returns (#72) use other paths than the repository callback above.
@@ -1759,7 +1777,7 @@ onMounted(async () => {
         </div>
         <div v-else class="rail-controls"><button class="sidebar-toggle" :title="sidebarCollapsed ? t('showSidebar') : t('hideSidebar')" :aria-label="sidebarCollapsed ? t('showSidebar') : t('hideSidebar')" @click="sidebarCollapsed=!sidebarCollapsed"><SidebarToggleIcon :open="!sidebarCollapsed" class="ui-icon" /></button></div>
         <nav @click="onNavigationClick"><button :class="{ active: page === 'projects' || page === 'editor' }" @click="page='projects'; loadBasics()"><span><FolderIcon class="ui-icon" aria-hidden="true" /></span>{{ t('projects') }}</button><button :class="{ active: page === 'library' }" @click="openLibrary"><span><CubeIcon class="ui-icon" aria-hidden="true" /></span>{{ t('library') }}</button><button :class="{ active: page === 'gallery' }" @click="openGallery"><span><PhotoIcon class="ui-icon" aria-hidden="true" /></span>{{ t('gallery') }}</button><button v-if="accountEditable" :class="{ active: page === 'trash' }" @click="page='trash'"><span><TrashIcon class="ui-icon" aria-hidden="true" /></span>{{ t('trash') }}</button><button v-if="admin" :class="{ active: page === 'users' }" @click="openUsers"><span><UsersIcon class="ui-icon" aria-hidden="true" /></span>{{ t('users') }}</button><button :class="{ active: page === 'settings' }" @click="openSettings"><span><Cog6ToothIcon class="ui-icon" aria-hidden="true" /></span>{{ t('settings') }}</button><HelpLink topic="home" :language="lang" variant="nav" /></nav>
-        <div class="sidebar-foot"><span class="avatar">{{ user.email[0].toUpperCase() }}</span><div><strong>{{ user.email }}</strong><small>{{ user.role }}</small></div><button class="icon-button" :title="t('signOut')" :aria-label="t('signOut')" @click="signOut"><ArrowRightStartOnRectangleIcon class="ui-icon" aria-hidden="true" /></button></div>
+        <div class="sidebar-foot"><AuthorAvatar style="--avatar-size: 36px" :name="user.display_name || user.email[0]" :image="profilePhoto" /><div><strong :title="user.email">{{ user.display_name || user.email }}</strong><small>{{ user.role }}</small></div><button class="icon-button" :title="t('signOut')" :aria-label="t('signOut')" @click="signOut"><ArrowRightStartOnRectangleIcon class="ui-icon" aria-hidden="true" /></button></div>
       </component>
       <main id="main-content" tabindex="-1" class="main-area" :class="{'editor-main': page === 'editor' && project}">
         <div v-if="errorMessage" class="floating-message error" role="alert" aria-live="assertive"><span class="notice-icon" aria-hidden="true"><ExclamationCircleIcon class="ui-icon" /></span><div><strong>{{ t('errorTitle') }}</strong><p>{{ errorMessage }}</p></div><button :aria-label="t('close')" @click="errorMessage=''"><XMarkIcon class="ui-icon" aria-hidden="true" /></button></div><div v-if="notice" class="floating-message success" role="status"><CheckCircleIcon class="ui-icon" aria-hidden="true" /> {{ notice }} <button :aria-label="t('close')" @click="notice=''"><XMarkIcon class="ui-icon" aria-hidden="true" /></button></div>
@@ -2332,7 +2350,7 @@ onMounted(async () => {
         <TrashPanel v-else-if="page==='trash'" :key="'trash:' + user.id + user.role" :language="lang" :admin="admin" @changed="kind => { if (kind === 'block') void blockCatalog.refresh(); loadBasics(); galleryStorageVersion++ }" />
         <SettingsPage v-else-if="page==='settings'" :key="user.id + ':' + user.role"
           :user="user" :busy="busy" :callback="githubCallback" :link-return="linkReturn" @link-consumed="linkReturn=null" :session-epoch="mfaSessionEpoch"
-          @saved="name => { if (user) user.display_name = name }" @closed="accountClosed" @privacy="openPrivacy"
+          @saved="saveProfileName" @profile-changed="refreshProfile" @closed="accountClosed" @privacy="openPrivacy"
           @mfa="mfaSessionEpoch++" @consumed="githubCallback=null" @preference="updatePreference"
           @password="changeOwnPassword" />
       </main>

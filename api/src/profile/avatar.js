@@ -27,20 +27,23 @@ export function registerAvatarRoutes(app, { q, transaction }) {
   const path = '/api/me/avatar'
   app.get(path, noStore, asyncRoute(async (req, res) => {
     const row = (await q('SELECT image FROM user_avatars WHERE user_id=$1', [req.user.id])).rows[0]
-    res.json({ avatar: row?.image ?? null })
+    res.json({ avatar: row?.image ?? null, display_name: req.user.display_name })
   }))
   app.put(path, noStore, asyncRoute(async (req, res) => {
     const avatar = await avatarThumbnail(req.body?.mime, req.body?.data)
     await transaction(async tx => {
       // The account lock serializes with closure, which must not leave a photo behind.
-      if (!(await tx('SELECT 1 FROM users WHERE id=$1 AND active=true FOR SHARE', [req.user.id])).rowCount) error(401, 'Sesión inválida o caducada. Vuelve a entrar.')
+      if (!(await tx('UPDATE users SET profile_photo_set=true WHERE id=$1 AND active RETURNING id', [req.user.id])).rowCount) error(401, 'Sesión inválida o caducada. Vuelve a entrar.')
       await tx(`INSERT INTO user_avatars(user_id,image) VALUES($1,$2)
         ON CONFLICT(user_id) DO UPDATE SET image=excluded.image,updated_at=now()`, [req.user.id, avatar])
     })
     res.json({ avatar })
   }))
   app.delete(path, noStore, asyncRoute(async (req, res) => {
-    await q('DELETE FROM user_avatars WHERE user_id=$1', [req.user.id])
+    await transaction(async tx => {
+      await tx('UPDATE users SET profile_photo_set=true WHERE id=$1', [req.user.id])
+      await tx('DELETE FROM user_avatars WHERE user_id=$1', [req.user.id])
+    })
     res.json({ avatar: null })
   }))
 }

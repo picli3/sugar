@@ -51,6 +51,7 @@ onUnmounted(() => window.removeEventListener('pageshow', restored))
       </svg>
       {{ t('externalContinue').replace('{provider}', externalNames[provider]) }}
     </UButton>
+    <p v-if="providers.some(p => p !== 'x')" class="hint">{{ t('providerProfileHint') }}</p>
     <p v-if="pending" role="status">{{ t('externalLeaving').replace('{provider}', externalNames[pending]) }}</p>
     <p v-if="failure" class="message error" role="alert">{{ t(failure.key).replace('{seconds}', failure.wait) }}</p>
   </div>

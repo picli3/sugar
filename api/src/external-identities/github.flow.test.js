@@ -87,7 +87,7 @@ test('linking returns only the identity to the same account and session', async 
   const { accounts, service, visit } = setup(), owner = { userId: 'local', sessionId: 'one' }
   const begin = () => service.startLink(owner, 'github')
   const { cookie, input } = await visit(person, undefined, begin)
-  assert.deepEqual(await service.finishLink(owner, cookie, input), { provider: 'github', subject: '1001' })
+  assert.deepEqual(await service.finishLink(owner, cookie, input), { provider: 'github', subject: '1001', defaults: { name: 'person', picture: null } })
   const stolen = await visit(person, undefined, begin)
   await assert.rejects(service.finishLink({ ...owner, sessionId: 'two' }, stolen.cookie, stolen.input), { status: 400 })
   const mixed = await visit(person, undefined, begin)

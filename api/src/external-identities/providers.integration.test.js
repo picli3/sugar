@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
+import sharp from 'sharp'
 import { credentials, environment, names, person, simulatedProviders } from '../../test-support/external-providers.js'
 import { createApp } from '../app.js'
 import { createTransaction } from '../db.js'
@@ -28,6 +29,7 @@ function harness(t) {
       enqueue: async () => {}, auditWriter: event => { audit.push(event) }, mailService: { sendAccountMessage: message, sendVerification: message },
       registrationConfig: { enabled: registration, origin }, recoveryConfig: { enabled: recovery, origin },
       accessConfig: limitsConfig({ API_IP_LIMIT: '1000', AUTH_IP_LIMIT: '1000', AUTH_GLOBAL_LIMIT: '1000', AUTH_CREDENTIAL_LIMIT: '100' }),
+      profileRequest: async () => new Response(await sharp({ create: { width: 12, height: 12, channels: 3, background: '#203060' } }).png().toBuffer(), { headers: { 'content-type': 'image/png' } }),
       externalEnv: env, externalAdapters: providers.adapters(env) })
     const listener = app.listen(0, '127.0.0.1')
     await new Promise(resolve => listener.once('listening', resolve))
@@ -84,6 +86,21 @@ for (const name of names) {
     assert.deepEqual([a.body.role, b.body.role], ['dev', 'dev'])
     assert.equal((await sql('SELECT 1 FROM external_identities WHERE provider=$1 AND subject=ANY($2)', [name, [ana.subject, beto.subject]])).rowCount, 2)
 
+    const expected = { google: 'Ana Ruiz', github: 'synthetic', x: null }[name]
+    const profile = async session => (await req('GET', '/me/avatar', session)).body
+    const initial = await profile(a.session)
+    assert.equal(initial.display_name, expected)
+    if (name !== 'x') {
+      assert.match(initial.avatar, /^data:image\/webp;base64,/)
+      assert.equal((await req('PATCH', '/me', a.session, { displayName: 'Mi nombre' })).status, 200)
+      assert.equal((await req('DELETE', '/me/avatar', a.session)).status, 200)
+      await visit(name, ana)
+      assert.deepEqual(await profile(a.session), { display_name: 'Mi nombre', avatar: null })
+      assert.equal((await req('PATCH', '/me', a.session, { displayName: '' })).status, 200)
+      await visit(name, ana)
+      assert.deepEqual(await profile(a.session), { display_name: null, avatar: null })
+    } else assert.equal(initial.avatar, null)
+
     // Projects, usage and permissions of each account stay apart.
     const project = (await req('POST', '/projects', a.session, { name: 'Synthetic ' + name })).body.id
     assert.ok(project)
@@ -110,17 +127,23 @@ for (const name of names) {
       return req('POST', '/me/access/link/complete', localSession + '; external_link=' + start.cookies.external_link, { provider: name, ...providers.accept(start.body.url, who) })
     }
     assert.equal((await link(ana)).status, 409)
+    assert.equal((await profile(localSession)).display_name, null)
     assert.equal((await link(local)).status, 200)
+    assert.equal((await profile(localSession)).display_name, expected)
     assert.equal((await visit(name, local)).body.id, localId)
 
     // The provider never replaces an enrolled second factor.
     const factor = generateSecret()
     await sql('INSERT INTO mfa_credentials(user_id,enabled,secret_box) VALUES($1,true,$2)', [b.body.id, createSecretBox(mfaKey).encrypt(b.body.id, factor)])
+    // Simulate an empty legacy profile, before a first authenticated import.
+    await sql('UPDATE users SET display_name=NULL,profile_name_set=false WHERE id=$1', [b.body.id])
     const challenge = await visit(name, beto)
+    assert.equal((await sql('SELECT display_name FROM users WHERE id=$1', [b.body.id])).rows[0].display_name, null)
     assert.deepEqual([challenge.status, challenge.body.mfaRequired], [202, true])
     assert.ok(!challenge.session, 'no session before the second factor')
     const code = hotp(decodeSecret(factor), Math.floor(Date.now() / 30000))
     assert.equal((await req('POST', '/login/mfa', '', { challenge: challenge.body.challenge, code })).body.id, b.body.id)
+    assert.equal((await sql('SELECT display_name FROM users WHERE id=$1', [b.body.id])).rows[0].display_name, expected)
     await sql('DELETE FROM mfa_credentials WHERE user_id=$1', [b.body.id])
 
     // Deactivation closes the open session and the provider cannot reopen it.

@@ -48,6 +48,14 @@ async function scenario(browser, name, options, steps) {
     }
     if (target === '/registration' || target === '/recovery') return route.fulfill({ json: { enabled: true } })
     if (target === '/login' || target === '/login/mfa') { api.signedIn = true; return route.fulfill({ json: user }) }
+    if (target === '/me/avatar') {
+      if (request.method() === 'DELETE') api.avatar = null
+      return route.fulfill({ json: { avatar: api.avatar ?? null, display_name: api.publicName ?? null } })
+    }
+    if (target === '/me' && request.method() === 'PATCH') {
+      api.publicName = request.postDataJSON().displayName
+      return route.fulfill({ json: { ...user, display_name: api.publicName } })
+    }
     if (target === '/me') return route.fulfill(api.signedIn ? { json: user } : { status: 401, json: { error: 'session' } })
     if (target === '/projects/browse') return route.fulfill({ json: { items: [project], nextCursor: null } })
     if (target === '/projects/' + project.id) return route.fulfill({ json: project })
@@ -114,6 +122,26 @@ async function review(page, name) {
 async function test() {
   const browser = await chromium.launch({ executablePath: process.env.CHROME_EXECUTABLE || '/usr/bin/google-chrome' })
   try {
+    await scenario(browser, 'provider profile is visible and editable without reloading', {
+      signedIn: true, publicName: 'Ana Ruiz',
+      avatar: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=',
+    }, async ({ page }) => {
+      await page.goto(base)
+      await workspace(page)
+      const sidebar = page.locator('.sidebar-foot')
+      await sidebar.getByText('Ana Ruiz').waitFor()
+      await sidebar.locator('img').waitFor()
+      await page.locator('nav button').filter({ hasText: 'Configuración' }).first().click()
+      const field = page.locator('input[autocomplete=nickname]')
+      assert.equal(await field.inputValue(), 'Ana Ruiz')
+      await field.fill('Ana Vega')
+      await field.press('Enter')
+      await sidebar.getByText('Ana Vega').waitFor()
+      await button(page, 'Quitar foto').click()
+      await sidebar.locator('img').waitFor({ state: 'detached' })
+      await sidebar.getByText('AV', { exact: true }).waitFor()
+    })
+
     await scenario(browser, 'without providers there are no buttons or gaps and the usual login works', { providers: [] }, async ({ page, count }) => {
       await openLogin(page)
       assert.equal(await page.locator('.external-providers, .external-divider').count(), 0)

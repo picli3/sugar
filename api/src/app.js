@@ -72,13 +72,14 @@ import { registerAccessRoutes, registerExternalRoutes } from './external-identit
 import { createAccessRepository } from './external-identities/access-repository.js'
 import { createAccessService } from './external-identities/access.js'
 import { enabledProviders } from './external-identities/provider.js'
+import { createProfileDefaults } from './external-identities/profile.js'
 import { xAdapter } from './external-identities/x.js'
 import { createExternalService } from './external-identities/service.js'
 import { createExternalIdentities, externalLogin } from './external-identities/repository.js'
 
 // Composition only: no DB initialization, listener, timers or background workers.
 // Query, transaction, session secret and GitHub operations belong to the caller.
-export function createApp({ q, transaction, secret, externalEnv = process.env, externalAdapters = {}, enqueue, syncOne, callProvider, auditWriter, sendVerification, mailService, githubEnv = process.env, githubClient, mfaKey = process.env.MFA_ENCRYPTION_KEY, mfaEnrollmentEnabled = process.env.MFA_ENROLLMENT_ENABLED === 'true', newsConfig = { enabled: false }, registrationConfig = loadRegistrationConfig(), recoveryConfig = emailFeatureConfig(process.env, 'ACCOUNT_RECOVERY_ENABLED'), sessionSecure = process.env.SESSION_SECURE === 'true', accessConfig = limitsConfig(), trustedProxies = process.env.TRUSTED_PROXIES || '', origin = process.env.PUBLIC_ORIGIN || '' }) {
+export function createApp({ q, transaction, secret, externalEnv = process.env, externalAdapters = {}, profileRequest, enqueue, syncOne, callProvider, auditWriter, sendVerification, mailService, githubEnv = process.env, githubClient, mfaKey = process.env.MFA_ENCRYPTION_KEY, mfaEnrollmentEnabled = process.env.MFA_ENROLLMENT_ENABLED === 'true', newsConfig = { enabled: false }, registrationConfig = loadRegistrationConfig(), recoveryConfig = emailFeatureConfig(process.env, 'ACCOUNT_RECOVERY_ENABLED'), sessionSecure = process.env.SESSION_SECURE === 'true', accessConfig = limitsConfig(), trustedProxies = process.env.TRUSTED_PROXIES || '', origin = process.env.PUBLIC_ORIGIN || '' }) {
   const app = express()
   app.set('trust proxy', proxyList(trustedProxies))
   app.disable('x-powered-by')
@@ -132,11 +133,14 @@ export function createApp({ q, transaction, secret, externalEnv = process.env, e
   registerSchematicRoutes(app, schematics, auth)
   const preview = createProjectPreview(projectRepository, images, publicOrigin(origin) || 'http://localhost:8088')
   registerPublicProjectRoutes(app, projects, preview)
-  registerAuthRoutes(app, { auth, sessionSecure, loginGate: controls.login, mfaGate: controls.mfa })
+  const profiles = createProfileDefaults({ q, transaction, request: profileRequest })
+  const signIn = externalLogin(transaction, auth)
+  registerAuthRoutes(app, { auth, profiles, sessionSecure, loginGate: controls.login, mfaGate: controls.mfa })
   const external = createExternalService({
     providers: enabledProviders(externalEnv, origin, { ...externalAdapters, x: externalAdapters.x || xAdapter(externalEnv) }),
     registration: registrationConfig, identities: createExternalIdentities(q, transaction),
-    login: externalLogin(transaction, auth), sendVerification: sendVerification || mail.sendVerification,
+    login: async (identity, id) => profiles.afterLogin(await signIn(identity, id), identity),
+    sendVerification: sendVerification || mail.sendVerification,
   })
   registerExternalRoutes(app, { sessionSecure, controls, service: external })
   registerRegistrationRoutes(app, {
@@ -157,7 +161,7 @@ export function createApp({ q, transaction, secret, externalEnv = process.env, e
   registerSessionRoutes(app, auth)
   registerAccessRoutes(app, { auth, sessionSecure, controls, access: createAccessService({
     repository: createAccessRepository({ q, transaction, secretBox: mfaBox }), users: userRepository,
-    external, mail, runCredential: controls.runCredential,
+    external, profiles, mail, runCredential: controls.runCredential,
   }) })
   registerAccountEmailRoutes(app, { recovery, gate: [controls.credentials, controls.emailChange] })
   registerMailRoutes(app, { mail, gate: controls.credentials })
