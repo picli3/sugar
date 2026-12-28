@@ -38,6 +38,8 @@ export function externalLogin(transaction, auth) {
       FROM users u JOIN external_identities e ON u.id=e.user_id
       WHERE e.provider=$1 AND e.subject=$2 FOR UPDATE OF u`, [provider, subject])).rows[0]
     if (!user) return null
+    // The join may predate the lock. A method removed meanwhile must not open a session.
+    if (!(await tx('SELECT 1 FROM external_identities WHERE provider=$1 AND subject=$2 AND user_id=$3', [provider, subject, user.id])).rowCount) error(400, 'externalInvalid')
     if (!user.active || user.closed_at || (expectedId && expectedId !== user.id)) error(401, 'externalDenied')
     const challenge = await issueLockedChallenge(tx, user)
     if (challenge.status) error(challenge.status, challenge.message)

@@ -10,6 +10,8 @@ const rules = [
   ['POST', '/me/mfa/recovery-codes', 'auth.mfa_recovery_regenerate'], ['POST', '/me/mfa/disable', 'auth.mfa_disable'],
   ['POST', '/auth/external/callback', 'auth.login'], ['POST', '/auth/external/confirm', 'auth.registration_verify'],
   ['POST', '/auth/external/email', 'auth.registration_request'],
+  ['POST', '/me/access/link', 'auth.method_link_begin'], ['POST', '/me/access/link/complete', 'auth.method_link'],
+  ['POST', '/me/access/unlink', 'auth.method_unlink'], ['POST', '/me/access/password', 'auth.password_set'],
   ['POST', '/login', 'auth.login'], ['POST', '/logout', 'auth.logout'],
   ['POST', '/registration/request', 'auth.registration_request'], ['POST', '/registration/verify', 'auth.registration_verify'],
   ['POST', '/recovery/request', 'auth.recovery_request'], ['POST', '/recovery/reset', 'auth.password_reset'],

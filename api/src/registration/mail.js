@@ -41,15 +41,20 @@ export async function verifySmtp(env, createTransport = nodemailer.createTranspo
   await withTransport(smtpOptions(env).options, createTransport, transport => transport.verify(), timeoutMs)
 }
 
+const accessNames = { google: 'Google', github: 'GitHub', x: 'X' }
+
 export function createAccountMailer(env = process.env, createTransport = nodemailer.createTransport, timeoutMs = 15000) {
   const { from, options } = smtpOptions(env)
-  return async ({ email, language, purpose, url, newEmail }) => {
-    const en = language === 'en'
+  return async ({ email, language, purpose, url, newEmail, provider }) => {
+    const en = language === 'en', access = accessNames[provider]
     const templates = {
       reset: [en ? 'Recover your Sugar account' : 'Recupera tu cuenta de Sugar', en ? 'Choose a new password using this link. Only active accounts with a verified email can recover access.' : 'Elige una contraseña nueva con este enlace. Solo las cuentas activas con correo verificado pueden recuperar el acceso.'],
       email_change: [en ? 'Confirm your Sugar email' : 'Confirma tu correo de Sugar', en ? 'Confirm this email using your current Sugar password. If changing a previously verified address, also confirm the message sent to that address.' : 'Confirma este correo con tu contraseña actual de Sugar. Si cambias una dirección ya verificada, confirma también el mensaje enviado a la dirección anterior.'],
       email_change_old: [en ? 'Authorize your Sugar email change' : 'Autoriza el cambio de correo de Sugar', en ? `A change to ${newEmail} was requested. Confirm only if you requested it, using your current Sugar password.` : `Se solicitó cambiar tu correo a ${newEmail}. Confirma solo si lo solicitaste, con tu contraseña actual de Sugar.`],
       password_changed: [en ? 'Your Sugar password changed' : 'Tu contraseña de Sugar cambió', en ? 'Your password changed and all sessions were closed. If you did not request this, contact the administrator of your installation.' : 'Tu contraseña cambió y todas las sesiones se cerraron. Si no lo solicitaste, contacta al responsable de tu instalación.'],
+      method_linked: [en ? 'A sign-in method was added to Sugar' : 'Se añadió un método de acceso a Sugar', en ? `Your Sugar account can now be opened with ${access}. If you did not do this, remove it in Settings and contact the administrator of your installation.` : `Ahora se puede entrar en tu cuenta de Sugar con ${access}. Si no fuiste tú, retíralo en Configuración y contacta al responsable de tu instalación.`],
+      method_unlinked: [en ? 'A sign-in method was removed from Sugar' : 'Se retiró un método de acceso de Sugar', en ? `${access} can no longer open your Sugar account and your other sessions were closed. If you did not do this, contact the administrator of your installation.` : `Ya no se puede entrar en tu cuenta de Sugar con ${access} y se cerraron tus demás sesiones. Si no fuiste tú, contacta al responsable de tu instalación.`],
+      password_added: [en ? 'A password was added to your Sugar account' : 'Se añadió una contraseña a tu cuenta de Sugar', en ? 'You can now sign in with your email and password. Your other sessions were closed. If you did not do this, contact the administrator of your installation.' : 'Ahora puedes entrar con tu correo y contraseña. Se cerraron tus demás sesiones. Si no fuiste tú, contacta al responsable de tu instalación.'],
       email_changed: [en ? 'Your Sugar email was confirmed' : 'Tu correo de Sugar fue confirmado', en ? 'Your account email was confirmed or changed and all sessions were closed. If you did not request this, contact the administrator of your installation.' : 'El correo de tu cuenta fue confirmado o cambiado y todas las sesiones se cerraron. Si no lo solicitaste, contacta al responsable de tu instalación.'],
     }
     const template = templates[purpose]

@@ -41,39 +41,50 @@ export function createExternalService({ providers, registration, identities, log
     forget(digest(cookie))
     return attempt
   }
+  async function begin(provider, phase, owner = {}) {
+    const adapter = providers.get(provider)
+    if (!adapter) error(404, 'externalUnavailable')
+    const cookie = random(), { url, ...proof } = await adapter.authorize()
+    store(digest(cookie), { ...proof, ...owner, provider, phase, expires: clock() + lifetime })
+    return { url, cookie }
+  }
+  // Shared by sign-in and linking. Each phase only accepts its own attempts.
+  async function identify(cookie, phase, input, owner) {
+    fields(input, ['provider','code','state','iss','error'])
+    const flow = take(cookie, phase)
+    if (owner && (flow.userId !== owner.userId || flow.sessionId !== owner.sessionId)) invalid()
+    const { provider, ...params } = input
+    if (provider !== flow.provider || params.state !== flow.state) invalid()
+    if (params.error === 'access_denied' && !params.code) error(400, 'externalCancelled')
+    if (params.error || !params.code || params.code.length > 2048) invalid()
+    let result
+    try { result = await providers.get(provider).exchange(flow, params) }
+    catch { invalid() } // Never log upstream bodies, codes, tokens or claims.
+    const subject = result?.subject
+    if (typeof subject !== 'string' || !subject || /[\s\0]/.test(subject) || Buffer.byteLength(subject) > 255 || flow.expires <= clock()) invalid()
+    return { identity: { provider, subject }, verifiedEmail: result.verifiedEmail, expires: flow.expires }
+  }
   const allowRegistration = () => { if (!registration.enabled) error(403, 'externalRegistrationClosed') }
   return {
     providers: [...providers.keys()],
     async start(input) {
       fields(input, ['provider'])
-      const adapter = providers.get(input.provider)
-      if (!adapter) error(404, 'externalUnavailable')
-      const cookie = random(), { url, ...proof } = await adapter.authorize()
-      store(digest(cookie), { ...proof, provider: input.provider, phase: 'return', expires: clock() + lifetime })
-      return { url, cookie }
+      return begin(input.provider, 'return')
     },
+    // The caller must have proved the account again. The attempt belongs to that exact session.
+    startLink: (owner, provider) => begin(provider, 'link', owner),
+    finishLink: async (owner, cookie, input) => (await identify(cookie, 'link', input, owner)).identity,
     async callback(cookie, input) {
-      fields(input, ['provider','code','state','iss','error'])
-      const flow = take(cookie, 'return')
-      const { provider, ...params } = input
-      if (provider !== flow.provider || params.state !== flow.state) invalid()
-      if (params.error === 'access_denied' && !params.code) error(400, 'externalCancelled')
-      if (params.error || !params.code || params.code.length > 2048) invalid()
-      let result
-      try { result = await providers.get(provider).exchange(flow, params) }
-      catch { invalid() } // Never log upstream bodies, codes, tokens or claims.
-      const subject = result?.subject
-      if (typeof subject !== 'string' || !subject || /[\s\0]/.test(subject) || Buffer.byteLength(subject) > 255 || flow.expires <= clock()) invalid()
-      const identity = { provider, subject }
+      const { identity, verifiedEmail, expires } = await identify(cookie, 'return', input)
       const session = await login(identity)
       if (session) return session
       allowRegistration()
       let email = null
-      if (result.verifiedEmail) {
-        try { email = registrationEmail({ email: result.verifiedEmail }).email }
+      if (verifiedEmail) {
+        try { email = registrationEmail({ email: verifiedEmail }).email }
         catch (e) { if (e.status !== 400) throw e } // Request a usable email through Sugar instead.
       }
-      store(digest(cookie), { phase: email ? 'confirm' : 'email', identity, email, expires: flow.expires })
+      store(digest(cookie), { phase: email ? 'confirm' : 'email', identity, email, expires })
       return { next: email ? 'confirm' : 'email' }
     },
     checkEmailStep(cookie) {
