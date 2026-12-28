@@ -25,18 +25,18 @@ Ninguna prueba contacta con un proveedor. Los servidores de Google, GitHub y X s
 | Configuración, permisos solicitados y apagado por defecto | Pasa | Pasa | Pasa | `google.test.js`, `github.test.js`, `x.test.js` |
 | Alta, regreso, cancelación, revocación y caída, en memoria | Pasa | Pasa | Pasa | `google.flow.test.js`, `github.flow.test.js`, `x.flow.test.js` |
 | La caída o retirada de un proveedor no afecta a los otros, en memoria | Pasa | Pasa | Pasa | `providers.flow.test.js` |
-| Ciclo completo con dos cuentas en PostgreSQL | **Sin ejecutar** | **Sin ejecutar** | **Sin ejecutar** | `providers.integration.test.js` |
-| Independencia entre proveedores y contraseña en PostgreSQL | **Sin ejecutar** | **Sin ejecutar** | **Sin ejecutar** | `providers.integration.test.js` |
+| Ciclo completo con dos cuentas en PostgreSQL | Pasa | Pasa | Pasa | `providers.integration.test.js` |
+| Independencia entre proveedores y contraseña en PostgreSQL | Pasa | Pasa | Pasa | `providers.integration.test.js` |
 | Móvil, tablet, escritorio, español e inglés, con proveedores simulados | No repetida | No repetida | No repetida | `web/test-support/external-access.cjs` |
 | Recorrido con cuentas de prueba reales | Pendiente | Pendiente | Pendiente | Manual |
 
-**La prueba con PostgreSQL está escrita, pero no se ha ejecutado.** El entorno autorizado para esta entrega no tenía PostgreSQL. Hay que ejecutarla antes de integrar la PR, porque el flujo de publicación la incluye y un fallo lo detendría. Cubre alta simultánea, acceso, vinculación, MFA, desactivación, recuperación sin el proveedor, cierre y reapertura. También comprueba con dos usuarios que proyectos, uso de cuota y permisos no se mezclan.
+Las cinco pruebas de integración con PostgreSQL desechable pasaron en la revisión de la PR #88. Cubren alta simultánea, acceso, vinculación, MFA, desactivación, recuperación sin el proveedor, cierre y reapertura. También comprueban la separación de proyectos, cuotas y permisos, la independencia de proveedores y las consultas de métricas.
 
 El recorrido de navegador existe desde #72. Tampoco se ha repetido en esta entrega. No cubre la pantalla de Configuración → Métodos de acceso (#73).
 
 ### Ejecutar la prueba con PostgreSQL
 
-Solo en una instalación desechable. Necesita la base migrada con la contraseña de administrador que usa CI. Estos comandos tampoco se han probado en esta entrega:
+Solo en una instalación desechable. Necesita la base migrada con la contraseña de administrador que usa CI. La migración y las pruebas se verificaron en una instalación desechable durante la revisión. Los siguientes comandos permiten repetirlas desde la raíz del repositorio con Node.js 22:
 
 ```bash
 docker run -d --rm --name sugar77-pg -p 127.0.0.1:55432:5432 -e POSTGRES_USER=designer -e POSTGRES_PASSWORD=ci-password -e POSTGRES_DB=sugar_icons postgres:17-alpine
@@ -55,7 +55,7 @@ docker stop sugar77-pg
 3. **Correo para las altas.** GitHub y X siempre necesitan el enlace de verificación de Sugar. Google lo necesita para direcciones que no controla.
 4. **Registro.** `REGISTRATION_ENABLED` decide si se crean cuentas nuevas. Con el registro cerrado solo entran las cuentas ya vinculadas, lo que permite un piloto reducido.
 5. **Aviso de privacidad.** `web/src/privacyContent.ts` aún no describe el acceso externo. El texto propuesto está más abajo y debe publicarse junto con la activación.
-6. **Pruebas pendientes.** La prueba con PostgreSQL y el recorrido con cuentas reales de ese proveedor.
+6. **Pruebas pendientes.** El recorrido con cuentas reales de ese proveedor.
 
 ## Criterios por proveedor
 
