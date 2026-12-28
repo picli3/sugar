@@ -76,7 +76,7 @@ test('settings panels render labelled controls before their data arrives', async
 
 test('every migrated form has an explicit submit button', () => {
   // UButton defaults to type="button", which would silently stop Enter and clicks from submitting.
-  for (const name of ['RegistrationForm.vue', 'AccountRecoveryForm.vue', 'MfaLoginForm.vue', 'MfaSettings.vue', 'AccountDataSettings.vue',
+  for (const name of ['ExternalAccess.vue', 'RegistrationForm.vue', 'AccountRecoveryForm.vue', 'MfaLoginForm.vue', 'MfaSettings.vue', 'AccountDataSettings.vue',
     'AccountEmailSettings.vue', 'PublicProfileSettings.vue', 'SettingsPage.vue', 'AiSettings.vue', 'AiQuotaSettings.vue', 'GithubSettings.vue',
     'MailSettings.vue', 'ImageStoragePanel.vue', 'DocumentStoragePanel.vue', 'TotalStoragePanel.vue', 'AuditPanel.vue']) {
     const forms = source(name).match(/<form[\s\S]*?<\/form>/g)
