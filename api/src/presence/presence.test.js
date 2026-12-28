@@ -56,7 +56,8 @@ test('revoked and expired sessions stop counting immediately', async () => {
 test('only the team can read it, and removed members lose it at once', async () => {
   const f = fixture()
   for (const method of ['team', 'status']) {
-    for (const user of [rey, ana, luis, { id: 'root', role: 'Admin' }]) assert.equal((await f.service[method]('private', user)).items.length, 3)
+    for (const user of [rey, ana, luis]) assert.equal((await f.service[method]('private', user)).items.length, 3)
+    await assert.rejects(f.service[method]('private', { id: 'root', role: 'Admin' }), { status: 403 })
     for (const project of ['private', 'public']) await assert.rejects(f.service[method](project, third), { status: 403 })
     await assert.rejects(f.service[method]('missing', rey), { status: 404 })
   }

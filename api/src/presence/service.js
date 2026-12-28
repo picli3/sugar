@@ -12,7 +12,7 @@ export function createPresenceService({ presence, access, now = () => new Date()
     const project = await access(projectId, user.id)
     if (!project) error(404, 'Proyecto no encontrado')
     // Signed-in visitors of a public project can read it, but are not part of its team.
-    const member = project.created_by === user.id || user.role === 'Admin' || ['editor', 'reader'].includes(project.member_role)
+    const member = project.created_by === user.id || ['editor', 'reader'].includes(project.member_role)
     if (!member) error(403, 'Solo el equipo del proyecto puede consultar sus miembros / Only the project team can see its members')
     const at = now(), rows = await presence.team(projectId, at.toISOString(), details)
     const online = seen => !!seen && at.getTime() - new Date(seen).getTime() < presenceWindowMs
