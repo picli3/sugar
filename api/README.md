@@ -188,11 +188,11 @@ This migration adds persistence only. No provider, callback, public endpoint or 
 | Recovery | When enabled, the existing single-use link to the verified address can set a first password. It revokes sessions and increments the authentication version. MFA remains enrolled. |
 | MFA setup, rotation or removal and GitHub repository authorization | Existing password checks remain mandatory. The external login flow must still challenge enrolled users. |
 | Account export | Requires an authenticated session. The archive excludes password hashes and external identity subjects. |
-| Account closure | Requires current password and email confirmation. Configure a password first. Alternative proof for sensitive actions belongs to #73. |
+| Account closure | Requires current password and email confirmation. Set a first password in Settings (#73) before closing. |
 
 ### Migration and rollback
 
-Run the normal maintenance migration before updating the API. The runtime role can select and insert identities. It cannot update or delete them. Quota accounting includes identities and counts the other user fields even when the hash is null.
+Run the normal maintenance migration before updating the API. The runtime role can select, insert and, since #73, delete identities. It cannot update them, so an identity never changes owner. Quota accounting includes identities and counts the other user fields even when the hash is null.
 
 Before any external signup, the previous API can run against the additive schema. For an explicit schema downgrade, stop writes, take a backup and run `transaction(rollbackExternalIdentities)` from `src/external-identities/migration.js` using the maintenance transaction from `src/db.js`. Then run the previous version's migration to rebuild quota accounting. The downgrade refuses to discard bindings or restore NOT NULL over passwordless accounts. After adoption keep the schema and fix forward. Never generate replacement passwords.
 
@@ -208,13 +208,37 @@ The common service is present, with **no live adapters**. Keep `EXTERNAL_GOOGLE_
 
 Use same-origin JSON requests with cookies. All paths below are relative to `/api/auth/external`.
 
-1. GET the base path for `{providers}`. Only show providers in that list. POST `/start` with `{provider}` and navigate to the returned URL. This starts sign-in only. Linking requires a separate authenticated flow (#73).
+1. GET the base path for `{providers}`. Only show providers in that list. POST `/start` with `{provider}` and navigate to the returned URL. This starts sign-in only. Linking uses a separate authenticated flow, described below.
 2. The SPA at `/auth/external/<provider>` must read the query once, clear it from history immediately and POST `/callback` with the provider from the path, state and code (or error) and iss if present. Never forward a destination URL. Keep a validated internal destination in the initiating tab. Never log the callback or persist query values.
 3. A linked account can sign in with registration closed. HTTP 200 returns the standard user and a session cookie. HTTP 202 with mfaRequired uses the existing MFA screen and endpoints. The callback cannot create a session until the challenge is completed.
 4. New accounts require open registration. For 202 with next=email, POST `/email` with email and language. A 202 with next=verify means the mailbox link must be opened in the same browser. Read the proof from `/#external-verify=...` and remove the fragment immediately. No GET confirms signup.
 5. For next=confirm or after receiving the email proof, request explicit signup confirmation and POST `/confirm` with language, all three boolean news preferences and proof only for email verification. Handle sign-in or MFA as above. On 409 externalSignInToLink, ask the person to sign in to their existing account before linking. Do not disclose which identifier conflicted. Restart after cancellation, invalid proof or expiration.
 
 The HttpOnly flow cookie is restricted to the API path. Single-use attempts are held in one API process, capped at 5000 with a ten-minute lifetime. Verification mail starts a fresh ten-minute window. Starting again replaces the browser cookie. Restarting the API cancels pending attempts. Before scaling to multiple replicas, move attempts to shared storage with atomic consumption. Provider tokens are never saved. No schema change beyond #70.
+
+## Sign-in methods in Settings (#73)
+
+`external-identities/access.js` holds the rules and `access-repository.js` the locked transactions. Authenticated endpoints, relative to `/api/me/access`:
+
+| Request | Result |
+| --- | --- |
+| GET base path | `{password, mfa, recent, methods: [{provider, available, linkedAt, removable}]}`. Lists enabled providers and any already linked. Never returns subjects. |
+| POST `/link` with `{provider, ...proof}` | `{url}` and an HttpOnly `external_link` cookie. |
+| POST `/link/complete` with the provider return | `{linked}`. Same fields as the sign-in callback. |
+| POST `/unlink` with `{provider, ...proof}` | `{unlinked}`. |
+| POST `/password` with `{newPassword, code?, recovery?}` | First password only. Rotates the session cookie. |
+
+- **Proof.** Accounts with a password send `currentPassword`. Accounts without one need a session started less than 10 minutes ago. Otherwise the API answers 403 `accessRecentRequired` and the person signs in again with a linked provider. Enrolled accounts also send `code` (and `recovery: true` for a backup code). It is counted, limited and spent as in the other MFA changes. A provider may reuse its own browser session, so a recent sign-in proves control of that session, not that the person typed the provider's password.
+- **Ownership.** A link attempt belongs to one Sugar account and session, is used once and expires in ten minutes. Sign-in attempts and link attempts are not interchangeable. The email is ignored. An identity held by another account returns 409 `accessIdentityTaken` and is never moved.
+- **Last method.** Removal needs a password or another linked provider that is enabled on this server (409 `accessLastMethod`). The account lock serializes simultaneous removals.
+- **Sessions.** Unlinking closes the other sessions and cancels a pending MFA challenge. It does not change `users.auth_version`, because a trigger on that column deletes the GitHub repository connection. Setting the first password does change it, like any other password change.
+- **Notices.** Each change is audited (`auth.method_link_begin`, `auth.method_link`, `auth.method_unlink`, `auth.password_set`) and mailed to the verified address. A mail failure does not undo the change.
+
+**If a provider stops working**, sign in with another method or use account recovery: with `ACCOUNT_RECOVERY_ENABLED=true` and SMTP configured, the link sent to the verified address sets a password and keeps MFA. Before turning off a provider, enable recovery or ask people who only use that provider to set a password first. Without either, those accounts cannot get in while it is off. Their identities are kept and work again when it is enabled.
+
+**Migration.** Run the normal maintenance migration before updating the API. It adds no tables. It grants DELETE on `external_identities` to the runtime role. Without it, unlinking fails and nothing else changes.
+
+`access.test.js` runs without PostgreSQL. `access.integration.test.js` needs `API_TEST_DATABASE_URL` on a disposable installation.
 
 ## Registration and application email
 

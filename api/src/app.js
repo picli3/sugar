@@ -68,7 +68,9 @@ import { createAccountExport } from './account/export.js'
 import { registerAccountExportRoutes, registerAccountClosureRoutes } from './account/routes.js'
 import { createAccountClosure } from './account/closure.js'
 
-import { registerExternalRoutes } from './external-identities/routes.js'
+import { registerAccessRoutes, registerExternalRoutes } from './external-identities/routes.js'
+import { createAccessRepository } from './external-identities/access-repository.js'
+import { createAccessService } from './external-identities/access.js'
 import { enabledProviders } from './external-identities/provider.js'
 import { createExternalService } from './external-identities/service.js'
 import { createExternalIdentities, externalLogin } from './external-identities/repository.js'
@@ -90,7 +92,7 @@ export function createApp({ q, transaction, secret, externalEnv = process.env, e
   app.post(['/api/me/github/authorize', '/api/me/github/complete', '/api/me/github/disconnect', '/api/login/mfa/recover', '/api/login/mfa', '/api/me/mfa/enroll', '/api/me/mfa/confirm', '/api/me/mfa/recovery-codes', '/api/me/mfa/disable', '/api/login', '/api/me/password', '/api/me/close', '/api/me/email', '/api/users', '/api/registration/request', '/api/registration/verify', '/api/recovery/request', '/api/recovery/reset', '/api/recovery/confirm-email'], express.json({ limit: '4kb' }))
   app.put('/api/projects/:id/favorite', express.json({ limit: '1kb' }))
   app.put('/api/mail', express.json({ limit: '8kb' }))
-  app.use('/api/auth/external', express.json({ limit: '4kb' }))
+  app.use(['/api/auth/external', '/api/me/access'], express.json({ limit: '4kb' }))
   app.use(express.json({ limit: '3mb' }))
   app.use(cookieParser())
 
@@ -130,11 +132,12 @@ export function createApp({ q, transaction, secret, externalEnv = process.env, e
   const preview = createProjectPreview(projectRepository, images, publicOrigin(origin) || 'http://localhost:8088')
   registerPublicProjectRoutes(app, projects, preview)
   registerAuthRoutes(app, { auth, sessionSecure, loginGate: controls.login, mfaGate: controls.mfa })
-  registerExternalRoutes(app, { sessionSecure, controls, service: createExternalService({
+  const external = createExternalService({
     providers: enabledProviders(externalEnv, origin, externalAdapters),
     registration: registrationConfig, identities: createExternalIdentities(q, transaction),
     login: externalLogin(transaction, auth), sendVerification: sendVerification || mail.sendVerification,
-  }) })
+  })
+  registerExternalRoutes(app, { sessionSecure, controls, service: external })
   registerRegistrationRoutes(app, {
     registration: createRegistrationService({ repository: createRegistrationRepository(q, transaction), config: registrationConfig, sendVerification: sendVerification || mail.sendVerification, runCredential: controls.runCredential }),
     gate: controls.registration,
@@ -151,6 +154,10 @@ export function createApp({ q, transaction, secret, externalEnv = process.env, e
   app.post('/api/users', controls.credentials)
   registerMfaRoutes(app, { mfa, gate: controls.credentials, auth, sessionSecure })
   registerSessionRoutes(app, auth)
+  registerAccessRoutes(app, { auth, sessionSecure, controls, access: createAccessService({
+    repository: createAccessRepository({ q, transaction, secretBox: mfaBox }), users: userRepository,
+    external, mail, runCredential: controls.runCredential,
+  }) })
   registerAccountEmailRoutes(app, { recovery, gate: [controls.credentials, controls.emailChange] })
   registerMailRoutes(app, { mail, gate: controls.credentials })
   registerImageRoutes(app, images)

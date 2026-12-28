@@ -4,6 +4,7 @@ import NewsPreferences from './NewsPreferences.vue'
 import PublicProfileSettings from './PublicProfileSettings.vue'
 import AccountDataSettings from './AccountDataSettings.vue'
 import AccountEmailSettings from './AccountEmailSettings.vue'
+import AccessMethods from './AccessMethods.vue'
 import MfaSettings from './MfaSettings.vue'
 import GithubSettings from './GithubSettings.vue'
 import SessionsPanel from './SessionsPanel.vue'
@@ -24,17 +25,19 @@ import {
 import { messages, settingsLabels } from './i18n'
 import type { User } from './types'
 import type { GithubCallback } from './github'
+import type { LinkReturn } from './accessMethods'
 import { settingsGroups, type SettingsSection } from './settingsSections'
 import HelpLinks from './HelpLinks.vue'
 import TextField from './TextField.vue'
 import { settingsHelp } from './helpTopics'
 
-const props = defineProps<{ user: User; busy: boolean; callback: GithubCallback | null; sessionEpoch: number }>()
+const props = defineProps<{ user: User; busy: boolean; callback: GithubCallback | null; linkReturn?: LinkReturn | null; sessionEpoch: number }>()
 const emit = defineEmits<{
   saved: [name: string | null]
   closed: []
   privacy: []
   consumed: []
+  linkConsumed: []
   mfa: []
   preference: [field: 'theme' | 'language', value: string]
   password: [current: string, replacement: string]
@@ -58,7 +61,9 @@ const options = computed(() => {
 const currentPassword = ref('')
 const newPassword = ref('')
 const aiQuotas = ref<InstanceType<typeof AiQuotaSettings>>()
-const active = ref<SettingsSection>(props.callback ? 'github' : 'profile')
+const active = ref<SettingsSection>(props.callback ? 'github' : props.linkReturn ? 'security' : 'profile')
+// Accounts created with an external method have no password to change until they add one.
+const hasPassword = ref(true)
 // Mount each group on first visit. Keep drafts and one-time MFA codes when switching groups.
 const visited = ref(new Set([active.value]))
 const page = ref<HTMLElement>()
@@ -130,7 +135,8 @@ function selectSection(value: string) {
           </div>
         </div>
         <div v-if="visited.has('security')" v-show="active === 'security'" class="settings-block">
-          <section class="content-card sugar-ui">
+          <AccessMethods :language="lang" :callback="linkReturn" @consumed="emit('linkConsumed')" @changed="emit('mfa')" @password="hasPassword = $event" />
+          <section v-if="hasPassword" class="content-card sugar-ui">
             <h2>{{ text.changePassword }}</h2>
             <form @submit.prevent="emit('password', currentPassword, newPassword)">
               <div class="settings-pairs">

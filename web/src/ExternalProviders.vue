@@ -2,6 +2,7 @@
 import { nextTick, onMounted, onUnmounted, ref } from 'vue'
 import UButton from '@nuxt/ui/components/Button.vue'
 import { externalFailure, externalNames, saveExternalReturn, startExternal, type ExternalFailure, type ExternalProvider, type ReturnTarget } from './externalAccess'
+import { markLink } from './accessMethods'
 import { messages } from './i18n'
 
 // Render it only when at least one provider is enabled.
@@ -15,6 +16,7 @@ async function start(provider: ExternalProvider) {
   try {
     const url = await startExternal(provider)
     saveExternalReturn(props.language, props.target)
+    markLink(null) // An abandoned link must not claim this return.
     // Buttons stay disabled while the browser leaves.
     window.location.assign(url)
   } catch (error) {

@@ -48,7 +48,7 @@ test('external identities migrate safely and keep the original account across ac
 
   await sql('GRANT USAGE ON SCHEMA ' + schema + ' TO sugar_runtime')
   await sql('GRANT SELECT,INSERT,UPDATE,DELETE ON users,projects,blocks,images,user_sessions,user_avatars,account_actions,news_preferences,mfa_credentials TO sugar_runtime')
-  await sql('GRANT SELECT,INSERT ON external_identities TO sugar_runtime')
+  await sql('GRANT SELECT,INSERT,DELETE ON external_identities TO sugar_runtime')
   const q = (text, values) => runtime.query(text, values), transaction = createTransaction(runtime)
   assert.equal((await q('SELECT current_user')).rows[0].current_user, 'sugar_runtime')
   const identities = createExternalIdentities(q, transaction), users = createUserRepository(q, transaction)
@@ -75,7 +75,6 @@ test('external identities migrate safely and keep the original account across ac
     assert.equal(await identities.activeUserId({ ...identity, provider }), id)
   }
   await assert.rejects(q("INSERT INTO external_identities(provider,subject,user_id) VALUES('x','another',$1)", [id]), { code: '23505' })
-  await assert.rejects(q('DELETE FROM external_identities'), { code: '42501' })
   await assert.rejects(q('UPDATE external_identities SET user_id=$1', [old]), { code: '42501' })
   await assert.rejects(migrate(rollbackExternalIdentities), /still in use/)
   await assert.rejects(signup('bad@example.invalid', { provider: 'other' }), { code: '23514' })

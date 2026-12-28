@@ -23,6 +23,7 @@ import TrashPanel from './TrashPanel.vue'
 import GithubProjectTarget from './GithubProjectTarget.vue'
 import { takeGithubCallback, githubMessage, githubText } from './github'
 import { createExternalFlow, enabledExternal, returnTarget, takeExternalEntry, takeExternalProof, takeExternalReturn, type ExternalEntry, type ExternalFlow, type ExternalProvider, type ReturnTarget } from './externalAccess'
+import { takeLinkReturn } from './accessMethods'
 import ExternalAccess from './ExternalAccess.vue'
 import ExternalProviders from './ExternalProviders.vue'
 import MfaLoginForm from './MfaLoginForm.vue'
@@ -98,6 +99,8 @@ const startup = ref<'checking' | 'ready' | 'failed'>('checking')
 const githubCallback = ref(takeGithubCallback(window.location, window.history))
 // Sign-in returns (#72) use other paths than the repository callback above.
 const externalEntry = takeExternalEntry(window.location, window.history), externalReturn = takeExternalReturn()
+// Linking from Settings (#73) returns to the same address but needs the open session.
+const linkReturn = ref(takeLinkReturn(externalEntry))
 const SettingsPage = defineAsyncComponent(() => import('./SettingsPage.vue'))
 const UserManagement = defineAsyncComponent(() => import('./UserManagement.vue'))
 const compactScreen = window.matchMedia('(max-width: 1024px)')
@@ -1580,7 +1583,7 @@ async function restoreSession() {
   try {
     user.value = await api('/me', 'GET', undefined, false, AbortSignal.timeout(15000))
     await loadBasics()
-    if (user.value && githubCallback.value) page.value = 'settings'
+    if (user.value && (githubCallback.value || linkReturn.value)) page.value = 'settings'
     else if (user.value && !privacyOpen.value) await restoreEditor(user.value.id)
   } catch (error) {
     // A network or data-loading failure doesn't mean the session has expired.
@@ -1593,6 +1596,10 @@ async function restoreSession() {
     if (githubCallback.value) {
       githubCallback.value = null
       errorMessage.value = githubText(publicLanguage.value, 'session')
+    }
+    if (linkReturn.value) {
+      linkReturn.value = null
+      errorMessage.value = t('accessSession')
     }
   }
   startup.value = 'ready'
@@ -1610,7 +1617,7 @@ onMounted(async () => {
     startup.value = 'ready'
     return
   }
-  if (externalEntry) {
+  if (externalEntry && !linkReturn.value) {
     openExternal(externalEntry)
     startup.value = 'ready'
     return
@@ -2324,7 +2331,7 @@ onMounted(async () => {
           @create="createUser" @role-change="setRole" @change="changeAccess" />
         <TrashPanel v-else-if="page==='trash'" :key="'trash:' + user.id + user.role" :language="lang" :admin="admin" @changed="kind => { if (kind === 'block') void blockCatalog.refresh(); loadBasics(); galleryStorageVersion++ }" />
         <SettingsPage v-else-if="page==='settings'" :key="user.id + ':' + user.role"
-          :user="user" :busy="busy" :callback="githubCallback" :session-epoch="mfaSessionEpoch"
+          :user="user" :busy="busy" :callback="githubCallback" :link-return="linkReturn" @link-consumed="linkReturn=null" :session-epoch="mfaSessionEpoch"
           @saved="name => { if (user) user.display_name = name }" @closed="accountClosed" @privacy="openPrivacy"
           @mfa="mfaSessionEpoch++" @consumed="githubCallback=null" @preference="updatePreference"
           @password="changeOwnPassword" />
