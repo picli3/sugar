@@ -1,6 +1,9 @@
 import { registerAvatarRoutes } from './profile/avatar.js'
 import { createLibraryUpdates, recordLibraryReferences } from './projects/library-references.js'
 import { registerNews } from './news/routes.js'
+import { createNoticeRepository } from './notices/repository.js'
+import { createNoticeService } from './notices/service.js'
+import { registerNotices } from './notices/routes.js'
 import { createSchematicRepository } from './schematics/repository.js'
 import { createSchematicService } from './schematics/service.js'
 import { registerSchematicRoutes } from './schematics/routes.js'
@@ -79,7 +82,7 @@ import { createExternalIdentities, externalLogin } from './external-identities/r
 
 // Composition only: no DB initialization, listener, timers or background workers.
 // Query, transaction, session secret and GitHub operations belong to the caller.
-export function createApp({ q, transaction, secret, externalEnv = process.env, externalAdapters = {}, profileRequest, enqueue, syncOne, callProvider, auditWriter, sendVerification, mailService, githubEnv = process.env, githubClient, mfaKey = process.env.MFA_ENCRYPTION_KEY, mfaEnrollmentEnabled = process.env.MFA_ENROLLMENT_ENABLED === 'true', newsConfig = { enabled: false }, registrationConfig = loadRegistrationConfig(), recoveryConfig = emailFeatureConfig(process.env, 'ACCOUNT_RECOVERY_ENABLED'), sessionSecure = process.env.SESSION_SECURE === 'true', accessConfig = limitsConfig(), trustedProxies = process.env.TRUSTED_PROXIES || '', origin = process.env.PUBLIC_ORIGIN || '' }) {
+export function createApp({ q, transaction, secret, externalEnv = process.env, externalAdapters = {}, profileRequest, enqueue, syncOne, callProvider, auditWriter, sendVerification, mailService, githubEnv = process.env, githubClient, mfaKey = process.env.MFA_ENCRYPTION_KEY, mfaEnrollmentEnabled = process.env.MFA_ENROLLMENT_ENABLED === 'true', newsConfig = { enabled: false }, noticeConfig = { enabled: false }, registrationConfig = loadRegistrationConfig(), recoveryConfig = emailFeatureConfig(process.env, 'ACCOUNT_RECOVERY_ENABLED'), sessionSecure = process.env.SESSION_SECURE === 'true', accessConfig = limitsConfig(), trustedProxies = process.env.TRUSTED_PROXIES || '', origin = process.env.PUBLIC_ORIGIN || '' }) {
   const app = express()
   app.set('trust proxy', proxyList(trustedProxies))
   app.disable('x-powered-by')
@@ -112,7 +115,9 @@ export function createApp({ q, transaction, secret, externalEnv = process.env, e
   const migrateEmbeddedImages = (yaml, kind, tx, options) => replaceEmbeddedImages(yaml, kind, tx, { ...options, storage: imageStorage })
   const blockRepository = createBlockRepository(q)
   const projectRepository = createProjectRepository(q)
+  const notices = createNoticeService({ notices: createNoticeRepository(q), mailEnabled: noticeConfig.enabled })
   const projects = createProjectService({
+    recordNotice: notices.record,
     recordLibraryReferences, libraryUpdates: createLibraryUpdates(q, blockRepository),
     projects: projectRepository, transaction, enqueue, syncTargets: github.targets, storage: documentStorage,
     categoryIcons: yaml => projectCategoryIcons(yaml, q), replaceEmbeddedImages: migrateEmbeddedImages, attachImages: images.attach, attachSchematics: schematics.attach,
@@ -153,6 +158,7 @@ export function createApp({ q, transaction, secret, externalEnv = process.env, e
   registerPreferences(app, q)
   registerAvatarRoutes(app, { q, transaction })
   registerNews(app, { q, transaction, mail, config: { ...newsConfig, origin: newsConfig.origin || publicOrigin(origin) }, secret, gate: controls.credentials })
+  registerNotices(app, notices)
 
   app.post('/api/me/password', controls.credentials)
   app.post('/api/me/close', controls.credentials)
