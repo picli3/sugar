@@ -68,9 +68,14 @@ import { createAccountExport } from './account/export.js'
 import { registerAccountExportRoutes, registerAccountClosureRoutes } from './account/routes.js'
 import { createAccountClosure } from './account/closure.js'
 
+import { registerExternalRoutes } from './external-identities/routes.js'
+import { enabledProviders } from './external-identities/provider.js'
+import { createExternalService } from './external-identities/service.js'
+import { createExternalIdentities, externalLogin } from './external-identities/repository.js'
+
 // Composition only: no DB initialization, listener, timers or background workers.
 // Query, transaction, session secret and GitHub operations belong to the caller.
-export function createApp({ q, transaction, secret, enqueue, syncOne, callProvider, auditWriter, sendVerification, mailService, githubEnv = process.env, githubClient, mfaKey = process.env.MFA_ENCRYPTION_KEY, mfaEnrollmentEnabled = process.env.MFA_ENROLLMENT_ENABLED === 'true', newsConfig = { enabled: false }, registrationConfig = loadRegistrationConfig(), recoveryConfig = emailFeatureConfig(process.env, 'ACCOUNT_RECOVERY_ENABLED'), sessionSecure = process.env.SESSION_SECURE === 'true', accessConfig = limitsConfig(), trustedProxies = process.env.TRUSTED_PROXIES || '', origin = process.env.PUBLIC_ORIGIN || '' }) {
+export function createApp({ q, transaction, secret, externalEnv = process.env, externalAdapters = {}, enqueue, syncOne, callProvider, auditWriter, sendVerification, mailService, githubEnv = process.env, githubClient, mfaKey = process.env.MFA_ENCRYPTION_KEY, mfaEnrollmentEnabled = process.env.MFA_ENROLLMENT_ENABLED === 'true', newsConfig = { enabled: false }, registrationConfig = loadRegistrationConfig(), recoveryConfig = emailFeatureConfig(process.env, 'ACCOUNT_RECOVERY_ENABLED'), sessionSecure = process.env.SESSION_SECURE === 'true', accessConfig = limitsConfig(), trustedProxies = process.env.TRUSTED_PROXIES || '', origin = process.env.PUBLIC_ORIGIN || '' }) {
   const app = express()
   app.set('trust proxy', proxyList(trustedProxies))
   app.disable('x-powered-by')
@@ -85,6 +90,7 @@ export function createApp({ q, transaction, secret, enqueue, syncOne, callProvid
   app.post(['/api/me/github/authorize', '/api/me/github/complete', '/api/me/github/disconnect', '/api/login/mfa/recover', '/api/login/mfa', '/api/me/mfa/enroll', '/api/me/mfa/confirm', '/api/me/mfa/recovery-codes', '/api/me/mfa/disable', '/api/login', '/api/me/password', '/api/me/close', '/api/me/email', '/api/users', '/api/registration/request', '/api/registration/verify', '/api/recovery/request', '/api/recovery/reset', '/api/recovery/confirm-email'], express.json({ limit: '4kb' }))
   app.put('/api/projects/:id/favorite', express.json({ limit: '1kb' }))
   app.put('/api/mail', express.json({ limit: '8kb' }))
+  app.use('/api/auth/external', express.json({ limit: '4kb' }))
   app.use(express.json({ limit: '3mb' }))
   app.use(cookieParser())
 
@@ -124,6 +130,11 @@ export function createApp({ q, transaction, secret, enqueue, syncOne, callProvid
   const preview = createProjectPreview(projectRepository, images, publicOrigin(origin) || 'http://localhost:8088')
   registerPublicProjectRoutes(app, projects, preview)
   registerAuthRoutes(app, { auth, sessionSecure, loginGate: controls.login, mfaGate: controls.mfa })
+  registerExternalRoutes(app, { sessionSecure, controls, service: createExternalService({
+    providers: enabledProviders(externalEnv, origin, externalAdapters),
+    registration: registrationConfig, identities: createExternalIdentities(q, transaction),
+    login: externalLogin(transaction, auth), sendVerification: sendVerification || mail.sendVerification,
+  }) })
   registerRegistrationRoutes(app, {
     registration: createRegistrationService({ repository: createRegistrationRepository(q, transaction), config: registrationConfig, sendVerification: sendVerification || mail.sendVerification, runCredential: controls.runCredential }),
     gate: controls.registration,

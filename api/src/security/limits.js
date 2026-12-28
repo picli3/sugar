@@ -64,6 +64,10 @@ export function createAccessControls({ secret, config = limitsConfig(), clock = 
       spend('api:global', config.global, minute)
       spend('api:' + digest(clientNetwork(req.ip)), config.ip, minute)
     }),
+    external: middleware(req => {
+      spend('external:global', config.loginGlobal, minute)
+      spend('external:ip:' + digest(clientNetwork(req.ip)), config.loginIp, minute)
+    }),
     login: middleware((req, res) => {
       spend('login:global', config.loginGlobal, minute)
       spend('login:ip:' + digest(clientNetwork(req.ip)), config.loginIp, minute)

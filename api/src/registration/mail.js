@@ -23,10 +23,14 @@ async function withTransport(options, createTransport, task, timeoutMs) {
 }
 export function createVerificationMailer(env = process.env, createTransport = nodemailer.createTransport, timeoutMs = 15000) {
   const { from, options } = smtpOptions(env)
-  return async ({ email, language, url }) => {
+  return async ({ email, language, url, external = false }) => {
     await withTransport(options, createTransport, transport => transport.sendMail({ from: { name: 'Sugar', address: from }, to: email,
           subject: language === 'en' ? 'Verify your email for Sugar' : 'Verifica tu correo para Sugar',
-          text: language === 'en'
+          text: external
+            ? (language === 'en'
+              ? `Verify your email for Sugar in the same browser within 10 minutes. If you did not start this signup, ignore this message.\n\n${url}`
+              : `Verifica tu correo para Sugar en el mismo navegador en 10 minutos. Si no iniciaste este registro, ignora el mensaje.\n\n${url}`)
+            : language === 'en'
             ? `Open this link to choose your password and create your Sugar account. It expires in 30 minutes and works once.\n\n${url}\n\nIf you already have an account, sign in normally. If you did not request this message, ignore it.`
             : `Abre este enlace para elegir tu contraseña y crear tu cuenta de Sugar. Caduca en 30 minutos y solo funciona una vez.\n\n${url}\n\nSi ya tienes cuenta, entra normalmente. Si no solicitaste este mensaje, ignóralo.`,
         }), timeoutMs)
