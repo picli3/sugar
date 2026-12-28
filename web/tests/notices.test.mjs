@@ -53,3 +53,17 @@ test('project notices and the shared bell', async t => {
     }
   })
 })
+
+test('an external login can resume a notice once, without reviving it on unrelated visits', async t => {
+  const { load } = await componentLoader(t)
+  const { resumeNoticeLink } = await load('notices.ts')
+  let value
+  const store = { getItem: () => value, setItem: (_, v) => { value = v }, removeItem: () => { value = null } }
+  assert.equal(resumeNoticeLink(id, false, store), id)
+  assert.equal(resumeNoticeLink('', true, store), id)
+  assert.equal(resumeNoticeLink('', true, store), '')
+  resumeNoticeLink(id, false, store)
+  assert.equal(resumeNoticeLink('', false, store), '')
+  value = 'https://example.invalid'
+  assert.equal(resumeNoticeLink('', true, store), '')
+})

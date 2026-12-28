@@ -55,3 +55,16 @@ export function takeProjectLink(location: Pick<Location, 'hash' | 'pathname' | '
   if (id) history.replaceState(history.state, '', location.pathname + location.search)
   return id || ''
 }
+
+// Keep the UUID in this tab across the external sign-in redirect. It grants no access.
+export function resumeNoticeLink(id: string, externalReturn: boolean, storage?: Pick<Storage, 'setItem' | 'getItem' | 'removeItem'>) {
+  const key = 'sugar:notice-project'
+  try {
+    const tab = storage ?? window.sessionStorage
+    const saved = externalReturn && tab.getItem(key)
+    if (id) tab.setItem(key, id)
+    else tab.removeItem(key)
+    if (!id && saved && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(saved)) return saved
+  } catch { /* Direct sign-in still works without storage. */ }
+  return id
+}

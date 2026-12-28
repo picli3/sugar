@@ -7,7 +7,7 @@ import ProjectThumbnail from './ProjectThumbnail.vue'
 import SidebarToggleIcon from './SidebarToggleIcon.vue'
 import ProjectUpdates from './ProjectUpdates.vue'
 import NewsBell from './NewsBell.vue'
-import { noticeLabels, takeProjectLink } from './notices'
+import { noticeLabels, takeProjectLink, resumeNoticeLink } from './notices'
 import type { AccountAction } from './userAccess'
 import { usePagedList } from './pagination'
 import CollectionControls from './CollectionControls.vue'
@@ -267,13 +267,13 @@ function recordDraft() {
   if (!store || !owner || !current || page.value !== 'editor' || !editable.value || pendingDraft.value || saveConflict.value) return
   const raw = yamlDirty.value, yaml = raw ? yamlDraft.value : graphSnapshot()
   if (!raw && yaml === draftBaseline.value) { removeDraft(store, owner.id, current.id); return }
-  saveDraft(store, owner.id, current.id, { yaml, baseRevision: expectedRevisionOverride.value ?? current.revision, savedAt: Date.now(), raw })
+  return saveDraft(store, owner.id, current.id, { yaml, baseRevision: expectedRevisionOverride.value ?? current.revision, savedAt: Date.now(), raw })
 }
 const scheduleDraft = () => { window.clearTimeout(draftTimer); draftTimer = window.setTimeout(recordDraft, 800) }
 function flushEditorDraft() {
   if (page.value !== 'editor' || (!yamlDirty.value && yamlDraft.value === draftBaseline.value)) return
   window.clearTimeout(draftTimer)
-  recordDraft()
+  return recordDraft()
 }
 onMounted(() => window.addEventListener('pagehide', flushEditorDraft))
 onUnmounted(() => window.removeEventListener('pagehide', flushEditorDraft))
@@ -736,18 +736,18 @@ async function loadNoticeProject(id: string, basicsLoaded = false) {
 }
 async function openNoticeProject(id: string) {
   if (busy.value) return
-  const current = project.value, store = draftStore()
+  const current = project.value
   const unsaved = page.value === 'editor' && editable.value && !!current && (yamlDirty.value || yamlDraft.value !== draftBaseline.value)
-  flushEditorDraft()
-  // The local draft keeps unsaved work recoverable. Ask only when it could not be stored.
-  if (unsaved && !(store && user.value && loadDraft(store, user.value.id, current.id)) && !confirm(noticeLabels[lang.value].discard)) return
+  // An older draft can survive a failed write, so check this save directly.
+  if (unsaved && !flushEditorDraft() && !confirm(noticeLabels[lang.value].discard)) return
   await run(() => loadNoticeProject(id))
 }
-const linkedProject = ref(takeProjectLink(window.location, window.history))
+const linkedProject = ref(resumeNoticeLink(takeProjectLink(window.location, window.history), !!externalEntry && !linkReturn.value))
 // Runs once the session is ready, so signing in first still leads to the linked project.
 async function openLinkedProject() {
   const id = linkedProject.value
   linkedProject.value = ''
+  resumeNoticeLink('', false)
   if (!id) return false
   try { await loadNoticeProject(id, true) } catch (error) { errorMessage.value = errorText(error) }
   return true
@@ -756,7 +756,7 @@ function onProjectLink() {
   const id = takeProjectLink(window.location, window.history)
   if (!id) return
   if (user.value) void openNoticeProject(id)
-  else linkedProject.value = id
+  else linkedProject.value = resumeNoticeLink(id, false)
 }
 onMounted(() => window.addEventListener('hashchange', onProjectLink))
 onUnmounted(() => window.removeEventListener('hashchange', onProjectLink))
