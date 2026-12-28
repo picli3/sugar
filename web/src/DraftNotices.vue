@@ -2,10 +2,16 @@
 import { computed } from 'vue'
 import { messages } from './i18n'
 import type { Draft } from './drafts'
+import type { MergeConflict } from './diagramMerge'
+import { conflictText, mergeLabels, mergeText, type ConflictReason } from './revisionMerge'
 import HelpLink from './HelpLink.vue'
 
-// Recovery and conflict decisions are always explicit (#27): nothing is merged or overwritten silently.
-const props = defineProps<{ language: 'es' | 'en'; draft: Draft | null; revision: number; conflict: { revision: number; optional?: boolean } | null; busy: boolean; unapplied?: boolean }>()
+// Recovery and conflict decisions are always explicit (#27). Only changes that don't collide are
+// combined (#100); with a `reason`, this says why that was not possible and what collided.
+type Conflict = { revision: number; optional?: boolean; reason?: ConflictReason; conflicts?: MergeConflict[]; message?: string }
+const props = defineProps<{ language: 'es' | 'en'; draft: Draft | null; revision: number; conflict: Conflict | null; busy: boolean; unapplied?: boolean }>()
+const shownConflicts = 5
+const collisions = computed(() => props.conflict?.conflicts || [])
 const emit = defineEmits<{ recover: []; discard: []; keepMine: []; loadServer: []; downloadMine: []; cancel: [] }>()
 const t = (key: string, values: Record<string, string | number> = {}) => Object.entries(values).reduce((text, [name, value]) => text.replace(`{${name}}`, String(value)), (messages[props.language] as Record<string, string>)[key] || key)
 const when = computed(() => props.draft ? new Date(props.draft.savedAt).toLocaleString(props.language, { dateStyle: 'medium', timeStyle: 'short' }) : '')
@@ -13,8 +19,13 @@ const when = computed(() => props.draft ? new Date(props.draft.savedAt).toLocale
 
 <template>
   <div v-if="conflict" class="draft-notice conflict" role="alert">
-    <strong>{{ t('conflictTitle') }}</strong>
-    <p>{{ t('conflictBody', { revision: conflict.revision }) }}</p>
+    <strong>{{ conflict.reason ? mergeLabels[language].title : t('conflictTitle') }}</strong>
+    <p>{{ conflict.reason ? mergeText(conflict.reason, language, { revision: conflict.revision }) : t('conflictBody', { revision: conflict.revision }) }}</p>
+    <p v-if="conflict.message">{{ conflict.message }}</p>
+    <ul v-if="collisions.length">
+      <li v-for="(item, index) in collisions.slice(0, shownConflicts)" :key="index">{{ conflictText(item, language) }}</li>
+      <li v-if="collisions.length > shownConflicts">{{ mergeText('more', language, { count: collisions.length - shownConflicts }) }}</li>
+    </ul>
     <p class="conflict-warning">{{ t('conflictWarning') }}</p>
     <p v-if="unapplied" class="hint">{{ t('unappliedYaml') }}</p>
     <div class="draft-actions">
@@ -38,9 +49,10 @@ const when = computed(() => props.draft ? new Date(props.draft.savedAt).toLocale
 </template>
 
 <style scoped>
-.draft-notice { position: fixed; z-index: 60; top: 84px; left: 50%; transform: translateX(-50%); width: min(620px, calc(100vw - 32px)); background: var(--surface); color: var(--text); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 12px; padding: 14px 16px; box-shadow: 0 12px 30px rgb(0 0 0 / 18%); display: grid; gap: 6px; }
+.draft-notice { position: fixed; z-index: 60; top: 84px; left: 50%; transform: translateX(-50%); width: min(620px, calc(100vw - 32px)); max-height: calc(100dvh - 100px); overflow-y: auto; overscroll-behavior: contain; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: 12px; padding: 14px 16px; box-shadow: 0 12px 30px rgb(0 0 0 / 18%); display: grid; gap: 6px; }
 .draft-notice.conflict { border-left-color: var(--danger); }
-.draft-notice p { margin: 0; }
+.draft-notice p { margin: 0; overflow-wrap: anywhere; }
+.draft-notice ul { margin: 0; padding-left: 20px; max-height: 30vh; overflow-y: auto; overflow-wrap: anywhere; list-style: disc; }
 .conflict-warning { font-weight: 600; }
 .draft-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 </style>
