@@ -9,7 +9,7 @@ import { revisionPageInput, revisionPageResult, bigintPageInput, identifierPageI
 import { projectPageInput, projectPageResult } from './pagination.js'
 import { authorProfiles, recoverTextAuthors, textAuthors, verifyTextAuthors, withoutTextAuthors } from './text-authorship.js'
 
-export function createProjectService({ projects, recordLibraryReferences, libraryUpdates, transaction, storage, enqueue, categoryIcons, replaceEmbeddedImages, attachImages = async () => {}, attachSchematics = async () => {}, syncTargets }) {
+export function createProjectService({ projects, recordLibraryReferences, libraryUpdates, transaction, storage, enqueue, categoryIcons, replaceEmbeddedImages, attachImages = async () => {}, attachSchematics = async () => {}, recordNotice = async () => {}, syncTargets }) {
   const get = async (id, user, options, tx, lock = false) => {
     const project = requireProjectAccess(await projects.find(id, user.id, tx, lock), user, options)
     const yaml = isTeam(project, user) ? project.yaml : withoutTextAuthors(project.yaml)
@@ -91,7 +91,12 @@ export function createProjectService({ projects, recordLibraryReferences, librar
         if (!account) error(404, 'Usuario activo no encontrado')
         if (account.id === current.created_by) error(400, 'El propietario mantiene acceso al proyecto')
         if (role === 'editor' && account.role === 'view') error(400, 'Los usuarios con rol view solo pueden ser lectores')
-        await projects.setMember(id, account.id, role, tx)
+        // The project row is locked, so concurrent requests compare against the committed role.
+        const previous = await projects.memberRole(id, account.id, tx)
+        if (previous !== role) {
+          await projects.setMember(id, account.id, role, tx)
+          await recordNotice(tx, { project: current, recipient: account.id, actor: user.id, kind: previous ? 'changed' : 'granted', role })
+        }
         return { user_id: account.id, email: account.email, role, active: account.active }
       })
     },
@@ -100,7 +105,8 @@ export function createProjectService({ projects, recordLibraryReferences, librar
       await transaction(async tx => {
         const current = await get(id, user, { ownerOnly: true }, tx, true)
         if (memberId === current.created_by) error(400, 'El propietario mantiene acceso al proyecto')
-        await projects.removeMember(id, memberId, tx)
+        const removed = await projects.removeMember(id, memberId, tx)
+        if (removed) await recordNotice(tx, { project: current, recipient: removed, actor: user.id, kind: 'revoked' })
       })
     },
     async create(user, input) {

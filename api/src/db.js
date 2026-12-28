@@ -2,6 +2,7 @@ import { initExternalIdentities } from './external-identities/migration.js'
 import { initAvatarDb } from './profile/avatar.js'
 import { initLibraryReferences } from './projects/library-references.js'
 import { initNews } from './news/repository.js'
+import { initNotices } from './notices/repository.js'
 import { migrateBlockCatalog } from './blocks/catalog.js'
 import { initCollectionMetadata } from './shared/collection-metadata.js'
 import { initSchematicsDb } from './schematics/repository.js'
@@ -156,6 +157,7 @@ export async function initDb() {
   await initAccountClosureDb(q)
   await transaction(initExternalIdentities)
   await initNews(q)
+  await initNotices(q)
   await initGithubLinkDb(q)
   await initGithubTargetsDb(q)
   await initSchematicsDb(q)

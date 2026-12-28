@@ -75,10 +75,15 @@ export function createProjectRepository(query) {
     async memberAccount(email, tx) {
       return (await tx('SELECT id,email,role,active FROM users WHERE email=$1 AND active=true FOR SHARE', [email])).rows[0]
     },
+    async memberRole(id, userId, tx) {
+      return (await tx('SELECT role FROM project_members WHERE project_id=$1 AND user_id=$2', [id, userId])).rows[0]?.role ?? null
+    },
     async setMember(id, userId, role, tx) {
       await tx('INSERT INTO project_members(project_id,user_id,role) VALUES($1,$2,$3) ON CONFLICT(project_id,user_id) DO UPDATE SET role=excluded.role', [id, userId, role])
     },
-    async removeMember(id, userId, tx) { await tx('DELETE FROM project_members WHERE project_id=$1 AND user_id=$2', [id, userId]) },
+    async removeMember(id, userId, tx) {
+      return (await tx('DELETE FROM project_members WHERE project_id=$1 AND user_id=$2 RETURNING user_id', [id, userId])).rows[0]?.user_id
+    },
     async create(id, name, yaml, authorId, tx) {
       await tx('INSERT INTO projects(id,name,revision,yaml,created_by) VALUES($1,$2,1,$3,$4)', [id, name, yaml, authorId])
     },

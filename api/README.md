@@ -152,9 +152,18 @@ Solo propietario/administrador gestiona las cuentas existentes desde Configuraci
 - `PUT /api/projects/:id/members` con `{ email, role: 'reader' | 'editor' }`
 - `DELETE /api/projects/:id/members/:userId`
 
-No se envían invitaciones por correo ni se crean cuentas mediante estas rutas. Los lectores pueden consultar historial/exportar y leer análisis accesibles; crear análisis exige permiso de edición. `GET /api/projects/:id` devuelve `permissions` para que la interfaz muestre controles coherentes, pero el servidor comprueba cada operación.
+Estas rutas no crean cuentas ni invitan a direcciones sin cuenta. La persona afectada recibe un aviso privado (ver más abajo). Los lectores pueden consultar historial/exportar y leer análisis accesibles; crear análisis exige permiso de edición. `GET /api/projects/:id` devuelve `permissions` para que la interfaz muestre controles coherentes, pero el servidor comprueba cada operación.
 
 Guardar/restaurar y modificar accesos se serializan sobre la fila del proyecto. Tras obtener el bloqueo se consulta nuevamente la membresía con una sentencia nueva, evitando usar permisos leídos antes de una revocación concurrente. Las pruebas incluyen este caso y conflictos de revisión con editores autorizados. Administración de biblioteca, imágenes y borrado de recursos mantienen sus reglas actuales; sus cambios se tratan en los demás issues del plan público.
+
+### Avisos de cambios de acceso (#91)
+
+`src/notices/` guarda en `project_notices` un aviso privado cuando cambia de verdad el acceso de un colaborador: `granted`, `changed` o `revoked`. El permiso, el aviso y el correo pendiente se escriben en la misma transacción. Repetir el mismo permiso o la misma retirada no genera nada. Quien cambia su propio acceso tampoco recibe aviso. El nombre del proyecto es el del momento del cambio. Al purgar el proyecto se conserva el aviso sin enlace. Ejecutar la migración antes de actualizar la API.
+
+- `GET /api/notices?before=<next>` devuelve `{items,next}` en páginas de 20, de más reciente a más antiguo. Cada elemento contiene `id`, `kind`, `role` (nulo en retiradas), `project_id`, `project_name`, `actor` (nombre público o nulo), `created_at`, `unread` y `can_open`. Este último refleja el permiso vigente y solo orienta a la interfaz: abrir el proyecto lo comprueba siempre.
+- `GET /api/notices/count` devuelve `{unread}`. `POST /api/notices/read` con `{id}` marca un aviso y devuelve el contador. El aviso de otra persona responde 404. No existe una vista administrativa.
+- El correo usa el SMTP de Sugar y está desactivado por defecto. `PROJECT_NOTICE_MAIL_ENABLED=true` exige `PUBLIC_ORIGIN` y SMTP configurado al arrancar. Con el correo desactivado los avisos se guardan como `skipped` y no se envían al activarlo después. Se envía al correo de la cuenta activa, que es el dato con el que el propietario comparte, aunque no esté verificado. El enlace `/#project=UUID` lo atiende la interfaz de #92.
+- Solo se reintenta cuando el servidor no pudo aceptar el mensaje: sin conexión, credenciales rechazadas o respuesta 4xx. Son cinco intentos como máximo, con esperas de 2, 8, 18 y 32 minutos, y nunca después de un día. Un corte durante la entrega queda `uncertain` y no se repite, para evitar duplicados. `mail_state`, `mail_attempts` y `mail_error` guardan el resultado con un código corto, sin direcciones ni respuestas del servidor.
 
 ## Alta inicial y secretos de archivo
 
