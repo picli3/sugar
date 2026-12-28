@@ -10,7 +10,8 @@ const ariaSort = computed(() => active.value ? order.value.direction === 'asc' ?
 
 <template>
   <th scope="col" :aria-sort="ariaSort">
-    <button type="button" class="collection-sort-button" :disabled="busy" @click="emit('sort', field)">
+    <!-- aria-disabled keeps the focus here while the sorted page loads. -->
+    <button type="button" class="collection-sort-button" :aria-disabled="busy" @click="busy || emit('sort', field)">
       {{ label }}<span aria-hidden="true" :class="{ 'sort-active': active }">{{ active ? order.direction === 'asc' ? '↑' : '↓' : '↕' }}</span>
     </button>
   </th>

@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue'
 import UButton from '@nuxt/ui/components/Button.vue'
+import UInput from '@nuxt/ui/components/Input.vue'
 import {
   ArrowUpTrayIcon, CheckIcon, CircleStackIcon, ClipboardDocumentIcon, PhotoIcon,
   TrashIcon, XMarkIcon, ArrowsPointingOutIcon,
 } from '@heroicons/vue/24/outline'
 import CollectionControls from './CollectionControls.vue'
 import CollectionSortHeader from './CollectionSortHeader.vue'
+import SelectField from './SelectField.vue'
 import ImageStoragePanel from './ImageStoragePanel.vue'
 import { messages } from './i18n'
 import HelpLinks from './HelpLinks.vue'
@@ -43,7 +45,7 @@ const picker = ref<HTMLInputElement>()
 const storage = ref(false)
 const dialog = ref<HTMLDialogElement>()
 const selected = ref<GalleryImage>()
-const address = ref<HTMLInputElement>()
+const address = ref<{ inputRef: HTMLInputElement | null }>()
 const copied = ref('')
 const manual = ref(false)
 const columns = computed(() => [
@@ -52,6 +54,11 @@ const columns = computed(() => [
   { field: 'modified', label: text.value.modifiedAt },
   { field: 'size', label: text.value.size },
 ] as const)
+const scopes = computed(() => [
+  { value: 'personal' as const, label: text.value.libraryPersonal },
+  { value: 'catalog' as const, label: text.value.libraryCatalog },
+])
+function selectAddress() { address.value?.inputRef?.select() }
 function upload() {
   const file = picker.value?.files?.[0]
   if (picker.value) picker.value.value = ''
@@ -73,8 +80,8 @@ async function copy(image: GalleryImage) {
     await preview(image)
     manual.value = true
     await nextTick()
-    address.value?.focus()
-    address.value?.select()
+    address.value?.inputRef?.focus()
+    selectAddress()
   }
 }
 </script>
@@ -88,12 +95,7 @@ async function copy(image: GalleryImage) {
         <HelpLinks :topics="['gallery', 'quotas']" :language="user.language" />
       </div>
       <div class="gallery-toolbar">
-        <label v-if="admin">{{ text.libraryScope }}
-          <select v-model="scope" :disabled="pending">
-            <option value="personal">{{ text.libraryPersonal }}</option>
-            <option value="catalog">{{ text.libraryCatalog }}</option>
-          </select>
-        </label>
+        <SelectField v-if="admin" v-model="scope" class="gallery-scope sugar-ui" :label="text.libraryScope" :items="scopes" />
         <div class="sugar-ui flex flex-wrap gap-2">
           <UButton color="neutral" :variant="storage ? 'soft' : 'outline'" :aria-expanded="storage"
             aria-controls="gallery-storage" @click="storage = !storage">
@@ -114,19 +116,16 @@ async function copy(image: GalleryImage) {
       </section>
       <ImageStoragePanel :language="user.language" :refresh-key="storageVersion" />
     </div>
-    <section class="content-card gallery-tools" :aria-label="text.collectionView">
-      <CollectionControls :language="user.language" :mode="mode" :filters="filters" :busy="pending"
-        :search-label="text.gallerySearch" @mode="emit('mode', $event)" @apply="emit('apply', $event)" />
-    </section>
+    <CollectionControls :language="user.language" :mode="mode" :filters="filters" :busy="pending"
+      :search-label="text.gallerySearch" @mode="emit('mode', $event)" @apply="emit('apply', $event)" />
     <p class="gallery-count" role="status">
       {{ loading ? text.collectionLoading : text.galleryLoaded.replace('{count}', String(images.length)) }}
     </p>
-    <section v-if="!images.length && !loading" class="content-card gallery-empty">
+    <section v-if="!images.length && !loading" class="content-card gallery-empty sugar-ui">
       <PhotoIcon class="size-10 text-primary" aria-hidden="true" />
       <h2>{{ filtered ? text.collectionEmpty : text.galleryEmpty }}</h2>
-      <button v-if="filtered" class="secondary mt-4" :disabled="pending" @click="emit('apply', emptyCollectionFilters())">
-        {{ text.clearFilters }}
-      </button>
+      <UButton v-if="filtered" color="neutral" variant="outline" class="mt-4" :aria-disabled="pending"
+        @click="pending || emit('apply', emptyCollectionFilters())">{{ text.clearFilters }}</UButton>
     </section>
     <component v-if="images.length" :is="grid ? 'div' : 'table'" :class="grid ? 'gallery-tiles' : 'gallery-table'">
       <template v-if="!grid">
@@ -176,20 +175,23 @@ async function copy(image: GalleryImage) {
     </component>
     <p class="sr-only" role="status">{{ copied ? text.imageCopied : '' }}</p>
     <div v-if="hasMore" class="sugar-ui mt-5 flex justify-center">
-      <UButton variant="outline" :disabled="pending" @click="emit('more')">{{ text.loadMoreImages }}</UButton>
+      <UButton color="neutral" variant="outline" :aria-disabled="pending" @click="pending || emit('more')">{{ text.loadMoreImages }}</UButton>
     </div>
-    <dialog ref="dialog" class="gallery-dialog" aria-labelledby="image-name" @close="selected = undefined">
+    <dialog ref="dialog" class="gallery-dialog sugar-ui" aria-labelledby="image-name" @close="selected = undefined">
       <template v-if="selected">
         <header>
           <h2 id="image-name">{{ selected.name }}</h2>
-          <button class="secondary" :aria-label="text.close" @click="dialog?.close()"><XMarkIcon class="size-5" /></button>
+          <UButton color="neutral" variant="outline" class="size-11 shrink-0" :aria-label="text.close" @click="dialog?.close()">
+            <XMarkIcon class="size-5" aria-hidden="true" />
+          </UButton>
         </header>
         <img :src="selected.url" :alt="selected.name" />
         <p class="hint">{{ selected.creator || text.sugarUser }} · {{ new Date(selected.created_at).toLocaleString(user.language) }}
           · {{ formatBytes(selected.size_bytes, user.language) }}</p>
         <div class="gallery-address">
-          <input ref="address" :aria-label="text.galleryAddress" :value="selected.url" readonly @focus="address?.select()" />
-          <button class="secondary" @click="copy(selected)">{{ text.copyUrl }}</button>
+          <UInput ref="address" class="min-w-0 flex-1" :ui="{ base: 'min-h-11 text-base' }" :aria-label="text.galleryAddress"
+            :model-value="selected.url" readonly @focusin="selectAddress" />
+          <UButton variant="soft" @click="copy(selected)">{{ text.copyUrl }}</UButton>
         </div>
         <p role="status">{{ manual ? text.copyImageHint : copied === selected.id ? text.imageCopied : '' }}</p>
       </template>
@@ -212,7 +214,7 @@ async function copy(image: GalleryImage) {
 }
 .gallery-page > header { margin-bottom: 24px; flex-wrap: wrap; align-items: end; }
 .gallery-toolbar { flex-wrap: wrap; align-items: end; }
-.gallery-toolbar label { display: grid; gap: 6px; font-size: 14px; margin: 0; }
+.gallery-scope { min-width: 200px; }
 .gallery-page :is(button, input, select, summary) { min-height: 44px; max-width: 100%; }
 .gallery-page button { white-space: normal; justify-content: center; }
 .gallery-page :is(input, select) { min-width: 0; font-size: 16px; }
@@ -223,23 +225,6 @@ async function copy(image: GalleryImage) {
 #gallery-storage .content-card { display: grid; align-content: start; gap: 8px; overflow-wrap: anywhere; }
 #gallery-storage .content-card h2 { margin: 0; }
 #gallery-storage button { justify-self: start; }
-.gallery-tools .collection-controls {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px 16px;
-  margin: 0;
-}
-.gallery-tools .collection-search { display: flex; gap: 6px; }
-.gallery-tools .collection-search input { flex: 1; }
-.gallery-tools .collection-search button { display: grid; place-items: center; padding: 0; width: 46px; }
-.gallery-tools .collection-advanced { grid-column: 1 / -1; margin: 0; }
-.gallery-tools summary { align-content: center; font-weight: 600; }
-.gallery-tools .collection-advanced > summary { color: var(--accent); font-size: 14px; }
-.gallery-tools .collection-filter-form { margin: 0 0 16px; }
-.gallery-tools .collection-filter-form label { min-width: min(100%, 180px); font-size: 14px; }
-.gallery-tools .collection-ranges { min-width: 0; }
-.gallery-tools .collection-range-fields { grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); }
 .gallery-count { color: var(--muted); font-size: 14px; margin-block: 20px 12px; }
 .gallery-page .gallery-empty { text-align: center; display: grid; justify-items: center; padding-block: 56px; }
 .gallery-page .gallery-empty h2 { margin: 12px 0 0; }
@@ -299,7 +284,6 @@ async function copy(image: GalleryImage) {
 .gallery-dialog h2 { font: 600 20px 'Inter'; overflow-wrap: anywhere; }
 .gallery-dialog > img { width: 100%; max-height: 56dvh; object-fit: contain; margin: 16px 0; background: var(--surface2); border-radius: 10px; }
 .gallery-address { margin-top: 12px; }
-.gallery-address input { flex: 1; }
 .gallery-dialog [role=status] { color: var(--accent); font-size: 14px; }
 @container gallery (max-width: 900px) {
   .gallery-table { display: block; background: none; border: none; overflow: visible; }
@@ -321,12 +305,9 @@ async function copy(image: GalleryImage) {
 }
 @container gallery (max-width: 620px) {
   .gallery-page > header { margin-bottom: 16px; }
-  .gallery-toolbar, .gallery-toolbar > *, .gallery-toolbar select { width: 100%; }
-  .gallery-toolbar button, .gallery-tools .collection-view-buttons button { flex: 1 1 auto; }
-  .gallery-tools .collection-controls { grid-template-columns: minmax(0,1fr); }
-  .gallery-tools .header-actions button { flex: 1 1 auto; }
+  .gallery-toolbar, .gallery-toolbar > * { width: 100%; }
+  .gallery-toolbar button { flex: 1 1 auto; }
   .gallery-tiles .gallery-results { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
-  .gallery-tools .collection-range-fields { grid-template-columns: minmax(0, 1fr); }
   .gallery-address { flex-direction: column; align-items: stretch; }
 }
 @container gallery (max-width: 280px) {

@@ -142,20 +142,9 @@
 
 /* Project settings and read-only sharing */
 .project-card>p+p{margin-top:7px}
-.collection-controls{margin:0 48px 24px}
-.collection-view-buttons{display:flex;gap:8px;flex-wrap:wrap}
-.collection-view-buttons button{display:inline-flex;align-items:center;gap:8px}
-.collection-view-buttons [aria-pressed=true]{background:var(--accent-deep);color:var(--accent);border-color:var(--accent)}
-.collection-advanced{margin-top:14px}
-.collection-advanced>summary{cursor:pointer;font-size:13px;color:var(--muted);width:fit-content;padding:6px 0}
 .collection-sort-button{display:inline-flex;align-items:center;gap:8px;border:0;background:transparent;color:inherit;font-weight:inherit;text-align:left;padding:4px 0}
 .collection-sort-button:hover,.collection-sort-button .sort-active{color:var(--accent)}
-.collection-filter-form{display:flex;align-items:end;gap:12px;flex-wrap:wrap;margin-top:14px}
-.collection-filter-form label{margin:0;min-width:150px;flex:1}
-.collection-filter-form input,.collection-filter-form select{display:block;width:100%;margin-top:7px}
-.collection-ranges{flex-basis:100%;padding:12px;border:1px solid var(--border);border-radius:8px}
-.collection-ranges summary{cursor:pointer;font-size:13px}
-.collection-range-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px;margin-top:12px}
+.collection-sort-button[aria-disabled=true]{opacity:.6;cursor:progress}
 .collection-table-wrap{overflow:auto;border:1px solid var(--border);border-radius:12px;max-width:100%}
 .projects-table{margin:0 48px 24px}
 .collection-table{border-collapse:collapse;width:100%;text-align:left;background:var(--surface);font-size:13px}
@@ -169,10 +158,10 @@
 .collection-size{white-space:nowrap}
 .collection-feedback{padding:0 48px;font-size:13px;color:var(--muted)}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-@media(max-width:1100px){.collection-controls{margin-left:30px;margin-right:30px}.projects-table{margin-left:30px;margin-right:30px}}
-@media(max-width:800px){.collection-controls{margin-left:20px;margin-right:20px}.projects-table{margin-left:20px;margin-right:20px}.collection-filter-form label{min-width:130px}.collection-feedback{padding:0 20px}}
+@media(max-width:1100px){.projects-table{margin-left:30px;margin-right:30px}}
+@media(max-width:800px){.projects-table{margin-left:20px;margin-right:20px}.collection-feedback{padding:0 20px}}
 .project-card-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.project-favorite{display:grid;place-items:center;width:40px;height:40px;border:0;border-radius:8px;background:transparent;color:var(--muted)}
+.project-favorite{display:grid;place-items:center;width:44px;height:44px;flex:none;border:0;border-radius:8px;background:transparent;color:var(--muted)}
 .project-favorite:hover,.project-favorite[aria-pressed=true]{color:var(--accent);background:var(--accent-deep)}
 .project-favorite[aria-pressed=true] svg{fill:currentColor}
 .project-settings-panel select,.project-settings-panel input{width:100%}
@@ -188,9 +177,6 @@
 .shared-header a{text-decoration:none}
 .shared-canvas{position:relative;flex:1;min-height:600px;background:var(--bg)}
 @media(max-width:650px){.shared-header{padding:18px;align-items:flex-start;flex-direction:column}.shared-header h1{font-size:20px}}
-
-
-.trash-page{padding:0 48px 48px}@media(max-width:900px){.trash-page{padding:0 30px 30px}}@media(max-width:600px){.trash-page{padding:0 20px 20px}}
 
 .edge-route-control{cursor:grab;touch-action:none}.edge-route-control:active{cursor:grabbing}.edge-route-handle-hit{fill:transparent;pointer-events:all}.edge-route-handle{fill:var(--accent);stroke:var(--bg);stroke-width:2;pointer-events:all}
 
@@ -238,7 +224,6 @@ html,body,#app{height:100%;overflow:hidden}
 .block-color-inputs input[type="color"] { width: 42px; height: 40px; flex: none; padding: 3px; cursor: pointer; }
 .block-color-inputs input[type="text"] { flex: 1; min-width: 0; margin-top: 0; }
 .block-color-inputs button { flex: none; }
-.project-pagination{padding:0 48px 24px}@media(max-width:1100px){.project-pagination{padding-left:30px;padding-right:30px}}@media(max-width:800px){.project-pagination{padding-left:20px;padding-right:20px}}
 
 .mfa-codes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: .5rem; margin: 1rem 0; }
 .mfa-codes code { display: block; padding: .6rem; background: var(--surface2); border-radius: .4rem; overflow-wrap: anywhere; user-select: all; }
