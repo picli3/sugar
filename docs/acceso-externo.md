@@ -202,8 +202,9 @@ Lista para publicarse cuando se active algún proveedor.
 
 | Dato | Google | GitHub | X |
 | --- | --- | --- | --- |
-| Permisos solicitados | `openid email` | Ninguno | `users.read tweet.read` |
+| Permisos solicitados | `openid email profile` | Ninguno | `users.read tweet.read` |
 | Se guarda | Identificador `sub` y fecha | Identificador numérico y fecha | Identificador numérico y fecha |
+| Perfil inicial | Nombre y miniatura | Usuario y miniatura | Sin importar |
 | Correo del proveedor | Se usa en el alta si Google lo controla | No se usa | No se solicita |
 | Token del proveedor | No se guarda | No se guarda | No se guarda |
 

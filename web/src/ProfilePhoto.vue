@@ -6,6 +6,7 @@ import { sessionRequest } from './sessionRequest'
 import { messages } from './i18n'
 
 const props = defineProps<{ language: 'es' | 'en'; displayName: string | null | undefined }>()
+const emit = defineEmits<{ changed: [] }>()
 const t = (key: string) => (messages[props.language] as Record<string, string>)[key] || key
 const input = ref<HTMLInputElement>()
 const saved = ref<string | null>(null), chosen = ref<{ mime: string; url: string } | null>(null)
@@ -18,6 +19,7 @@ async function request(method: 'GET' | 'PUT' | 'DELETE', body?: object) {
     const result = await response.json().catch(() => ({}))
     if (!response.ok) throw Error(result.error || t('photoFailed'))
     saved.value = result.avatar ?? null
+    if (method !== 'GET') emit('changed')
     return true
   } catch (e) { error.value = e instanceof Error ? e.message : t('photoFailed'); return false }
   finally { busy.value = false }

@@ -1,3 +1,4 @@
+import { profileDefaults } from './profile.js'
 import { configError } from '../config/secrets.js'
 
 const issuer = 'https://accounts.google.com'
@@ -26,7 +27,8 @@ export function googleAdapter(env = process.env) {
     },
     client: { client_id: clientId },
     clientSecret,
-    scopes: ['openid', 'email'],
+    scopes: ['openid', 'email', 'profile'],
+    profileClaims: claims => profileDefaults('google', claims.sub, claims.name, claims.picture),
     verifiedEmail: googleEmail,
   }
 }

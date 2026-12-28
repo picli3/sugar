@@ -7,7 +7,7 @@ import ProfilePhoto from './ProfilePhoto.vue'
 import TextField from './TextField.vue'
 
 const props = defineProps<{ language: 'es' | 'en'; displayName: string | null | undefined }>()
-const emit = defineEmits<{ saved: [displayName: string | null] }>()
+const emit = defineEmits<{ photoChanged: []; saved: [displayName: string | null] }>()
 const value = ref(props.displayName || ''), busy = ref(false), error = ref(''), saved = ref(false)
 const t = (key: string) => (messages[props.language] as Record<string, string>)[key] || key
 watch(() => props.displayName, name => { value.value = name || '' })
@@ -31,7 +31,7 @@ async function save() {
   <section class="content-card sugar-ui">
     <h2>{{ t('publicProfile') }}</h2>
     <p class="hint">{{ t('publicProfileHint') }}</p>
-    <ProfilePhoto :language="language" :display-name="displayName" />
+    <ProfilePhoto @changed="emit('photoChanged')" :language="language" :display-name="displayName" />
     <form class="form-stack" @submit.prevent="save">
       <TextField v-model="value" :label="t('publicName')" maxlength="60" autocomplete="nickname" :placeholder="t('sugarUser')" :disabled="busy" />
       <p v-if="error" class="message error" role="alert">{{ error }}</p>

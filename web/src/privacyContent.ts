@@ -22,7 +22,7 @@ export const privacyContent: Record<'es' | 'en', PrivacyContent> = {
       ] },
       { id: 'data', heading: 'Qué datos guarda Sugar', paragraphs: ['Sólo lo necesario para que la aplicación funcione:'], items: [
         'Guardamos tus preferencias de novedades y el estado de lectura. Puedes cambiar los correos en Configuración → Notificaciones o darte de baja desde cada mensaje.',
-        'Cuenta: correo, contraseña almacenada sólo como hash, rol, idioma, tema y, si los añades, un nombre público y una foto de perfil reducida. Puedes quitar la foto cuando quieras y se borra al cerrar la cuenta.',
+        'Cuenta: correo, contraseña almacenada sólo como hash, rol, idioma, tema y, opcionalmente, un nombre público y una foto de perfil reducida. Puedes quitar la foto cuando quieras y se borra al cerrar la cuenta.',
         'Contenido: tus proyectos, bloques, categorías e imágenes, con su historial de revisiones y versiones, y los análisis de IA que solicites.',
         'Seguridad: sesiones con sus fechas de inicio y caducidad, y un registro de operaciones sensibles con el identificador de la cuenta, la operación y su resultado (sin dirección IP ni correo), que se conserva 180 días.',
         'Las imágenes subidas se vuelven a codificar y se eliminan sus metadatos (por ejemplo, ubicación o cámara).',
@@ -40,7 +40,8 @@ export const privacyContent: Record<'es' | 'en', PrivacyContent> = {
         'El resultado se guarda en el proyecto y lo pueden ver quienes tienen acceso a él. No escribas en tus diagramas información que no quieras compartir con el proveedor.',
       ] },
       { id: 'third', heading: 'Otros servicios externos', paragraphs: [], items: [
-        'GitHub: puedes conectar tu cuenta; guardamos sus tokens cifrados en el servidor. Sólo el propietario autoriza el repositorio y la rama de cada proyecto; allí se envían sus revisiones YAML. Desconectar elimina los tokens locales y bloquea nuevos envíos. Los archivos ya publicados en GitHub se conservan.',
+        'Al entrar o vincular Google o GitHub, Sugar guarda el identificador de acceso. Si faltan, toma el nombre de Google o el usuario de GitHub y una miniatura de la foto. Puedes cambiarlos o quitarlos en Configuración. No guardamos los tokens de inicio de sesión.',
+        'Sincronización de repositorios de GitHub: puedes conectar tu cuenta; guardamos sus tokens cifrados en el servidor. Sólo el propietario autoriza el repositorio y la rama de cada proyecto; allí se envían sus revisiones YAML. Desconectar elimina los tokens locales y bloquea nuevos envíos. Los archivos ya publicados en GitHub se conservan.',
         'Correo: el proveedor SMTP configurado por el administrador envía los mensajes de verificación y recuperación de cuenta.',
         'Sugar no usa analítica, publicidad ni rastreadores.',
       ] },
@@ -76,7 +77,7 @@ export const privacyContent: Record<'es' | 'en', PrivacyContent> = {
       ] },
       { id: 'data', heading: 'What data Sugar keeps', paragraphs: ['Only what the application needs to work:'], items: [
         'We store news preferences and read status. Change emails in Settings → Notifications or unsubscribe from a message.',
-        'Account: email, password stored only as a hash, role, language, theme and, if you add them, a public name and a reduced profile photo. You can remove the photo at any time and it is erased when you close the account.',
+        'Account: email, password stored only as a hash, role, language, theme and, optionally, a public name and a reduced profile photo. You can remove the photo at any time and it is erased when you close the account.',
         'Content: your projects, blocks, categories and images, with their revision and version history, and the AI analyses you request.',
         'Security: sessions with their start and expiry times, and a log of sensitive operations with the account identifier, the operation and its result (no IP address or email), kept for 180 days.',
         'Uploaded images are re-encoded and their metadata (for example location or camera) is removed.',
@@ -94,7 +95,8 @@ export const privacyContent: Record<'es' | 'en', PrivacyContent> = {
         'The result is stored in the project and can be seen by everyone with access to it. Do not put information in your diagrams that you do not want to share with the provider.',
       ] },
       { id: 'third', heading: 'Other external services', paragraphs: [], items: [
-        'GitHub: you can connect your account; its tokens are stored encrypted on the server. Only the project owner authorizes its repository and branch; YAML revisions are sent there. Disconnecting removes local tokens and blocks new synchronization. Files already published on GitHub are retained.',
+        'When you sign in or link Google or GitHub, Sugar stores the account identifier. It fills missing profile fields with your Google name or GitHub username and a thumbnail of your photo. You can edit or remove them in Settings. We do not store sign-in tokens.',
+        'GitHub repository sync: you can connect your account; its tokens are stored encrypted on the server. Only the project owner authorizes its repository and branch; YAML revisions are sent there. Disconnecting removes local tokens and blocks new synchronization. Files already published on GitHub are retained.',
         'Email: the SMTP provider configured by the administrator sends verification and account recovery messages.',
         'Sugar does not use analytics, advertising or trackers.',
       ] },

@@ -34,6 +34,7 @@ import { settingsHelp } from './helpTopics'
 const props = defineProps<{ user: User; busy: boolean; callback: GithubCallback | null; linkReturn?: LinkReturn | null; sessionEpoch: number }>()
 const emit = defineEmits<{
   saved: [name: string | null]
+  profileChanged: []
   closed: []
   privacy: []
   consumed: []
@@ -130,12 +131,12 @@ function selectSection(value: string) {
             </div>
           </section>
           <div class="settings-pairs">
-            <PublicProfileSettings :language="lang" :display-name="user.display_name" @saved="emit('saved', $event)" />
+            <PublicProfileSettings @photo-changed="emit('profileChanged')" :language="lang" :display-name="user.display_name" @saved="emit('saved', $event)" />
             <AccountEmailSettings :language="lang" />
           </div>
         </div>
         <div v-if="visited.has('security')" v-show="active === 'security'" class="settings-block">
-          <AccessMethods :language="lang" :callback="linkReturn" @consumed="emit('linkConsumed')" @changed="emit('mfa')" @password="hasPassword = $event" />
+          <AccessMethods @linked="emit('profileChanged')" :language="lang" :callback="linkReturn" @consumed="emit('linkConsumed')" @changed="emit('mfa')" @password="hasPassword = $event" />
           <section v-if="hasPassword" class="content-card sugar-ui">
             <h2>{{ text.changePassword }}</h2>
             <form @submit.prevent="emit('password', currentPassword, newPassword)">

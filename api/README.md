@@ -200,6 +200,8 @@ Run `node --test src/external-identities/identities.integration.test.js` with `A
 
 ## External sign-in protocol (#71)
 
+Profile defaults (#89) require the regular maintenance migration. After successful sign-in (including MFA) or linking, Google’s name claim or GitHub’s login fills an empty public name. Only the stable subject identifies an account. Sugar stores a 96 px WebP thumbnail from the provider’s avatar host. Failed downloads do not block access. No URL or token is retained in the database. Explicit changes and removals are remembered per field. Accounts predating the migration have no deletion history, so an empty field is eligible at the next external sign-in.
+
 The common service is present. Google (#74) and GitHub (#75) have adapters that are **off by default**. X is handled separately in #76. Until each provider is approved, keep `EXTERNAL_GOOGLE_ENABLED`, `EXTERNAL_GITHUB_ENABLED` and `EXTERNAL_X_ENABLED` false. Enabling one without a corresponding trusted adapter and valid `PUBLIC_ORIGIN` fails startup. Issues #74–76 supply server-side metadata, OAuth client authentication and scopes. OAuth-only adapters must resolve the stable subject and any trustworthy verified address from the provider with a bounded profile request. GitHub repository permissions are separate.
 
 Evidence, blockers, X costs, metrics, gradual activation and rollback for each provider are in [docs/acceso-externo.md](../docs/acceso-externo.md) (#77). `providers.flow.test.js` runs the three adapters together in memory. `providers.integration.test.js` repeats the account lifecycle over HTTP with `API_TEST_DATABASE_URL`, and needs the migrated disposable database and administrator password used in CI. Both use the doubles in `test-support/external-providers.js`.
@@ -208,7 +210,7 @@ Evidence, blockers, X costs, metrics, gradual activation and rollback for each p
 
 ### Google adapter (#74)
 
-`external-identities/google.js` holds fixed Google endpoints and requests only `openid email`. It asks for no Drive, Gmail, profile or offline access, and Sugar stores no Google tokens.
+`external-identities/google.js` holds fixed Google endpoints and requests `openid email profile`. It asks for no Drive, Gmail or offline access, and Sugar stores no Google tokens.
 
 | Setting | Value |
 | --- | --- |
@@ -221,7 +223,7 @@ With Google enabled, a missing or malformed value stops startup with `SECRET_CON
 Google Cloud setup, by the owner:
 
 1. Create separate projects for development and production, so clients, secrets and consent screens are never shared.
-2. On the consent screen, choose external users and add only `openid` and `.../auth/userinfo.email`. Provide the app name, support address, home page and privacy notice. Keep development in testing mode with named test users. Publish production only after approval.
+2. On the consent screen, choose external users and add `openid`, `.../auth/userinfo.email` and `.../auth/userinfo.profile`. Provide the app name, support address, home page and privacy notice. Keep development in testing mode with named test users. Publish production only after approval.
 3. Create an OAuth client of type "Web application" in each project and register the exact redirect address. No JavaScript origins are needed.
 
 | Environment | `PUBLIC_ORIGIN` | Authorized redirect URI |

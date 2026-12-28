@@ -62,7 +62,7 @@ export function createExternalService({ providers, registration, identities, log
     catch { invalid() } // Never log upstream bodies, codes, tokens or claims.
     const subject = result?.subject
     if (typeof subject !== 'string' || !subject || /[\s\0]/.test(subject) || Buffer.byteLength(subject) > 255 || flow.expires <= clock()) invalid()
-    return { identity: { provider, subject }, verifiedEmail: result.verifiedEmail, expires: flow.expires }
+    return { identity: { provider, subject, ...(result.defaults && { defaults: result.defaults }) }, verifiedEmail: result.verifiedEmail, expires: flow.expires }
   }
   const allowRegistration = () => { if (!registration.enabled) error(403, 'externalRegistrationClosed') }
   return {

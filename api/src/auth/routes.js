@@ -8,8 +8,11 @@ export function sendLogin(req, res, result, sessionSecure) {
   res.json(result.user)
 }
 
-export function registerAuthRoutes(app, { auth, sessionSecure, loginGate, mfaGate }) {
-  const complete = (req, res, result) => sendLogin(req, res, result, sessionSecure)
+export function registerAuthRoutes(app, { auth, profiles, sessionSecure, loginGate, mfaGate }) {
+  const complete = async (req, res, result) => {
+    if (result.user && req.path.startsWith('/api/login/mfa')) await profiles?.afterMfa(result, req.body.challenge)
+    sendLogin(req, res, result, sessionSecure)
+  }
   app.post('/api/login/mfa/recover', noStore, mfaGate, asyncRoute(async (req, res) => complete(req, res, await auth.recoverMfa(req.body))))
   app.post('/api/login/mfa', noStore, mfaGate, asyncRoute(async (req, res) => complete(req, res, await auth.completeMfa(req.body))))
   app.post('/api/login', noStore, loginGate, asyncRoute(async (req, res) => {

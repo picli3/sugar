@@ -8,7 +8,7 @@ import { externalNames, type ExternalProvider } from './externalAccess'
 import { messages } from './i18n'
 
 const props = defineProps<{ language: 'es' | 'en'; callback?: LinkReturn | null }>()
-const emit = defineEmits<{ consumed: []; changed: []; password: [available: boolean] }>()
+const emit = defineEmits<{ linked: []; consumed: []; changed: []; password: [available: boolean] }>()
 const t = (key: string, provider?: ExternalProvider | null) => ((messages[props.language] as Record<string, string>)[key] || key).replace('{provider}', provider ? externalNames[provider] : '')
 type Action = { kind: 'link' | 'unlink'; provider: ExternalProvider } | { kind: 'password'; provider: null }
 const status = ref<AccessStatus>(), action = ref<Action>(), busy = ref(false), failure = ref(''), notice = ref('')
@@ -69,7 +69,7 @@ onMounted(() => run(async () => {
   emit('consumed')
   let failed: unknown
   if (callback) {
-    try { await finishLink(callback) } catch (error) { failed = error }
+    try { await finishLink(callback); emit('linked') } catch (error) { failed = error }
   }
   await refresh()
   if (failed) throw failed
@@ -87,6 +87,7 @@ onUnmounted(() => { active = false; clear() })
     <form v-if="action && status" ref="form" @submit.prevent="submit">
       <fieldset :disabled="busy" class="form-stack">
         <legend>{{ t(action.kind === 'link' ? 'accessLinkTitle' : action.kind === 'unlink' ? 'accessUnlinkTitle' : 'accessAddPassword', action.provider) }}</legend>
+        <p v-if="action.kind === 'link' && action.provider !== 'x'" class="hint">{{ t('providerProfileHint') }}</p>
         <p v-if="action.kind === 'unlink'" class="hint">{{ t(action.provider === 'github' ? 'accessUnlinkGithub' : 'accessUnlinkHint') }}</p>
         <p v-if="!status.password && !status.recent" class="hint">{{ t('accessRecentRequired') }}</p>
         <TextField v-if="status.password" v-model="password" :label="t('currentPassword')" type="password" autocomplete="current-password" maxlength="1024" required />

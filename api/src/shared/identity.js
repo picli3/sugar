@@ -28,6 +28,8 @@ export function displayName(value) {
 
 export async function initProfileDb(q) {
   await q('ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name text')
+  await q(`ALTER TABLE users ADD COLUMN IF NOT EXISTS profile_name_set boolean NOT NULL DEFAULT false,
+    ADD COLUMN IF NOT EXISTS profile_photo_set boolean NOT NULL DEFAULT false`)
   await q(`DO $$ BEGIN
     IF NOT EXISTS(SELECT 1 FROM pg_constraint WHERE conname='users_display_name_bounds' AND conrelid='users'::regclass) THEN
       ALTER TABLE users ADD CONSTRAINT users_display_name_bounds CHECK(display_name IS NULL OR (char_length(display_name) BETWEEN 1 AND ${displayNameLimit} AND display_name=btrim(display_name)));

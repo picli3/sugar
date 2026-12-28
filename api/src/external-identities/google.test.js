@@ -26,9 +26,9 @@ test('enabling Google requires its own valid client and never echoes the values'
   }
 })
 
-test('the adapter only asks for identification and uses fixed Google endpoints', () => {
+test('the adapter requests identity and profile using fixed Google endpoints', () => {
   const { server, client, scopes } = googleAdapter(env)
-  assert.deepEqual(scopes, ['openid', 'email'])
+  assert.deepEqual(scopes, ['openid', 'email', 'profile'])
   assert.equal(client.client_id, env.GOOGLE_CLIENT_ID)
   assert.equal(server.issuer, 'https://accounts.google.com')
   for (const url of [server.authorization_endpoint, server.token_endpoint, server.jwks_uri]) {

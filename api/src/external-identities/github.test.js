@@ -51,10 +51,10 @@ test('sign-in and repositories have separate clients, callbacks and switches', a
   assert.ok(githubAdapter({ ...both, GITHUB_CONNECT_ENABLED: 'false', GITHUB_CLIENT_ID: '', GITHUB_CLIENT_SECRET: '' }))
 })
 
-test('the identity is the numeric id and nothing else in the profile is trusted', async () => {
+test('the numeric id identifies the account and login is only a display default', async () => {
   const seen = [], reply = { value: { id: 1001, login: 'one', type: 'User', email: 'one@example.invalid' }, status: 200 }
   const { profile } = githubAdapter(env, async (url, options) => { seen.push([url, options]); return Response.json(reply.value, { status: reply.status }) })
-  assert.deepEqual(await profile('synthetic-token'), { subject: '1001' })
+  assert.deepEqual(await profile('synthetic-token'), { subject: '1001', defaults: { name: 'one', picture: null } })
   const [url, options] = seen[0]
   assert.equal(url, 'https://api.github.com/user')
   assert.equal(options.headers.Authorization, 'Bearer synthetic-token')
