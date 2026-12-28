@@ -67,6 +67,9 @@ import { registerTrashRoutes } from './trash/routes.js'
 import { createAccountExport } from './account/export.js'
 import { registerAccountExportRoutes, registerAccountClosureRoutes } from './account/routes.js'
 import { createAccountClosure } from './account/closure.js'
+import { createPresenceRepository } from './presence/repository.js'
+import { createPresenceService } from './presence/service.js'
+import { registerPresence } from './presence/routes.js'
 
 import { registerAccessRoutes, registerExternalRoutes } from './external-identities/routes.js'
 import { createAccessRepository } from './external-identities/access-repository.js'
@@ -182,6 +185,7 @@ export function createApp({ q, transaction, secret, externalEnv = process.env, e
     next()
   })
   registerProjectRoutes(app, projects, preview)
+  registerPresence(app, createPresenceService({ presence: createPresenceRepository(q), access: projectRepository.access }))
   registerSyncRoutes(app, sync)
   const auditStore = createAuditStore({ q })
   app.get('/api/audit', noStore, asyncRoute(async (req, res) => res.json(await auditStore.list(req.user, req.query))))

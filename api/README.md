@@ -70,6 +70,15 @@ Las cookies conservan `HttpOnly`, `SameSite=Strict`, siete días y `Secure` en p
 
 **Liberación:** los JWT antiguos sin identidad `sid` se rechazan: al desplegar esta entrega, todas las cuentas deberán iniciar sesión de nuevo. No se modifican contraseñas ni datos de proyectos. Las sesiones posteriores sobreviven reinicios mientras se conserven PostgreSQL y la clave de firma. La retención/poda de registros revocados o vencidos se tratará con las cuotas de #20.
 
+### Presencia y equipo del proyecto (#93)
+
+`src/presence/` sabe si una persona tiene Sugar abierto, en cualquier pantalla. `session_presence` guarda un único instante por sesión, que cada señal sobrescribe. No hay historial ni se registra la pantalla o el proyecto visitado. Los instantes de más de un día se eliminan. Ejecutar la migración antes de actualizar la API.
+
+- `POST /api/presence` renueva la sesión de la cookie con la hora del servidor e ignora el cuerpo. La web lo envía cada 30 segundos y al recuperar la conexión o volver a la pestaña. Varias pestañas de la misma sesión producen como mucho una escritura cada 10 segundos.
+- Una persona está conectada si alguna de sus sesiones válidas envió una señal hace menos de 120 segundos. Las sesiones revocadas, vencidas o que ya no superan el segundo factor dejan de contar en el acto. Cerrar la última pestaña apaga el estado al cumplirse ese margen. Un navegador que limita las pestañas en segundo plano a un temporizador por minuto conserva el estado aunque pierda una señal. Si suspende la aplicación, el estado se apaga hasta que vuelva.
+- `GET /api/projects/:id/team` devuelve `{items,more}` con `id`, `name` (nombre público o nulo), `avatar`, `role` (`owner`, `editor` o `reader`) y `online`. `GET /api/projects/:id/team/status` devuelve las mismas personas solo con `id`, `role` y `online`, para consultarlo periódicamente. Se listan hasta 200 personas activas, con el propietario primero, y las 40 primeras incluyen foto. `more` indica que hay más.
+- Pueden consultarlo el propietario, los colaboradores y Admin. Una visita a un proyecto público, con o sin sesión, no puede. La lista administrativa con correos sigue en `/members`.
+
 ## Límites de acceso y proxies
 
 `security/limits.js` aplica controles en memoria **por proceso de API**, sin consultas extra a PostgreSQL ni esperas activas. No es un contador distribuido: antes de añadir réplicas debe existir un límite compartido en el proxy o almacén central. Reiniciar el proceso reinicia contadores. Las pruebas de ráfagas usan presupuestos explícitos pequeños; las APIs desechables de CI elevan límites de fixtures para no interferir entre suites paralelas.
