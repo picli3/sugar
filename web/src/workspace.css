@@ -131,6 +131,11 @@
   .board-header .sugar-project-toolbar .header-actions { gap: 2px; }
   .board-header .sugar-project-toolbar .header-actions button.primary { padding: 0 8px; }
 }
+/* The bell takes one button of width on phones. AI stays one tap away as the first Tools tab,
+   which leaves room for the project name without a taller header. */
+@media (max-width: 480px) {
+  .board-header .header-actions button.ai-trigger { display: none; }
+}
 .editor-main .editor-layout:not(.palette-hidden) .palette { display: block; height: auto; }
 .editor-main .palette .section-heading { display: flex; }
 .editor-main .palette .hint { display: block; }
