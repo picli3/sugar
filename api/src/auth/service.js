@@ -30,7 +30,7 @@ export function createAuthService({ users, sessions, secret, runCredential = tas
         const user = await users.findActiveByEmail(email)
         // Unknown/deactivated accounts perform the same bcrypt cost as a known account.
         const valid = await comparePassword(password, user?.password_hash || '$2a$12$Vj2QXOkjV9Siq9BW9.qboOQn215x4ge6Y/iDAOkGjQGI6ilzj3hli')
-        if (!user || !valid) error(401, 'Credenciales inválidas')
+        if (!user?.password_hash || !valid) error(401, 'Credenciales inválidas')
         const challenge = await mfaChallenges?.issue(user.id, user.password_hash)
         if (challenge) return { mfaRequired: true, ...challenge }
         const sid = crypto.randomUUID(), expiresAt = new Date(Date.now() + sessionLifetime * 1000)

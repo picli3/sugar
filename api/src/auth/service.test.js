@@ -34,3 +34,14 @@ test('credentials changing between password verification and session creation pr
   const service = createAuthService({ users: { findActiveByEmail: async () => ({ ...user, password_hash: bcrypt.hashSync('unit-password', 4) }) }, sessions: { create: async () => false }, secret })
   await assert.rejects(service.login({ email: user.email, password: 'unit-password' }), { status: 401 })
 })
+
+test('a successful dummy comparison cannot log in an account without a password', async () => {
+  let comparisons = 0
+  const service = createAuthService({
+    users: { findActiveByEmail: async () => ({ ...user, password_hash: null }) },
+    comparePassword: async (_, hash) => { comparisons++; assert.equal(bcrypt.getRounds(hash), 12); return true },
+    mfaChallenges: { issue: () => assert.fail('unexpected challenge') },
+  })
+  await assert.rejects(service.login({ email: user.email, password: 'any' }), { status: 401 })
+  assert.equal(comparisons, 1)
+})

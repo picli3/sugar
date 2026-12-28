@@ -20,6 +20,7 @@ export async function provisionRuntime(transaction, password) {
     await q(`GRANT CONNECT ON DATABASE ${database} TO sugar_runtime`)
     await q(`GRANT USAGE ON SCHEMA ${schema} TO sugar_runtime`)
     await q(`GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA ${schema} TO sugar_runtime`)
+    await q(`REVOKE UPDATE,DELETE ON ${schema}.external_identities FROM sugar_runtime`)
     await q(`GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA ${schema} TO sugar_runtime`)
     await q(`ALTER DEFAULT PRIVILEGES IN SCHEMA ${schema} GRANT SELECT,INSERT,UPDATE,DELETE ON TABLES TO sugar_runtime`)
     await q(`ALTER DEFAULT PRIVILEGES IN SCHEMA ${schema} GRANT USAGE,SELECT ON SEQUENCES TO sugar_runtime`)

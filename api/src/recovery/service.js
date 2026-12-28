@@ -55,7 +55,7 @@ export function createRecoveryService({ repository, config, mail, runCredential 
       const email = registrationEmail({ email: input.email }).email, currentPassword = password(input.currentPassword)
       const current = await runCredential(async () => {
         const account = await repository.user(user.id)
-        if (!account || !(await bcrypt.compare(currentPassword, account.password_hash))) error(400, 'Contraseña actual incorrecta / Incorrect current password')
+        if (!account?.password_hash || !(await bcrypt.compare(currentPassword, account.password_hash))) error(400, 'Contraseña actual incorrecta / Incorrect current password')
         return account
       })
       return deliver(async () => {
@@ -78,7 +78,7 @@ export function createRecoveryService({ repository, config, mail, runCredential 
       try {
         result = await runCredential(async () => {
           const user = await repository.user(action.user_id)
-          if (!user || user.auth_version !== action.auth_version || !(await bcrypt.compare(currentPassword, user.password_hash))) invalid()
+          if (!user?.password_hash || user.auth_version !== action.auth_version || !(await bcrypt.compare(currentPassword, user.password_hash))) invalid()
           return repository.confirmEmail(hash, user.password_hash)
         })
       } catch (e) { if (e.code !== '23505') throw e; await repository.discard(hash); invalid() }

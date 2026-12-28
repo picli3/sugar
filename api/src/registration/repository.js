@@ -15,6 +15,15 @@ export async function registrationSchemaReady(q) {
   return (await q({ text: "SELECT value FROM settings WHERE key='registration_schema_version'", query_timeout: 1000 })).rows[0]?.value === 1
 }
 
+export async function insertVerifiedAccount(tx, id, { email, language }, hash, choices) {
+  // Never reactivate an account, replace credentials, or grant global privileges.
+  const created = (await tx(`INSERT INTO users(id,email,password_hash,role,language,email_verified_at)
+    SELECT $1,$2,$3,'dev',$4,now() WHERE NOT EXISTS(SELECT 1 FROM users WHERE lower(email)=$2)
+    ON CONFLICT(email) DO NOTHING RETURNING id`, [id, email, hash, language])).rows[0]?.id || null
+  if (created && choices) await tx("INSERT INTO news_preferences(user_id,choices,source) VALUES($1,$2,'registration')", [id, choices])
+  return created
+}
+
 export function createRegistrationRepository(q, transaction) {
   return {
     async reserve(email, tokenHash, language) {
@@ -36,12 +45,7 @@ export function createRegistrationRepository(q, transaction) {
       return transaction(async tx => {
         const pending = (await tx('DELETE FROM pending_registrations WHERE token_hash=$1 AND expires_at>now() RETURNING email,language', [tokenHash])).rows[0]
         if (!pending) return null
-        // Never reactivate an account, replace credentials, or grant global privileges.
-        const created = (await tx(`INSERT INTO users(id,email,password_hash,role,language,email_verified_at)
-          SELECT $1,$2,$3,'dev',$4,now() WHERE NOT EXISTS(SELECT 1 FROM users WHERE lower(email)=$2)
-          ON CONFLICT(email) DO NOTHING RETURNING id`, [id, pending.email, hash, pending.language])).rows[0]?.id || null
-        if (created && choices) await tx("INSERT INTO news_preferences(user_id,choices,source) VALUES($1,$2,'registration')", [id, choices])
-        return created
+        return insertVerifiedAccount(tx, id, pending, hash, choices)
       })
     },
   }
