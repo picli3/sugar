@@ -8,7 +8,8 @@ import type { Diagram } from './types'
 // field: both sides changed a value. delete: one side removed what the other changed. add: both sides
 // added the same ID with different content. reference: one side removed what the other now uses.
 // order: both sides reordered a list. electrical: a voltage problem that neither side had on its own.
-export type ConflictKind = 'field' | 'delete' | 'add' | 'reference' | 'order' | 'electrical'
+// port: a connection that the ports of the result don't allow (only reported while resolving, #101).
+export type ConflictKind = 'field' | 'delete' | 'add' | 'reference' | 'order' | 'electrical' | 'port'
 export type MergeConflict = {
   kind: ConflictKind
   // IDs and property names, for example ['nodes', nodeId, 'block', 'ports', portId, 'voltage'].
@@ -25,6 +26,10 @@ export type MergeConflict = {
 // With conflicts, the document is only a proposal: it keeps the server value (or the surviving one) of
 // each conflict, so it never loses data, but it must not be applied or saved without a decision.
 export type MergeResult = { document: Diagram; conflicts: MergeConflict[] }
+export type Side = 'local' | 'remote'
+export type Collision = Omit<MergeConflict, 'label'>
+// The decision for a conflict, or undefined while it is pending (#101).
+export type Choose = (conflict: Collision) => Side | undefined
 
 type Fields = Record<string, unknown>
 type Item = Fields & { id: string }
@@ -35,7 +40,7 @@ type Shape = {
   groups?: string[][]
   keys?: Record<string, Shape>
 }
-type Context = { conflicts: Omit<MergeConflict, 'label'>[]; needed: Map<string, string[][]> }
+type Context = { conflicts: Collision[]; needed: Map<string, string[][]>; choose?: Choose }
 
 const atomic: Shape = { atomic: true }
 const port: Shape = {
@@ -58,7 +63,7 @@ const project: Shape = { keys: { nodes: { list: node }, edges: { list: edge } } 
 const absent = Symbol('absent')
 const isMap = (value: unknown): value is Fields => !!value && typeof value === 'object' && !Array.isArray(value)
 const read = (value: Fields, key: string): unknown => Object.hasOwn(value, key) ? value[key] : absent
-const pathKey = (path: string[]) => JSON.stringify(path)
+export const pathKey = (path: string[]) => JSON.stringify(path)
 
 // Order matters in lists and not in the properties of a map.
 export function sameContent(a: unknown, b: unknown): boolean {
@@ -69,21 +74,25 @@ export function sameContent(a: unknown, b: unknown): boolean {
   return keys.length === Object.keys(b).length && keys.every(key => Object.hasOwn(b, key) && sameContent(a[key], b[key]))
 }
 
-function report(context: Context, kind: ConflictKind, path: string[], values: { base: unknown; local: unknown; remote: unknown }, extra: Partial<MergeConflict> = {}) {
+function report(context: Context, kind: ConflictKind, path: string[], values: { base: unknown; local: unknown; remote: unknown }, extra: Partial<Collision> = {}): Side | undefined {
   const present = Object.fromEntries(Object.entries(values).filter(([, value]) => value !== absent))
-  context.conflicts.push({ kind, path, ...present, ...extra })
+  const conflict: Collision = { kind, path, ...present, ...extra }
+  context.conflicts.push(conflict)
+  return context.choose?.(conflict)
 }
 
-function decide(context: Context, base: unknown, local: unknown, remote: unknown, path: string[]): unknown {
+function decide(context: Context, base: unknown, local: unknown, remote: unknown, path: string[], fields?: string[]): unknown {
   if (sameContent(local, remote) || sameContent(base, local)) return remote
   if (sameContent(base, remote)) return local
-  report(context, base !== absent && (local === absent || remote === absent) ? 'delete' : 'field', path, { base, local, remote })
+  const side = report(context, base !== absent && (local === absent || remote === absent) ? 'delete' : 'field', path,
+    { base, local, remote }, fields ? { fields } : {})
+  if (side) return side === 'local' ? local : remote
   return remote === absent ? local : remote
 }
 
 // Shared entries follow the side that reordered them. Entries of only one side stay after the shared
 // entry that precedes them there; two runs at the same place are sorted by ID to stay deterministic.
-function mergeOrder(base: string[], local: string[], remote: string[], kept: { has: (id: string) => boolean }) {
+function mergeOrder(base: string[], local: string[], remote: string[], kept: { has: (id: string) => boolean }, prefer?: Side) {
   const inLocal = new Set(local), inRemote = new Set(remote), inBase = new Set(base)
   const shared = (ids: string[]) => ids.filter(id => kept.has(id) && inLocal.has(id) && inRemote.has(id))
   const before = shared(base), ours = shared(local), theirs = shared(remote)
@@ -92,7 +101,8 @@ function mergeOrder(base: string[], local: string[], remote: string[], kept: { h
     const moved = (ids: string[]) => !sameContent(ids.filter(id => inBase.has(id)), before)
     const movedHere = moved(ours), movedThere = moved(theirs)
     clash = movedHere === movedThere
-    if (clash ? JSON.stringify(ours) < JSON.stringify(theirs) : movedHere) spine = ours
+    const first = prefer ? prefer === 'local' : JSON.stringify(ours) < JSON.stringify(theirs)
+    if (clash ? first : movedHere) spine = ours
   }
   const anchors = new Set(spine), runs = new Map<string | null, string[][]>()
   for (const ids of [local, remote]) {
@@ -124,9 +134,7 @@ function mergeMap(context: Context, base: Fields, local: Fields, remote: Fields,
         const found = group.filter(name => Object.hasOwn(side, name)).map(name => [name, side[name]])
         return found.length ? Object.fromEntries(found) : absent
       }
-      const reported = context.conflicts.length
-      const value = decide(context, pick(base), pick(local), pick(remote), path)
-      if (context.conflicts.length > reported) context.conflicts[reported].fields = group
+      const value = decide(context, pick(base), pick(local), pick(remote), path, group)
       if (isMap(value)) for (const [name, entry] of Object.entries(value)) merged.set(name, entry)
       continue
     }
@@ -150,21 +158,25 @@ function mergeItems(context: Context, base: Item[], local: Item[], remote: Item[
       const trial: Context = { conflicts: [], needed: context.needed }
       const both = shape === edge ? mergeMap(trial, {}, mine, other, shape, itemPath) as Item : other
       const compatible = shape === edge ? !trial.conflicts.length : sameContent(mine, other)
-      if (!compatible) report(context, 'add', itemPath, { base: absent, local: mine, remote: other })
-      merged.set(id, compatible ? both : other)
+      const side = compatible ? undefined : report(context, 'add', itemPath, { base: absent, local: mine, remote: other })
+      merged.set(id, compatible ? both : side === 'local' ? mine : other)
       continue
     }
     const left = (mine || other)!
     if (old) {
       const usedBy = context.needed.get(pathKey(itemPath)), changed = !sameContent(old, left)
       if (!changed && !usedBy) continue
-      report(context, changed ? 'delete' : 'reference', itemPath, { base: old, local: mine ?? absent, remote: other ?? absent }, usedBy ? { usedBy } : {})
+      const side = report(context, changed ? 'delete' : 'reference', itemPath, { base: old, local: mine ?? absent, remote: other ?? absent }, usedBy ? { usedBy } : {})
+      if (side === (mine ? 'remote' : 'local')) continue
     }
     merged.set(id, left)
   }
   const ids = (items: Item[]) => items.map(item => item.id)
-  const result = mergeOrder(ids(base), ids(local), ids(remote), merged)
-  if (result.clash) report(context, 'order', path, { base: result.before, local: result.ours, remote: result.theirs })
+  let result = mergeOrder(ids(base), ids(local), ids(remote), merged)
+  if (result.clash) {
+    const side = report(context, 'order', path, { base: result.before, local: result.ours, remote: result.theirs })
+    if (side) result = mergeOrder(ids(base), ids(local), ids(remote), merged, side)
+  }
   return result.order.map(id => merged.get(id)!)
 }
 
@@ -188,8 +200,9 @@ function mergeValue(context: Context, base: unknown, local: unknown, remote: unk
   return decide(context, base, local, remote, path)
 }
 
-const portPath = (nodeId: string, portId: string) => ['nodes', nodeId, 'block', 'ports', portId]
-function* missingReferences(doc: Diagram): Generator<[string[], string[]]> {
+export const portPath = (nodeId: string, portId: string) => ['nodes', nodeId, 'block', 'ports', portId]
+// Pairs of [missing block or port, connection or port that needs it].
+export function* missingReferences(doc: Diagram): Generator<[string[], string[]]> {
   const ports = new Map(doc.nodes.map(item => [item.id, new Set(item.block.ports.map(entry => entry.id))]))
   for (const item of doc.edges) for (const [nodeId, portId] of [[item.source, item.sourcePort], [item.target, item.targetPort]]) {
     if (!ports.has(nodeId)) yield [['nodes', nodeId], ['edges', item.id]]
@@ -251,18 +264,18 @@ function withoutAuthors(doc: Diagram): [Diagram, Map<string, string | undefined>
 
 // Each side can be valid on its own and still break a wire together, for example a new 3.3 V connection
 // and a supply changed to 5 V. Problems a side already had were accepted there and stay as they are.
-function electricalConflicts(document: Diagram, local: Diagram, remote: Diagram): Omit<MergeConflict, 'label'>[] {
-  const problems = (doc: Diagram) => new Map([...resolveVoltages(doc).edges]
-    .filter(([, { status, nominal }]) => !['resolved', 'unknown'].includes(status) && (status !== 'unverified' || nominal === 'mismatch'))
-    .map(([id, { status }]) => [id, status as string]))
-  const found = problems(document)
+const electricalProblems = (doc: Diagram) => new Map([...resolveVoltages(doc).edges]
+  .filter(([, { status, nominal }]) => !['resolved', 'unknown'].includes(status) && (status !== 'unverified' || nominal === 'mismatch'))
+  .map(([id, { status }]) => [id, status as string]))
+export function electricalConflicts(document: Diagram, local: Diagram, remote: Diagram): Collision[] {
+  const found = electricalProblems(document)
   if (!found.size) return []
-  const ours = problems(local), theirs = problems(remote)
+  const ours = electricalProblems(local), theirs = electricalProblems(remote)
   return [...found].filter(([id, status]) => ours.get(id) !== status && theirs.get(id) !== status)
     .map(([id, status]) => ({ kind: 'electrical', path: ['edges', id], status }))
 }
 
-function labelOf(path: string[], docs: Diagram[]): string {
+export function labelOf(path: string[], docs: Diagram[]): string {
   const find = (id: string) => docs.flatMap(doc => doc.nodes.filter(item => item.id === id))
   const nodeName = (id: string) => find(id)[0]?.block.name || id
   if (path[0] === 'nodes' && path[1]) {
@@ -274,19 +287,29 @@ function labelOf(path: string[], docs: Diagram[]): string {
   return wire ? nodeName(wire.source) + ' → ' + nodeName(wire.target) : ''
 }
 
-export function mergeDiagrams(base: Diagram, local: Diagram, remote: Diagram): MergeResult {
+export type Aligned = { base: Diagram; local: Diagram; remote: Diagram; sign: (document: Diagram) => Diagram }
+// The three documents ready to compare. `sign` returns a copy of the result with its text authors.
+export function alignDiagrams(base: Diagram, local: Diagram, remote: Diagram): Aligned {
   const [before] = withoutAuthors(base)
   const [mine, claimed] = withoutAuthors(local), [other, verified] = withoutAuthors(remote)
   let [ours, theirs] = alignGroups(before, mine, other)
   ;[ours, theirs] = alignConnections(before, ours, theirs)
+  const sign = (document: Diagram): Diagram => structuredClone({ ...document, nodes: document.nodes.map(item => {
+    if (item.annotation?.kind !== 'text') return item
+    const author = verified.has(item.id) ? verified.get(item.id) : claimed.get(item.id)
+    return author === undefined ? item : { ...item, annotation: { ...item.annotation, author } }
+  }) })
+  return { base: before, local: ours, remote: theirs, sign }
+}
 
+export function mergeAligned({ base, local, remote }: Aligned, choose?: Choose): { document: Diagram; conflicts: Collision[] } {
   // A deleted block or port that the result still uses must be kept and decided. Each pass can only
   // discover elements that exist on one side, so this ends when nothing new is missing.
   const needed: Context['needed'] = new Map()
   let context: Context, document: Diagram
   for (;;) {
-    context = { conflicts: [], needed }
-    document = mergeMap(context, before as unknown as Fields, ours as unknown as Fields, theirs as unknown as Fields, project, []) as unknown as Diagram
+    context = { conflicts: [], needed, choose }
+    document = mergeMap(context, base as unknown as Fields, local as unknown as Fields, remote as unknown as Fields, project, []) as unknown as Diagram
     const missing = new Map<string, string[][]>()
     for (const [path, user] of missingReferences(document)) {
       const key = pathKey(path)
@@ -296,14 +319,15 @@ export function mergeDiagrams(base: Diagram, local: Diagram, remote: Diagram): M
     for (const [key, users] of missing) needed.set(key, users)
   }
 
-  const found = context.conflicts.length ? context.conflicts : electricalConflicts(document, ours, theirs)
-  const docs = [before, theirs, ours]
-  document = structuredClone({ ...document, nodes: document.nodes.map(item => {
-    if (item.annotation?.kind !== 'text') return item
-    const author = verified.has(item.id) ? verified.get(item.id) : claimed.get(item.id)
-    return author === undefined ? item : { ...item, annotation: { ...item.annotation, author } }
-  }) })
-  return { document, conflicts: found.map(conflict => ({ ...conflict, label: labelOf(conflict.path, docs) })) }
+  return { document, conflicts: context.conflicts }
+}
+
+export function mergeDiagrams(base: Diagram, local: Diagram, remote: Diagram): MergeResult {
+  const sides = alignDiagrams(base, local, remote)
+  const { document, conflicts } = mergeAligned(sides)
+  const found = conflicts.length ? conflicts : electricalConflicts(document, sides.local, sides.remote)
+  const docs = [sides.base, sides.remote, sides.local]
+  return { document: sides.sign(document), conflicts: found.map(conflict => ({ ...conflict, label: labelOf(conflict.path, docs) })) }
 }
 
 // Reads what the merge needs to be able to trust. Everything else is validated by the server.

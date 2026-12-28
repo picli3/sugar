@@ -178,6 +178,8 @@ test('messages exist in both languages and name what collided', async () => {
   const shown = await render('DraftNotices.vue', props)
   assert.match(shown, /No se pudieron combinar los cambios/); assert.match(shown, /revisión 11/)
   assert.match(shown, /Y 2 más/); assert.match(shown, /Seguir editando/); assert.match(shown, /Descargar mi versión/)
+  assert.match(shown, /<button class="primary"[^>]*>Resolver diferencias/)
+  assert.doesNotMatch(await render('DraftNotices.vue', { ...props, conflict: { revision: 11, reason: 'base' } }), /Resolver diferencias/)
   const rules = await render('DraftNotices.vue', { ...props, language: 'en', conflict: { revision: 11, reason: 'rules', message: '<b>límite</b>' } })
   assert.match(rules, /breaks the project rules/); assert.match(rules, /&lt;b&gt;límite/)
 })

@@ -4,6 +4,7 @@ import { messages } from './i18n'
 import type { Draft } from './drafts'
 import type { MergeConflict } from './diagramMerge'
 import { conflictText, mergeLabels, mergeText, type ConflictReason } from './revisionMerge'
+import { resolutionLabels } from './resolutionText'
 import HelpLink from './HelpLink.vue'
 
 // Recovery and conflict decisions are always explicit (#27). Only changes that don't collide are
@@ -12,7 +13,9 @@ type Conflict = { revision: number; optional?: boolean; reason?: ConflictReason;
 const props = defineProps<{ language: 'es' | 'en'; draft: Draft | null; revision: number; conflict: Conflict | null; busy: boolean; unapplied?: boolean }>()
 const shownConflicts = 5
 const collisions = computed(() => props.conflict?.conflicts || [])
-const emit = defineEmits<{ recover: []; discard: []; keepMine: []; loadServer: []; downloadMine: []; cancel: [] }>()
+// These still have three documents to compare, so each difference can be decided (#101).
+const resolvable = computed(() => ['conflicts', 'rules', 'race'].includes(props.conflict?.reason || ''))
+const emit = defineEmits<{ resolve: []; recover: []; discard: []; keepMine: []; loadServer: []; downloadMine: []; cancel: [] }>()
 const t = (key: string, values: Record<string, string | number> = {}) => Object.entries(values).reduce((text, [name, value]) => text.replace(`{${name}}`, String(value)), (messages[props.language] as Record<string, string>)[key] || key)
 const when = computed(() => props.draft ? new Date(props.draft.savedAt).toLocaleString(props.language, { dateStyle: 'medium', timeStyle: 'short' }) : '')
 </script>
@@ -29,7 +32,8 @@ const when = computed(() => props.draft ? new Date(props.draft.savedAt).toLocale
     <p class="conflict-warning">{{ t('conflictWarning') }}</p>
     <p v-if="unapplied" class="hint">{{ t('unappliedYaml') }}</p>
     <div class="draft-actions">
-      <button class="primary" type="button" :disabled="busy || unapplied" @click="emit('keepMine')">{{ t('conflictKeepMine') }}</button>
+      <button v-if="resolvable" class="primary" type="button" aria-haspopup="dialog" :disabled="busy || unapplied" @click="emit('resolve')">{{ resolutionLabels[language].open }}</button>
+      <button :class="resolvable ? 'secondary' : 'primary'" type="button" :disabled="busy || unapplied" @click="emit('keepMine')">{{ t('conflictKeepMine') }}</button>
       <button class="secondary" type="button" :disabled="busy" @click="emit('downloadMine')">{{ t('conflictDownload') }}</button>
       <button class="text-danger" type="button" :disabled="busy" @click="emit('loadServer')">{{ t('conflictLoadServer') }}</button>
       <button v-if="conflict.optional" class="secondary" type="button" :disabled="busy" @click="emit('cancel')">{{ t('conflictCancel') }}</button>

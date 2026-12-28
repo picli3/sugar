@@ -5,14 +5,14 @@ import YAML from 'yaml'
 import { mergeDiagrams, readDiagram, sameContent, type MergeConflict } from './diagramMerge'
 import type { Diagram } from './types'
 
-type Remote = { revision: number; yaml?: string }
+export type Remote = { revision: number; yaml?: string }
 // conflicts: a decision is needed. base: the base revision is gone. invalid: a document can't be read.
 // rules: the server rejected the combined document. race: others kept saving during every attempt.
 export type ConflictReason = 'conflicts' | 'base' | 'invalid' | 'rules' | 'race'
 export type Rejected = { status: 'conflict'; reason: ConflictReason; revision: number; conflicts: MergeConflict[]; proposal?: Diagram; message?: string }
 export type Combined<T> = { status: 'clean'; remote: T; document: Diagram; yaml: string } | { status: 'same'; remote: T } | Rejected
 
-type Sources<T> = {
+export type Sources<T> = {
   yaml: string
   baseRevision: number
   latest: () => Promise<T>
@@ -22,8 +22,8 @@ type Sources<T> = {
   active: () => boolean
 }
 export const mergeAttempts = 3
-const statusOf = (error: unknown) => (error as { status?: number } | null)?.status
-const rejected = (reason: ConflictReason, revision: number, extra: Partial<Rejected> = {}): Rejected => ({ status: 'conflict', reason, revision, conflicts: [], ...extra })
+export const statusOf = (error: unknown) => (error as { status?: number } | null)?.status
+export const rejected =(reason: ConflictReason, revision: number, extra: Partial<Rejected> = {}): Rejected => ({ status: 'conflict', reason, revision, conflicts: [], ...extra })
 
 async function compare<T extends Remote>({ yaml, baseRevision, revision }: Sources<T>, remote: T): Promise<Combined<T>> {
   let base: string
@@ -126,6 +126,7 @@ export const mergeLabels = {
     reference: '{label}: una versión lo borró y la otra lo está usando',
     order: '{label}: orden distinto en {field}',
     electrical: '{label}: los cambios juntos crean un problema de voltaje',
+    port: '{label}: los cambios juntos crean una conexión que los puertos no admiten',
   },
   en: {
     combined: 'Your changes were combined with version v{remote}. Review them and save.',
@@ -147,6 +148,7 @@ export const mergeLabels = {
     reference: '{label}: deleted in one version and in use in the other',
     order: '{label}: different order of {field}',
     electrical: '{label}: the changes together create a voltage problem',
+    port: '{label}: the changes together create a connection the ports don’t allow',
   },
 }
 const fieldNames: Record<'es' | 'en', Record<string, string>> = {
@@ -156,6 +158,8 @@ const fieldNames: Record<'es' | 'en', Record<string, string>> = {
     properties: 'propiedades', notes: 'notas', urls: 'enlaces', url: 'enlace', design_block_kicad: 'esquema', text: 'texto', width: 'ancho', height: 'alto',
     label: 'etiqueta', protocol: 'protocolo', direction: 'dirección', maxConnections: 'límite de conexiones', voltage: 'voltaje', voltageFrom: 'origen del voltaje',
     voltageRange: 'rango de voltaje', logicVoltage: 'nivel lógico', logicVoltageFrom: 'origen del nivel lógico', electrical: 'datos eléctricos',
+    compatibleWith: 'protocolos compatibles', visibleProperties: 'propiedades visibles', annotation: 'anotación', block: 'bloque',
+    fontSize: 'tamaño del texto', fontWeight: 'grosor del texto', align: 'alineación', italic: 'cursiva', showAuthor: 'firma visible',
     route: 'recorrido', source: 'origen', target: 'destino', sourcePort: 'puerto de origen', targetPort: 'puerto de destino',
     nodes: 'bloques', edges: 'conexiones', ports: 'puertos',
   },
@@ -165,10 +169,14 @@ const fieldNames: Record<'es' | 'en', Record<string, string>> = {
     properties: 'properties', notes: 'notes', urls: 'links', url: 'link', design_block_kicad: 'schematic', text: 'text', width: 'width', height: 'height',
     label: 'label', protocol: 'protocol', direction: 'direction', maxConnections: 'connection limit', voltage: 'voltage', voltageFrom: 'voltage source',
     voltageRange: 'voltage range', logicVoltage: 'logic level', logicVoltageFrom: 'logic level source', electrical: 'electrical data',
+    compatibleWith: 'compatible protocols', visibleProperties: 'visible properties', annotation: 'annotation', block: 'block',
+    fontSize: 'text size', fontWeight: 'text weight', align: 'alignment', italic: 'italic', showAuthor: 'visible signature',
     route: 'route', source: 'source', target: 'target', sourcePort: 'source port', targetPort: 'target port',
     nodes: 'blocks', edges: 'connections', ports: 'ports',
   },
 }
+
+export const fieldName = (name: string, language: 'es' | 'en') => Object.hasOwn(fieldNames[language], name) ? fieldNames[language][name] : name
 
 export function mergeText(key: Exclude<keyof typeof mergeLabels.es, 'project'>, language: 'es' | 'en', values: Record<string, string | number>) {
   return mergeLabels[language][key].replace(/\{(\w+)\}/g, (match, name) => String(values[name] ?? match))
@@ -176,7 +184,7 @@ export function mergeText(key: Exclude<keyof typeof mergeLabels.es, 'project'>, 
 export function conflictText({ kind, path, fields, label }: MergeConflict, language: 'es' | 'en') {
   // Paths that end in an ID describe a whole block, port or connection.
   const whole = path.length === 2 || (path.length === 5 && path[3] === 'ports' && path[2] === 'block')
-  const names = (fields || path.slice(-1)).map(name => Object.hasOwn(fieldNames[language], name) ? fieldNames[language][name] : name)
+  const names = (fields || path.slice(-1)).map(name => fieldName(name, language))
   return mergeText(kind === 'delete' && (fields || !whole) ? 'deleteField' : kind, language,
     { label: label || mergeLabels[language].project, field: names.join(', ') })
 }
