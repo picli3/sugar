@@ -33,7 +33,7 @@ function createProvider({ server, client, clientSecret, scopes, profile, request
       const nonce = oidc ? oauth.generateRandomNonce() : undefined
       const url = new URL(server.authorization_endpoint)
       url.search = new URLSearchParams({ response_type: 'code', client_id: client.client_id,
-        redirect_uri: redirectUri, scope: scopes.join(' '), state, code_challenge_method: 'S256',
+        redirect_uri: redirectUri, ...(scopes.length ? { scope: scopes.join(' ') } : {}), state, code_challenge_method: 'S256',
         code_challenge: await oauth.calculatePKCECodeChallenge(verifier), ...(oidc ? { nonce } : {}) })
       return { url: url.href, state, verifier, nonce }
     },
