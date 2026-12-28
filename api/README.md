@@ -202,6 +202,8 @@ Run `node --test src/external-identities/identities.integration.test.js` with `A
 
 The common service is present. Google (#74) and GitHub (#75) have adapters that are **off by default**. X is handled separately in #76. Until each provider is approved, keep `EXTERNAL_GOOGLE_ENABLED`, `EXTERNAL_GITHUB_ENABLED` and `EXTERNAL_X_ENABLED` false. Enabling one without a corresponding trusted adapter and valid `PUBLIC_ORIGIN` fails startup. Issues #74–76 supply server-side metadata, OAuth client authentication and scopes. OAuth-only adapters must resolve the stable subject and any trustworthy verified address from the provider with a bounded profile request. GitHub repository permissions are separate.
 
+Evidence, blockers, X costs, metrics, gradual activation and rollback for each provider are in [docs/acceso-externo.md](../docs/acceso-externo.md) (#77). `providers.flow.test.js` runs the three adapters together in memory. `providers.integration.test.js` repeats the account lifecycle over HTTP with `API_TEST_DATABASE_URL`, and needs the migrated disposable database and administrator password used in CI. Both use the doubles in `test-support/external-providers.js`.
+
 `oauth4webapi` handles the authorization code exchange with S256 PKCE. OpenID Connect adapters request openid and supply issuer and JWKS metadata. The service checks nonce, issuer, audience and signature before reading claims. The callback is fixed per provider. See [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html) and [OpenID Connect ID token validation](https://openid.net/specs/openid-connect-core-1_0.html#IDTokenValidation).
 
 ### Google adapter (#74)
