@@ -170,6 +170,34 @@ Los fallos inesperados HTTP, GitHub y arranque registran códigos permitidos; no
 
 La etapa 2a de #23 añade eventos JSON de seguridad `sugar.audit.v1` a stdout para accesos y escrituras seleccionados, con UUID de actor/recurso y resultado HTTP. Excluye cuerpos, URLs, emails, tokens e IDs de sesión; desconexiones se registran como intento abortado, no como commit SQL confirmado. La etapa 2b los guarda además en `audit_events` (180 días), con el `X-Request-Id` de cada respuesta para correlacionarlos con los registros de fallos; los Admin los consultan en `GET /api/audit` (Configuración → Registro de seguridad) y cada cuenta recibe los suyos en la exportación. Ver [monitoring](../deploy/monitoring/README.md).
 
+## External login identities (#70)
+
+This migration adds persistence only. No provider, callback, public endpoint or new sign-in option is enabled. The existing GitHub repository integration uses separate grants and credentials.
+
+- `users.id` remains the owner of projects, permissions and preferences. Existing accounts keep their hashes. A null `password_hash` means that local sign-in is unavailable.
+- `external_identities` keys each account by provider and opaque, case-sensitive subject. Use the stable ID from the trusted issuer for each of `google`, `github` and `x`, never a handle or email. Each Sugar user can hold one identity per provider. Store no provider tokens here.
+- Only call `createVerified` after checking registration policy, provider proof and email ownership (#71). Supply all three newsletter choices. The transaction creates a verified dev account, its preferences and its identity together. An existing email returns null without linking. A competing identity insert rolls back with PostgreSQL 23505. Handle it without exposing account details. Binding an existing account requires a separate authenticated flow (#73).
+- `activeUserId` is a lookup, not permission to issue a session. Recheck active status and MFA at session creation. Deactivation and closure retain the binding but deny access and prevent reassignment. Administrative reopening restores access to the same ID within the existing window. A physical deletion cascades to the binding. No automatic purge is introduced.
+
+### Credential inventory
+
+| Operation | Behavior without a local password |
+| --- | --- |
+| Local sign-in, registration and administrative creation | Sign-in performs the dummy comparison and rejects the attempt. Existing registration and admin creation still require a password. |
+| Password change and email change, including confirmation | A missing current hash fails verification. No change is made. |
+| Recovery | When enabled, the existing single-use link to the verified address can set a first password. It revokes sessions and increments the authentication version. MFA remains enrolled. |
+| MFA setup, rotation or removal and GitHub repository authorization | Existing password checks remain mandatory. The external login flow must still challenge enrolled users. |
+| Account export | Requires an authenticated session. The archive excludes password hashes and external identity subjects. |
+| Account closure | Requires current password and email confirmation. Configure a password first. Alternative proof for sensitive actions belongs to #73. |
+
+### Migration and rollback
+
+Run the normal maintenance migration before updating the API. The runtime role can select and insert identities. It cannot update or delete them. Quota accounting includes identities and counts the other user fields even when the hash is null.
+
+Before any external signup, the previous API can run against the additive schema. For an explicit schema downgrade, stop writes, take a backup and run `transaction(rollbackExternalIdentities)` from `src/external-identities/migration.js` using the maintenance transaction from `src/db.js`. Then run the previous version's migration to rebuild quota accounting. The downgrade refuses to discard bindings or restore NOT NULL over passwordless accounts. After adoption keep the schema and fix forward. Never generate replacement passwords.
+
+Run `node --test src/external-identities/identities.integration.test.js` with `API_TEST_DATABASE_URL` pointing to a disposable, migrated PostgreSQL installation. The test creates a separate schema and uses the restricted runtime role for application operations.
+
 ## Registration and application email
 
 Public registration is **off by default** (`REGISTRATION_ENABLED=false`). The owner must approve activation after the public-readiness blockers in #2 pass. Configure a canonical `PUBLIC_ORIGIN` (HTTPS outside loopback) and run the maintenance migration first. Registration has its own capability marker; the additive tables/column retain the compatible base marker so older releases can still roll back with registration disabled.

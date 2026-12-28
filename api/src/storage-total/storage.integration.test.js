@@ -25,6 +25,7 @@ test('total logical quota serializes writers and rolls back over-budget transact
     document_storage_config: 'value jsonb', users: 'email text,password_hash text,role text,display_name text',
     project_members: 'project_id uuid,user_id uuid,role text', user_sessions: 'id uuid,user_id uuid',
     project_favorites: 'project_id uuid,user_id uuid', user_avatars: 'user_id uuid,image text',
+    external_identities: 'user_id uuid,provider text,subject text',
     image_references: 'image_id uuid,resource_kind text,resource_id uuid',
     schematics: 'name text,data bytea', schematic_references: 'schematic_id uuid,resource_kind text,resource_id uuid,current boolean',
     pending_registrations: 'email text,token_hash text,language text',
@@ -117,6 +118,14 @@ test('total logical quota serializes writers and rolls back over-budget transact
   assert.equal(BigInt(withPhoto), BigInt(beforeMember) + 80n)
   assert.equal(withPhoto, (await q(usageSql)).rows[0].config)
   await scoped('DELETE FROM user_avatars WHERE user_id=$1', [actor])
+  assert.equal((await storage.configuration()).usage.config, beforeMember)
+  await scoped("INSERT INTO users VALUES('test',NULL,'dev',NULL)")
+  await scoped("INSERT INTO external_identities VALUES($1,'x','123')", [actor])
+  const external = (await storage.configuration()).usage.config
+  assert.equal(BigInt(external), BigInt(beforeMember) + 47n)
+  assert.equal(external, (await q(usageSql)).rows[0].config)
+  await scoped('DELETE FROM external_identities WHERE user_id=$1', [actor])
+  await scoped("DELETE FROM users WHERE email='test'")
   assert.equal((await storage.configuration()).usage.config, beforeMember)
   // AI reservations are admitted before provider calls; settling an analysis never fails.
   await configure({ userAiBytes: 1_000 })

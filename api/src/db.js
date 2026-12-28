@@ -1,3 +1,4 @@
+import { initExternalIdentities } from './external-identities/migration.js'
 import { initAvatarDb } from './profile/avatar.js'
 import { initLibraryReferences } from './projects/library-references.js'
 import { initNews } from './news/repository.js'
@@ -153,6 +154,7 @@ export async function initDb() {
   await initProfileDb(q)
   await initAvatarDb(q)
   await initAccountClosureDb(q)
+  await transaction(initExternalIdentities)
   await initNews(q)
   await initGithubLinkDb(q)
   await initGithubTargetsDb(q)

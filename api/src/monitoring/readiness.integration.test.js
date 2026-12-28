@@ -37,6 +37,7 @@ test('quota readiness fails closed on old/missing/corrupt schemas and recovers w
     block_categories: 'slug text,name text,name_key text,icon text', ai_quota_config: 'value jsonb',
     users: 'id uuid PRIMARY KEY,email text,password_hash text,role text,display_name text', project_members: 'project_id uuid,user_id uuid,role text',
     project_favorites: 'project_id uuid,user_id uuid', user_avatars: 'user_id uuid,image text',
+    external_identities: 'user_id uuid,provider text,subject text',
     user_sessions: 'id uuid,user_id uuid', image_references: 'image_id uuid,resource_kind text,resource_id uuid',
     schematics: 'name text,data bytea', schematic_references: 'schematic_id uuid,resource_kind text,resource_id uuid,current boolean',
     pending_registrations: 'email text,token_hash text,language text',

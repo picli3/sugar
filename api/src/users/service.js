@@ -20,7 +20,7 @@ export function createUserService(users, { runCredential = task => task(), passw
         if (Buffer.byteLength(old) > 1024 || Buffer.byteLength(fresh) > 72) error(400, 'Contraseña demasiado larga')
         if (fresh.length < 12) error(400, 'La nueva contraseña debe tener al menos 12 caracteres')
         const expectedHash = await users.passwordHash(user.id)
-        if (!(await bcrypt.compare(old, expectedHash))) error(400, 'Contraseña actual incorrecta')
+        if (!expectedHash || !(await bcrypt.compare(old, expectedHash))) error(400, 'Contraseña actual incorrecta')
         if (!(await users.password(user.id, await bcrypt.hash(fresh, 12), expectedHash))) error(409, 'La contraseña cambió; vuelve a entrar')
       })
       await passwordChanged(user)
