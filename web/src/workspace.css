@@ -136,6 +136,12 @@
 @media (max-width: 480px) {
   .board-header .header-actions button.ai-trigger { display: none; }
 }
+@media (min-width: 1025px) and (max-width: 1200px) {
+  .board-header:has(.revision-notice) .breadcrumb > :is(button, span) { display: none; }
+}
+@media (max-width: 375px) {
+  .board-header .revision-notice { position: absolute; top: calc(100% + 5px); right: 8px; z-index: 5; box-shadow: 0 2px 8px #0002; }
+}
 .editor-main .editor-layout:not(.palette-hidden) .palette { display: block; height: auto; }
 .editor-main .palette .section-heading { display: flex; }
 .editor-main .palette .hint { display: block; }

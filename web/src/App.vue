@@ -34,6 +34,7 @@ import PrivacyHelp from './PrivacyHelp.vue'
 import CanvasControls from './CanvasControls.vue'
 import GettingStarted from './GettingStarted.vue'
 import DraftNotices from './DraftNotices.vue'
+import RevisionNotice from './RevisionNotice.vue'
 import SchematicDownload from './SchematicDownload.vue'
 import { schematicDownloadUrl, schematicMaxBytes } from './schematics'
 import { hasNotes, notePreview, outdatedVersion, uniqueLibraryIds } from './nodeBadges'
@@ -50,6 +51,7 @@ import { canvasShortcut, copyDiagramNode } from './canvasShortcuts'
 import { selectedId, type SelectionChange } from './canvasSelection'
 import { sessionRequest } from './sessionRequest'
 import { startPresence } from './presence'
+import { revisionLabels, startRevisionSync, withoutAuthorLines, type BoardState, type RemoteRevision } from './revisionSync'
 import { defineAsyncComponent, computed, nextTick, onMounted, onUnmounted, provide, ref, shallowRef, watch } from 'vue'
 import { VueFlow, useVueFlow, type Connection } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
@@ -251,7 +253,7 @@ const selectedNode = ref<string | null>(null), selectedEdge = ref<string | null>
 const panel = ref<'properties' | 'yaml' | 'history' | 'settings' | 'ai' | 'help'>('properties')
 const yamlDraft = ref(''), yamlDirty = ref(false), yamlError = ref(''), changeSummary = ref('')
 // #27 unsaved-work recovery: local drafts per user+project and explicit conflict decisions.
-const pendingDraft = ref<Draft | null>(null), saveConflict = ref<{ revision: number } | null>(null), draftBaseline = ref(''), expectedRevisionOverride = ref<number | null>(null)
+const pendingDraft = ref<Draft | null>(null), saveConflict = ref<{ revision: number; optional?: boolean } | null>(null), draftBaseline = ref(''), expectedRevisionOverride = ref<number | null>(null)
 const draftStore = () => { try { return window.localStorage } catch { return null } }
 const savingProject = ref(false), saveFailed = ref(false)
 const saveState = computed(() => {
@@ -265,6 +267,7 @@ const saveState = computed(() => {
 const saveLabel = computed(() => t('save') + ' · ' + t(saveState.value))
 watch(yamlDraft, () => { saveFailed.value = false })
 let draftTimer = 0
+function stopDraftTimer() { window.clearTimeout(draftTimer); draftTimer = 0 }
 function graphSnapshot() {
   const positions = new Map(flowNodes.value.map(n => [n.id, n.position]))
   const nodes = diagram.value.nodes.filter(n => positions.has(n.id)).map(n => ({ ...n, position: positions.get(n.id) || n.position }))
@@ -278,18 +281,19 @@ function recordDraft() {
   if (!raw && yaml === draftBaseline.value) { removeDraft(store, owner.id, current.id); return }
   return saveDraft(store, owner.id, current.id, { yaml, baseRevision: expectedRevisionOverride.value ?? current.revision, savedAt: Date.now(), raw })
 }
-const scheduleDraft = () => { window.clearTimeout(draftTimer); draftTimer = window.setTimeout(recordDraft, 800) }
+const scheduleDraft = () => { stopDraftTimer(); draftTimer = window.setTimeout(() => { draftTimer = 0; recordDraft() }, 800) }
 function flushEditorDraft() {
   if (page.value !== 'editor' || (!yamlDirty.value && yamlDraft.value === draftBaseline.value)) return
-  window.clearTimeout(draftTimer)
+  stopDraftTimer()
   return recordDraft()
 }
 onMounted(() => window.addEventListener('pagehide', flushEditorDraft))
 onUnmounted(() => window.removeEventListener('pagehide', flushEditorDraft))
 
-function restoreDraftState() {
+function restoreDraftState(keepClipboard = false) {
   const store = draftStore(), owner = user.value, current = project.value
-  resetEditing()
+  if (keepClipboard) { editHistory.reset(); startGesture() }
+  else resetEditing()
   syncFromGraph()
   editHistory.record(diagram.value)
   draftBaseline.value = graphSnapshot(); saveConflict.value = null; expectedRevisionOverride.value = null; pendingDraft.value = null
@@ -308,9 +312,128 @@ function recoverDraft() {
   pendingDraft.value = null; notice.value = t('draftRecovered'); scheduleDraft()
 }
 function discardDraft() { const store = draftStore(); if (store && user.value && project.value) removeDraft(store, user.value.id, project.value.id); pendingDraft.value = null }
-async function keepMineAfterConflict() { if (!saveConflict.value) return; expectedRevisionOverride.value = saveConflict.value.revision; saveConflict.value = null; await saveProject() }
-async function loadServerAfterConflict() { const id = project.value?.id; if (!id) return; discardDraft(); saveConflict.value = null; expectedRevisionOverride.value = null; await openProject(id) }
-function downloadMineAfterConflict() { syncFromGraph(); exportYaml() }
+// YAML that was not applied can't be saved, so it doesn't consume the decision.
+async function keepMineAfterConflict() { if (!saveConflict.value || yamlDirty.value) return; expectedRevisionOverride.value = saveConflict.value.revision; saveConflict.value = null; await saveProject() }
+async function loadServerAfterConflict() { if (saveConflict.value) await loadRemote(true) }
+// Only for conflicts opened from the notice: the base revision stays, so saving still returns a 409.
+function cancelSync() { if (saveConflict.value?.optional) { saveConflict.value = null; scheduleDraft() } }
+function downloadMineAfterConflict() {
+  if (yamlDirty.value && project.value) return download(`${project.value.name}.yaml`, withoutAuthorLines(yamlDraft.value), 'text/yaml')
+  syncFromGraph(); exportYaml()
+}
+
+// Revisions saved by others while this project is open (#99).
+const remoteRevision = ref<RemoteRevision | null>(null), accessDenied = ref(false), syncedRevision = ref<number | null>(null)
+const baseRevision = () => expectedRevisionOverride.value ?? project.value?.revision ?? 0
+const boardChanged = () => editable.value && (yamlDirty.value || expectedRevisionOverride.value !== null || graphSnapshot() !== draftBaseline.value)
+const newerRevision = computed(() => remoteRevision.value && !saveConflict.value && remoteRevision.value.revision > baseRevision() ? remoteRevision.value : null)
+let boardPressed = false
+function trackBoardPress(event: Event) {
+  boardPressed = event.type === 'pointerdown' && event.target instanceof Element && !!board.value?.contains(event.target)
+}
+const pressEvents = ['pointerdown', 'pointerup', 'pointercancel']
+onMounted(() => {
+  for (const type of pressEvents) window.addEventListener(type, trackBoardPress, true)
+  window.addEventListener('blur', trackBoardPress)
+})
+onUnmounted(() => {
+  for (const type of pressEvents) window.removeEventListener(type, trackBoardPress, true)
+  window.removeEventListener('blur', trackBoardPress)
+})
+// Several property fields only reach the diagram when they lose focus.
+const typingProperty = () => editable.value && panel.value === 'properties' &&
+  !!document.activeElement?.matches('#editor-inspector :is(input:not([type="checkbox"]), textarea)')
+function boardState(): BoardState {
+  if (busy.value || savingProject.value || boardPressed || addingBlocks.size) return 'busy'
+  if (pendingDraft.value || saveConflict.value || boardChanged() || typingProperty()) return 'edited'
+  // An undone edit can still have a stored draft until this timer removes it.
+  return draftTimer ? 'busy' : 'clean'
+}
+// Replaces the board but keeps the viewport, the open panel, the selection and any unsaved settings.
+function applyRevision(detail: ProjectItem, discard = false) {
+  const current = project.value
+  if (!current) return
+  const next = parseHardwareYaml(detail.yaml || '') as Diagram
+  const held = discard ? null : pendingDraft.value
+  if (discard) discardDraft()
+  stopDraftTimer()
+  if (detail.visibility !== current.visibility) shareUrl.value = embedCode.value = ''
+  if (projectSettingsDirty.value) {
+    const { visibility, sync_repository, sync_branch, settings_version } = current
+    project.value = { ...detail, visibility, sync_repository, sync_branch, settings_version }
+  } else {
+    project.value = detail
+    projectSettings.value = { visibility: detail.visibility, sync_repository: detail.sync_repository || '', sync_branch: detail.sync_branch || 'main' }
+  }
+  textPeople.value = detail.text_authors || {}
+  const nodeIds = new Set(next.nodes.map(node => node.id))
+  const kept = new Set(getSelectedNodes.value.map(node => node.id).filter(id => nodeIds.has(id)))
+  if (selectedNode.value && !nodeIds.has(selectedNode.value)) selectedNode.value = null
+  if (selectedEdge.value && !next.edges.some(edge => edge.id === selectedEdge.value)) selectedEdge.value = null
+  if (!kept.size) nodesSelectionActive.value = false
+  diagram.value = next
+  yamlDirty.value = false; yamlError.value = ''; saveFailed.value = false
+  graphFromDiagram(false, kept)
+  for (const edge of flowEdges.value) if (edge.id === selectedEdge.value) Object.assign(edge, { selected: true, zIndex: 1001 })
+  restoreDraftState(true)
+  if (held && !pendingDraft.value && editable.value && (held.raw || held.yaml !== draftBaseline.value)) pendingDraft.value = held
+  remoteRevision.value = null
+  syncedRevision.value = detail.revision
+  void loadLatestVersions()
+  void loadProjectIcons(detail.id)
+  // The history list is secondary: opening its panel loads it again.
+  revisionPages.refresh().catch(() => {})
+}
+async function loadRemote(discard: boolean) {
+  const id = project.value?.id, context = editorContext
+  if (!id) return
+  const content = () => yamlDirty.value + yamlDraft.value + graphSnapshot()
+  await run(async () => {
+    const before = content(), detail: ProjectItem = await api('/projects/' + id)
+    if (context !== editorContext || project.value?.id !== id) return
+    // Nothing is discarded until the new version is here, including edits made meanwhile.
+    if (content() !== before) throw new Error(revisionLabels[lang.value].changed)
+    applyRevision(detail, discard)
+    board.value?.focus({ preventScroll: true })
+  })
+}
+async function syncRevision() {
+  const remote = newerRevision.value
+  if (!remote || busy.value || savingProject.value) return
+  if (pendingDraft.value) { errorMessage.value = revisionLabels[lang.value].draftFirst; return }
+  if (!boardChanged()) return loadRemote(false)
+  syncFromGraph()
+  stopDraftTimer()
+  recordDraft()
+  saveConflict.value = { revision: remote.revision, optional: true }
+}
+// Without access, a board with nothing of its own closes; own work stays available to download.
+function revisionDenied() {
+  const state = boardState()
+  if (state === 'busy') return
+  if (state === 'edited') { accessDenied.value = true; return }
+  page.value = 'projects'; project.value = null
+  errorMessage.value = noticeLabels[lang.value].unavailable
+  loadBasics().catch(() => {})
+}
+let stopRevisionSync: (() => void) | undefined
+watch(() => page.value === 'editor' && user.value && project.value ? project.value.id + ':' + actorKey() : '', key => {
+  stopRevisionSync?.()
+  stopRevisionSync = undefined
+  remoteRevision.value = null; accessDenied.value = false; syncedRevision.value = null
+  if (!key) return
+  const path = '/projects/' + project.value!.id
+  stopRevisionSync = startRevisionSync<ProjectItem>({
+    latest: async signal => {
+      const item = (await api(path + '/revisions/page?limit=1', 'GET', undefined, false, signal)).items[0]
+      return item && { revision: item.revision, author: item.author }
+    },
+    load: signal => api(path, 'GET', undefined, false, signal),
+    base: baseRevision, state: boardState, apply: detail => applyRevision(detail), denied: revisionDenied,
+    announce: remote => { remoteRevision.value = remote; accessDenied.value = false },
+  })
+}, { flush: 'sync' })
+onUnmounted(() => stopRevisionSync?.())
 watch([flowNodes, flowEdges, yamlDraft, yamlDirty, () => diagram.value.name], scheduleDraft, { deep: true })
 const revisionPages = usePagedList<Revision>(path => api(path), () => `/projects/${project.value!.id}/revisions/page`, item => String(item.revision))
 const revisions = revisionPages.items, revisionsCursor = revisionPages.cursor, revisionsLoading = revisionPages.loading
@@ -564,7 +687,7 @@ function handleSessionExpired() { if (user.value) expireSession() }
 function expireSession() {
   const message = t('sessionExpiredDrafts')
   const target = page.value === 'editor' ? returnTarget({ owner: user.value?.id, id: project.value?.id }) : null
-  window.clearTimeout(draftTimer); recordDraft(); endSession()
+  stopDraftTimer(); recordDraft(); endSession()
   accessTarget.value = target; notice.value = message
 }
 // Keyboard selection (Tab + Enter) reaches the inspector the same way a click does (#28).
@@ -793,8 +916,14 @@ async function moreSettingsHistory() {
   errorMessage.value = ''
   try { await settingsHistoryPages.more() } catch (e) { if (page.value === 'editor' && panel.value === 'settings') errorMessage.value = errorText(e) }
 }
+// Settings responses carry the latest document, which may be newer than the board. Adopting its revision
+// would hide that save and let the next one overwrite it (#99).
+function adoptSettings(next: ProjectItem) {
+  const current = project.value
+  project.value = current?.id === next.id ? { ...next, revision: current.revision, yaml: current.yaml, name: current.name } : next
+}
 async function saveProjectSettings() { if (!project.value || !projectOwner.value) return; await run(async () => {
-  project.value = await api(`/projects/${project.value!.id}/settings`, 'PATCH', { ...projectSettings.value, expectedSettingsVersion: project.value!.settings_version })
+  adoptSettings(await api(`/projects/${project.value!.id}/settings`, 'PATCH', { ...projectSettings.value, expectedSettingsVersion: project.value!.settings_version }))
   projectSettings.value = { visibility: project.value!.visibility, sync_repository: project.value!.sync_repository || '', sync_branch: project.value!.sync_branch || 'main' }
   shareUrl.value = ''; embedCode.value = ''; await loadBasics(); await settingsHistoryPages.first(); projectSyncJobs.value = await api(`/projects/${project.value!.id}/sync`); notice.value = t('saved')
 }) }
@@ -851,7 +980,7 @@ async function revokeShare() { if (!project.value || !projectOwner.value) return
 async function refreshProjectSync() { if (!project.value || !projectOwner.value) return; projectSyncJobs.value = await api(`/projects/${project.value.id}/sync`) }
 async function githubTargetUpdated(value: ProjectItem) {
   if (project.value?.id !== value.id) return
-  project.value = value
+  adoptSettings(value)
   projectSettings.value.sync_repository = value.sync_repository || ''; projectSettings.value.sync_branch = value.sync_branch || 'main'
   await run(async () => { await settingsHistoryPages.first(); await refreshProjectSync(); await loadBasics() })
 }
@@ -902,7 +1031,7 @@ async function saveProject() {
       draftBaseline.value = acknowledged
       if (applyTextAuthors(diagram.value.nodes, saved.annotation_authors)) syncFromGraph()
       if (changeSummary.value === summary) changeSummary.value = ''
-      window.clearTimeout(draftTimer)
+      stopDraftTimer()
       recordDraft()
     } catch (error) {
       if (context !== editorContext) return
@@ -910,7 +1039,7 @@ async function saveProject() {
       if ((error as { status?: number }).status !== 409) throw error
       const latest = await api('/projects/' + current.id)
       if (context !== editorContext) return
-      window.clearTimeout(draftTimer)
+      stopDraftTimer()
       recordDraft()
       saveConflict.value = { revision: latest.revision }
       return
@@ -1787,6 +1916,7 @@ onMounted(async () => {
               </form>
             </details>
             <span v-if="editable" class="sr-only" role="status" aria-atomic="true">{{ t(saveState) }}</span>
+            <RevisionNotice :language="lang" :remote="newerRevision" :denied="accessDenied" :updated="syncedRevision" :busy="busy" @sync="syncRevision" @download="downloadMineAfterConflict" />
             <span class="revision-pill">v{{ project.revision }}</span>
             <ProjectTeam v-if="!smallScreen" :key="teamKey" class="header-team" :project-id="project.id" :me="user.id" :language="lang" :limit="4" />
           </div>
@@ -1887,10 +2017,10 @@ onMounted(async () => {
         </section>
         <template v-else-if="page === 'editor' && project">
           <ShortcutDialog ref="shortcuts" :language="lang" />
-          <DraftNotices :language="lang" :draft="pendingDraft" :revision="project.revision" :conflict="saveConflict" :busy="busy" @recover="recoverDraft" @discard="discardDraft" @keep-mine="keepMineAfterConflict" @load-server="loadServerAfterConflict" @download-mine="downloadMineAfterConflict" />
+          <DraftNotices :language="lang" :draft="pendingDraft" :revision="project.revision" :conflict="saveConflict" :busy="busy" :unapplied="yamlDirty" @cancel="cancelSync" @recover="recoverDraft" @discard="discardDraft" @keep-mine="keepMineAfterConflict" @load-server="loadServerAfterConflict" @download-mine="downloadMineAfterConflict" />
           <div ref="editorLayout" class="editor-layout" @keydown.esc="closePanels" :class="{ 'palette-hidden': paletteCollapsed, 'inspector-hidden': inspectorCollapsed, 'panel-resizing': panelResizing }" :style="{'--yaml-panel-width': panelWidth + 'px'}"><button v-if="smallScreen && (!paletteCollapsed || !inspectorCollapsed)" class="board-scrim" :aria-label="t('close')" @click="closePanels"></button>
             <aside id="block-palette" class="palette"><div class="section-heading"><h3>{{ t('blocks') }}</h3><HelpLink topic="catalog" :language="lang" /><span>{{ blocks.length }}</span></div><p class="hint">{{ t('dragHint') }}</p><BlockCatalogStatus :count="blocks.length" :status="catalogStatus" :failure="catalogFailure" :language="lang" @retry="blockCatalog.load" @refresh="blockCatalog.refresh" /><BlockCatalog :items="blocks" :complete="catalogStatus === 'complete'" :categories="categories" mode="palette" :editable="editable" :language="lang" @add="addCatalogBlock" @dragstart="dragStart" /><CategoryPagesControl :cursor="categoriesCursor" :loading="busy || categoriesLoading" :count="categories.length" :language="lang" @more="moreCategories" /></aside>
-            <div ref="board" class="canvas" :class="{ 'is-panning': panning, 'extending-selection': multiSelectionActive }" tabindex="-1" @click.capture="focusBoardSelection" @keydown.capture="onBoardKey" @dragover.prevent @drop="dropBlock"><VueFlow :min-zoom="0.05" :multi-selection-key-code="selectionModifiers" selection-key-code="Shift" @selection-end="finishAreaSelection" v-model:nodes="flowNodes" v-model:edges="flowEdges" :nodes-draggable="editable" :nodes-connectable="editable" :elements-selectable="true" :delete-key-code="null" fit-view-on-init @nodes-initialized="focusInsertedNode" @connect="connect" @node-click="inspectSelection($event.node.id, 'node')" @edge-click="inspectSelection($event.edge.id, 'edge')" @pane-click="selectedNode=null; selectedEdge=null" @nodes-change="changes => onCanvasSelect(changes, 'node')" @edges-change="changes => onCanvasSelect(changes, 'edge')"><Background :pattern-color="(user?.theme || 'light') === 'light' ? '#D1D5DB' : '#353A45'" :gap="16" :size="1" /><CanvasControls :language="lang" /><template #edge-routed="edgeProps"><RoutedEdge :language="lang" v-bind="edgeProps" :voltage-check="voltages?.edges.get(edgeProps.id)" /></template><template #node-annotation="{ id, data, selected: active }">
+            <div ref="board" class="canvas" :class="{ 'is-panning': panning, 'extending-selection': multiSelectionActive }" tabindex="-1" @click.capture="focusBoardSelection" @keydown.capture="onBoardKey" @dragover.prevent @drop="dropBlock"><VueFlow :min-zoom="0.05" :multi-selection-key-code="selectionModifiers" selection-key-code="Shift" @selection-end="finishAreaSelection" v-model:nodes="flowNodes" v-model:edges="flowEdges" :nodes-draggable="editable" :nodes-connectable="editable" :elements-selectable="true" :delete-key-code="null" :fit-view-on-init="syncedRevision === null" @nodes-initialized="focusInsertedNode" @connect="connect" @node-click="inspectSelection($event.node.id, 'node')" @edge-click="inspectSelection($event.edge.id, 'edge')" @pane-click="selectedNode=null; selectedEdge=null" @nodes-change="changes => onCanvasSelect(changes, 'node')" @edges-change="changes => onCanvasSelect(changes, 'edge')"><Background :pattern-color="(user?.theme || 'light') === 'light' ? '#D1D5DB' : '#353A45'" :gap="16" :size="1" /><CanvasControls :language="lang" /><template #edge-routed="edgeProps"><RoutedEdge :language="lang" v-bind="edgeProps" :voltage-check="voltages?.edges.get(edgeProps.id)" /></template><template #node-annotation="{ id, data, selected: active }">
                   <BoardAnnotation :annotation="data.annotation" :block="data.block" :active="active && canChangeVisibility && !data.locked"
                     :signature="data.annotation.showAuthor ? textSignature(data.annotation, textPeople, t('projectMember')) : undefined" @resize="updateAnnotation(id, $event)" />
                 </template><template #node-hardware="{ data, id }"><div class="hardware-node"><div class="node-header" :class="{ 'has-custom-color': !!safeHexColor(data.block.color) }" :style="headerStyle(data.block.color)"><span class="node-symbol"><BlockSymbol :block="data.block" :icons="categoryIconMap" class="icon-node" /></span><strong>{{ data.block.name }}</strong><span v-if="data.groupId || data.locked || data.block.design_block_kicad || hasNotes(data.block) || outdatedVersion(data.libraryId, data.libraryVersion, latestVersions)" class="node-badges">
