@@ -7,6 +7,7 @@ import ProjectThumbnail from './ProjectThumbnail.vue'
 import SidebarToggleIcon from './SidebarToggleIcon.vue'
 import ProjectUpdates from './ProjectUpdates.vue'
 import NewsBell from './NewsBell.vue'
+import { noticeLabels, takeProjectLink, resumeNoticeLink } from './notices'
 import type { AccountAction } from './userAccess'
 import { usePagedList } from './pagination'
 import CollectionControls from './CollectionControls.vue'
@@ -266,13 +267,13 @@ function recordDraft() {
   if (!store || !owner || !current || page.value !== 'editor' || !editable.value || pendingDraft.value || saveConflict.value) return
   const raw = yamlDirty.value, yaml = raw ? yamlDraft.value : graphSnapshot()
   if (!raw && yaml === draftBaseline.value) { removeDraft(store, owner.id, current.id); return }
-  saveDraft(store, owner.id, current.id, { yaml, baseRevision: expectedRevisionOverride.value ?? current.revision, savedAt: Date.now(), raw })
+  return saveDraft(store, owner.id, current.id, { yaml, baseRevision: expectedRevisionOverride.value ?? current.revision, savedAt: Date.now(), raw })
 }
 const scheduleDraft = () => { window.clearTimeout(draftTimer); draftTimer = window.setTimeout(recordDraft, 800) }
 function flushEditorDraft() {
   if (page.value !== 'editor' || (!yamlDirty.value && yamlDraft.value === draftBaseline.value)) return
   window.clearTimeout(draftTimer)
-  recordDraft()
+  return recordDraft()
 }
 onMounted(() => window.addEventListener('pagehide', flushEditorDraft))
 onUnmounted(() => window.removeEventListener('pagehide', flushEditorDraft))
@@ -510,14 +511,14 @@ async function toggleProjectFavorite(item: ProjectListItem) {
     if (actor === actorKey()) await projectPages.refresh()
   })
 }
-async function acceptSignIn(value: User) { user.value = value; mfaChallenge.value = undefined; loginPassword.value = ''; await loadBasics(); page.value = 'projects' }
-async function completeMfaSignIn(value: User) { await run(() => external.value ? acceptExternal(value) : acceptSignIn(value)) }
+async function acceptSignIn(value: User) { user.value = value; mfaChallenge.value = undefined; loginPassword.value = ''; await loadBasics(); page.value = 'projects'; return openLinkedProject() }
+async function completeMfaSignIn(value: User) { await run(async () => { await (external.value ? acceptExternal(value) : acceptSignIn(value)) }) }
 async function acceptExternal(value: User) {
   const target = accessTarget.value
   accessTarget.value = null
   try {
-    await acceptSignIn(value)
-    if (target) await restoreEditor(value.id, target)
+    const linked = await acceptSignIn(value)
+    if (target && !linked) await restoreEditor(value.id, target)
   } finally { external.value = undefined }
 }
 function openExternal(entry: ExternalEntry) {
@@ -726,6 +727,39 @@ watch(selectedEdge, id => { for (const edge of flowEdges.value) edge.zIndex = ed
 async function openProject(id: string) {
   await run(() => loadEditor(id))
 }
+// Notices and their email links (#92). Access may have changed since the notice was written.
+async function loadNoticeProject(id: string, basicsLoaded = false) {
+  try { await loadEditor(id, basicsLoaded) } catch (error) {
+    if (![403, 404].includes((error as { status?: number }).status || 0)) throw error
+    throw new Error(noticeLabels[lang.value].unavailable)
+  }
+}
+async function openNoticeProject(id: string) {
+  if (busy.value) return
+  const current = project.value
+  const unsaved = page.value === 'editor' && editable.value && !!current && (yamlDirty.value || yamlDraft.value !== draftBaseline.value)
+  // An older draft can survive a failed write, so check this save directly.
+  if (unsaved && !flushEditorDraft() && !confirm(noticeLabels[lang.value].discard)) return
+  await run(() => loadNoticeProject(id))
+}
+const linkedProject = ref(resumeNoticeLink(takeProjectLink(window.location, window.history), !!externalEntry && !linkReturn.value))
+// Runs once the session is ready, so signing in first still leads to the linked project.
+async function openLinkedProject() {
+  const id = linkedProject.value
+  linkedProject.value = ''
+  resumeNoticeLink('', false)
+  if (!id) return false
+  try { await loadNoticeProject(id, true) } catch (error) { errorMessage.value = errorText(error) }
+  return true
+}
+function onProjectLink() {
+  const id = takeProjectLink(window.location, window.history)
+  if (!id) return
+  if (user.value) void openNoticeProject(id)
+  else linkedProject.value = resumeNoticeLink(id, false)
+}
+onMounted(() => window.addEventListener('hashchange', onProjectLink))
+onUnmounted(() => window.removeEventListener('hashchange', onProjectLink))
 async function loadEditor(id: string, basicsLoaded = false) {
   const context = ++editorContext
   addingBlocks.clear()
@@ -1602,7 +1636,7 @@ async function restoreSession() {
     user.value = await api('/me', 'GET', undefined, false, AbortSignal.timeout(15000))
     await loadBasics()
     if (user.value && (githubCallback.value || linkReturn.value)) page.value = 'settings'
-    else if (user.value && !privacyOpen.value) await restoreEditor(user.value.id)
+    else if (user.value && !privacyOpen.value && !await openLinkedProject()) await restoreEditor(user.value.id)
   } catch (error) {
     // A network or data-loading failure doesn't mean the session has expired.
     if ((error as { status?: number }).status !== 401) {
@@ -1716,7 +1750,7 @@ onMounted(async () => {
           <Bars3Icon class="size-6" aria-hidden="true" />
         </button>
         <button class="brand-lockup" aria-label="Sugar" @click="page='projects'; loadBasics()"><CubeIcon class="brand-cube" aria-hidden="true" /><span>Sugar</span></button>
-        <NewsBell v-if="page !== 'editor'" :key="user.id" :language="lang" />
+        <NewsBell :key="user.id" :language="lang" @open-project="openNoticeProject" />
         <div v-if="page==='editor' && project" class="sugar-project-toolbar">
           <div class="project-identity">
             <div class="breadcrumb">
@@ -1752,7 +1786,7 @@ onMounted(async () => {
             <button class="secondary" aria-controls="editor-inspector" :aria-expanded="!inspectorCollapsed" :aria-label="t(inspectorCollapsed ? 'showInspector' : 'hideInspector')" :title="t(inspectorCollapsed ? 'showInspector' : 'hideInspector')" @click="inspectorCollapsed ? showInspector() : inspectorCollapsed = true">
               <ViewColumnsIcon class="ui-icon" aria-hidden="true" /><span>{{ t('tools') }}</span>
             </button>
-            <button class="secondary" :aria-label="t('aiReview')" :title="t('aiReview')" :aria-expanded="!inspectorCollapsed && panel === 'ai'" @click="!inspectorCollapsed && panel === 'ai' ? closePanels() : openAi()">
+            <button class="secondary ai-trigger" :aria-label="t('aiReview')" :title="t('aiReview')" :aria-expanded="!inspectorCollapsed && panel === 'ai'" @click="!inspectorCollapsed && panel === 'ai' ? closePanels() : openAi()">
               <SparklesIcon class="ui-icon" aria-hidden="true" /><span>{{ t('ai') }}</span>
             </button>
             <details ref="exportMenu" class="board-exports">
