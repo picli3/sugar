@@ -60,6 +60,8 @@ import IconPicker from './IconPicker.vue'
 import type { CategoryIconMap, CategoryIconKey } from './categoryIcons'
 import AiPanel from './AiPanel.vue'
 import ProjectMembers from './ProjectMembers.vue'
+import UButton from '@nuxt/ui/components/Button.vue'
+import TextField from './TextField.vue'
 import RegistrationForm from './RegistrationForm.vue'
 import AccountRecoveryForm from './AccountRecoveryForm.vue'
 import { takeAccountAction } from './accountRecovery'
@@ -481,6 +483,7 @@ async function toggleProjectFavorite(item: ProjectListItem) {
 async function acceptSignIn(value: User) { user.value = value; mfaChallenge.value = undefined; loginPassword.value = ''; await loadBasics(); page.value = 'projects' }
 async function completeMfaSignIn(value: User) { await run(() => acceptSignIn(value)) }
 async function signIn() {
+  if (busy.value) return
   await run(async () => {
     const result = await api('/login', 'POST', { email: loginEmail.value, password: loginPassword.value })
     loginPassword.value = ''
@@ -1493,6 +1496,13 @@ async function loadLoginOptions() {
   recoveryEnabled.value = recovery
 }
 
+// Opening or leaving an access form replaces the focused button, so move the focus to the new heading.
+// A heading doesn't open the virtual keyboard. The MFA form focuses its own code field.
+const loginCard = ref<HTMLElement>()
+watch(() => mfaChallenge.value ? 'mfa' : recoveryOpen.value ? 'recovery' : registrationOpen.value ? 'registration' : 'signIn', () => {
+  loginCard.value?.querySelector<HTMLElement>('h1[tabindex]')?.focus()
+}, { flush: 'post' })
+
 // Only the sign-in screen needs these options, including after logout or session expiry.
 watch(() => startup.value === 'ready' && !user.value, signedOut => {
   if (signedOut && !registrationOpen.value && !recoveryOpen.value) void loadLoginOptions()
@@ -1565,7 +1575,7 @@ onMounted(async () => {
 <template>
   <div class="app-shell" :class="user?.theme || 'light'">
     <main v-if="unsubscribeToken" class="login-screen">
-      <div class="login-card"><NewsPreferences :language="publicLanguage" :token="unsubscribeToken" /></div>
+      <div class="login-card sugar-ui"><NewsPreferences :language="publicLanguage" :token="unsubscribeToken" /></div>
     </main>
     <PrivacyHelp v-else-if="privacyOpen" :language="lang" @close="closePrivacy" />
     <div v-else-if="sharedProject || shareError" class="shared-screen">
@@ -1591,35 +1601,36 @@ onMounted(async () => {
       </template>
     </main>
     <main v-else-if="!user" class="login-screen">
-      <div class="login-card">
+      <div ref="loginCard" class="login-card sugar-ui">
         <header class="login-header">
           <div class="brand-lockup"><CubeIcon class="brand-cube" aria-hidden="true" /><span>Sugar</span></div>
-          <select v-model="publicLanguage" class="login-language" :aria-label="t('language')">
-            <option value="es" lang="es">Español</option>
-            <option value="en" lang="en">English</option>
-          </select>
+          <div class="flex gap-1" role="group" :aria-label="t('language')">
+            <UButton v-for="(name, locale) in { es: 'Español', en: 'English' }" :key="locale" :lang="locale" class="min-h-11 px-3"
+              :aria-pressed="publicLanguage === locale" :color="publicLanguage === locale ? 'primary' : 'neutral'"
+              :variant="publicLanguage === locale ? 'soft' : 'ghost'" @click="publicLanguage = locale">{{ name }}</UButton>
+          </div>
         </header>
         <MfaLoginForm v-if="mfaChallenge" :language="publicLanguage" :challenge="mfaChallenge" @complete="completeMfaSignIn" @cancel="mfaChallenge=undefined; errorMessage=''; notice=''" />
         <AccountRecoveryForm v-else-if="recoveryOpen" :language="publicLanguage" :kind="accountAction?.kind || 'request'" :token="accountAction?.token || ''" :enabled="recoveryEnabled" @cancel="closeRecovery()" @complete="closeRecovery" />
         <RegistrationForm v-else-if="registrationOpen" :language="publicLanguage" :token="verificationToken" :enabled="registrationEnabled" @cancel="closeRegistration()" @complete="closeRegistration(true)" />
         <template v-else>
-          <h1>{{ t('welcome') }}</h1>
+          <h1 tabindex="-1">{{ t('welcome') }}</h1>
           <p>{{ t('welcomeSub') }}</p>
-          <form @submit.prevent="signIn">
-            <label>{{ t('email') }}<input v-model="loginEmail" type="email" autocomplete="username" required></label>
-            <label>{{ t('password') }}<input v-model="loginPassword" type="password" autocomplete="current-password" required></label>
-            <button class="primary wide" type="submit" :disabled="busy">{{ t('signIn') }}</button>
+          <form class="form-stack" @submit.prevent="signIn">
+            <TextField v-model="loginEmail" :label="t('email')" type="email" autocomplete="username" required />
+            <TextField v-model="loginPassword" :label="t('password')" type="password" autocomplete="current-password" required />
+            <UButton type="submit" block class="min-h-11" :disabled="busy">{{ t('signIn') }}</UButton>
           </form>
         </template>
         <p v-if="notice" role="status">{{ notice }}</p>
         <div v-if="errorMessage" class="message error" role="alert">{{ errorMessage }}</div>
         <div v-if="!mfaChallenge && !recoveryOpen && !registrationOpen && (recoveryEnabled || registrationEnabled)" class="login-actions">
-          <button v-if="recoveryEnabled" class="link-button" type="button" @click="recoveryOpen=true; notice=''; errorMessage=''">{{ t('forgotPassword') }}</button>
-          <button v-if="registrationEnabled" class="link-button" type="button" @click="registrationOpen=true; notice=''; errorMessage=''">{{ t('createAccount') }}</button>
+          <UButton v-if="recoveryEnabled" variant="link" class="min-h-11" @click="recoveryOpen=true; notice=''; errorMessage=''">{{ t('forgotPassword') }}</UButton>
+          <UButton v-if="registrationEnabled" variant="link" class="min-h-11" @click="registrationOpen=true; notice=''; errorMessage=''">{{ t('createAccount') }}</UButton>
         </div>
         <footer class="login-footer">
           <HelpLink topic="access" :language="publicLanguage" variant="text" />
-          <button class="link-button" type="button" @click="openPrivacy">{{ t('privacyHelp') }}</button>
+          <UButton variant="link" class="min-h-11" @click="openPrivacy">{{ t('privacyHelp') }}</UButton>
         </footer>
       </div>
     </main>

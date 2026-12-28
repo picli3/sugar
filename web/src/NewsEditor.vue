@@ -2,10 +2,17 @@
 import NewsMail from './NewsMail.vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { labels, newsApi, newsLabels, topics, type NewsPost } from './news'
+import UButton from '@nuxt/ui/components/Button.vue'
+import UFormField from '@nuxt/ui/components/FormField.vue'
+import UTextarea from '@nuxt/ui/components/Textarea.vue'
 import NewsArticle from './NewsArticle.vue'
+import SelectField from './SelectField.vue'
+import TextField from './TextField.vue'
 
 const props = defineProps<{ language: 'es' | 'en' }>()
 const t = computed(() => newsLabels[props.language])
+const languages = [{ value: 'es' as const, label: 'Español' }, { value: 'en' as const, label: 'English' }]
+const topicItems = computed(() => topics.map(value => ({ value, label: labels[props.language][value] })))
 const posts = ref<NewsPost[]>([]), post = ref<NewsPost>()
 const busy = ref(false), error = ref(''), more = ref(false), preview = ref(false), compact = ref(false)
 let page = 0
@@ -91,11 +98,11 @@ onUnmounted(() => {
 })
 </script>
 <template>
-  <section class="content-card news-editor">
+  <section class="content-card sugar-ui news-editor">
     <div class="section-heading">
       <h2>{{ t.title }}</h2>
-      <button v-if="!post" class="primary" :disabled="busy" @click="open()">+ {{ t.new }}</button>
-      <button v-else class="secondary" :disabled="busy" @click="back">{{ t.back }}</button>
+      <UButton v-if="!post" :disabled="busy" @click="open()">+ {{ t.new }}</UButton>
+      <UButton v-else color="neutral" variant="outline" :disabled="busy" @click="back">{{ t.back }}</UButton>
     </div>
     <template v-if="!post">
       <p v-if="!busy && !posts.length">{{ t.empty }}</p>
@@ -103,39 +110,39 @@ onUnmounted(() => {
         <strong>{{ item.content.title }}</strong>
         <small>{{ t[item.state] }} · {{ labels[language][item.content.topic] }}</small>
       </button>
-      <button v-if="more" class="secondary" :disabled="busy" @click="list(true)">{{ t.more }}</button>
-      <button v-if="error" class="secondary" @click="list()">{{ t.retry }}</button>
+      <UButton v-if="more" color="neutral" variant="outline" class="mt-3" :disabled="busy" @click="list(true)">{{ t.more }}</UButton>
+      <UButton v-if="error" color="neutral" variant="outline" class="mt-3" @click="list()">{{ t.retry }}</UButton>
     </template>
     <template v-else>
       <strong>{{ t[post.state] }} {{ dirty ? '•' : '' }}</strong>
       <p class="hint">{{ t.notice }}</p>
       <div class="header-actions">
-        <button class="secondary" @click="preview = !preview">{{ preview ? t.edit : t.preview }}</button>
-        <button v-if="preview" class="secondary" @click="compact = !compact">{{ compact ? t.desktop : t.compact }}</button>
+        <UButton color="neutral" variant="outline" @click="preview = !preview">{{ preview ? t.edit : t.preview }}</UButton>
+        <UButton v-if="preview" color="neutral" variant="outline" @click="compact = !compact">{{ compact ? t.desktop : t.compact }}</UButton>
       </div>
       <NewsArticle v-if="preview" :class="{ compact }" :language="language" :content="post.content" />
-      <fieldset v-else :disabled="busy">
+      <fieldset v-else :disabled="busy" class="form-stack mt-4">
         <div class="settings-pairs">
-          <label>{{ t.topic }}<select v-model="post.content.topic"><option v-for="key in topics" :key="key" :value="key">{{ labels[language][key] }}</option></select></label>
-          <label>{{ t.language }}<select v-model="post.content.language"><option value="es">Español</option><option value="en">English</option></select></label>
+          <SelectField v-model="post.content.topic" :label="t.topic" :items="topicItems" />
+          <SelectField v-model="post.content.language" :label="t.language" :items="languages" />
         </div>
-        <label>{{ t.name }}<input v-model="post.content.title" maxlength="140" /></label>
-        <label>{{ t.summary }}<input v-model="post.content.summary" maxlength="400" /></label>
-        <label>{{ t.body }}<textarea v-model="post.content.body" maxlength="20000" rows="9" /></label>
-        <label>{{ t.link }}<input v-model="post.content.link" type="url" maxlength="1500" /></label>
-        <label>{{ t.image }}<input type="file" accept="image/png,image/jpeg,image/webp" @change="cover" /></label>
+        <TextField v-model="post.content.title" :label="t.name" maxlength="140" />
+        <TextField v-model="post.content.summary" :label="t.summary" maxlength="400" />
+        <UFormField :label="t.body"><UTextarea v-model="post.content.body" maxlength="20000" :rows="9" class="w-full" :ui="{ base: 'text-base' }" /></UFormField>
+        <TextField v-model="post.content.link" :label="t.link" type="url" maxlength="1500" />
+        <label>{{ t.image }}<input type="file" class="mt-1.5 block min-h-11 w-full text-base font-normal" accept="image/png,image/jpeg,image/webp" @change="cover" /></label>
         <template v-if="post.content.image">
           <img class="max-h-36" :src="post.content.image" :alt="post.content.alt" />
-          <label>{{ t.alt }}<input v-model="post.content.alt" maxlength="200" /></label>
-          <button class="secondary" @click="post.content.image = undefined">{{ t.remove }}</button>
+          <TextField v-model="post.content.alt" :label="t.alt" maxlength="200" />
+          <UButton color="neutral" variant="outline" @click="post.content.image = undefined">{{ t.remove }}</UButton>
         </template>
       </fieldset>
       <div class="header-actions">
-        <button v-if="post.state !== 'published'" class="primary" :disabled="busy || !post.content.title.trim()" @click="save('draft')">{{ t.save }}</button>
-        <button v-if="post.id" class="secondary" :disabled="busy || !post.content.body.trim() || !post.content.summary.trim()" @click="save('published')">
+        <UButton v-if="post.state !== 'published'" :disabled="busy || !post.content.title.trim()" @click="save('draft')">{{ t.save }}</UButton>
+        <UButton v-if="post.id" color="neutral" variant="outline" :disabled="busy || !post.content.body.trim() || !post.content.summary.trim()" @click="save('published')">
           {{ post.state === 'published' ? t.update : t.publish }}
-        </button>
-        <button v-if="post.state === 'published'" class="danger" :disabled="busy || dirty" @click="save('withdrawn')">{{ t.withdraw }}</button>
+        </UButton>
+        <UButton v-if="post.state === 'published'" color="error" variant="outline" :disabled="busy || dirty" @click="save('withdrawn')">{{ t.withdraw }}</UButton>
       </div>
     </template>
     <NewsMail v-if="post?.id && !dirty" :key="post.id + post.version" :post="post" :language="language" />
@@ -143,7 +150,6 @@ onUnmounted(() => {
   </section>
 </template>
 <style scoped>
-.news-editor textarea { width: 100%; font-size: 16px; margin-top: 6px; }
 .news-editor .section-heading { flex-wrap: wrap; }
 .news-row { width: 100%; display: grid; text-align: left; gap: 6px; margin-top: 10px; overflow-wrap: anywhere; }
 .news-row small { color: var(--muted); }

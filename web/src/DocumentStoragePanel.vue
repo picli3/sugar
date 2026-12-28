@@ -2,7 +2,9 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { sessionRequest } from './sessionRequest'
 import { formatQuota } from './quota'
+import UButton from '@nuxt/ui/components/Button.vue'
 import QuotaMeter from './QuotaMeter.vue'
+import TextField from './TextField.vue'
 import { messages } from './i18n'
 const props = defineProps<{ language: 'es' | 'en'; admin: boolean }>()
 const fields = ['userProjects','platformProjects','userBlocks','platformBlocks','projectRevisions','blockVersions','userRevisions','platformRevisions','userBytes','platformBytes'] as const
@@ -43,7 +45,7 @@ onUnmounted(() => { generation++ })
 </script>
 
 <template>
-  <section class="content-card document-storage-panel">
+  <section class="content-card sugar-ui document-storage-panel">
     <h2>{{ t(admin ? 'documentStorageTitle' : 'documentStorageUsage') }}</h2><p class="hint">{{ t('documentStorageHint') }}</p>
     <p v-if="admin" class="hint">{{ t('documentStorageAdminHint') }}</p>
     <p v-if="error" class="message error" role="alert">{{ error }}</p><p v-if="saved" role="status">{{ t('documentStorageSaved') }}</p>
@@ -62,7 +64,7 @@ onUnmounted(() => { generation++ })
         .replace('{projectRevisions}', formatQuota(limits?.projectRevisions, language))
         .replace('{blockVersions}', formatQuota(limits?.blockVersions, language)) }}</p>
     </template>
-    <form v-if="admin && config" @submit.prevent="save"><fieldset :disabled="busy"><label v-for="key in fields" :key="key">{{ t('documentStorage_' + key) }}<input v-model.number="config[key]" type="number" min="0" step="1" required></label><button class="primary" type="submit">{{ t('saveSettings') }}</button></fieldset></form>
-    <button class="secondary" type="button" :disabled="busy" @click="load()">{{ t('imageStorageReload') }}</button>
+    <form v-if="admin && config" @submit.prevent="save"><fieldset :disabled="busy" class="form-stack"><TextField v-for="key in fields" :key="key" v-model="config[key]" :label="t('documentStorage_' + key)" type="number" min="0" step="1" required /><UButton type="submit" class="min-h-11">{{ t('saveSettings') }}</UButton></fieldset></form>
+    <UButton color="neutral" variant="outline" class="mt-3 min-h-11" :disabled="busy" @click="load()">{{ t('imageStorageReload') }}</UButton>
   </section>
 </template>

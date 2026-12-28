@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
+import UButton from '@nuxt/ui/components/Button.vue'
+import CheckField from './CheckField.vue'
+import TextField from './TextField.vue'
 import { githubRequest, githubText, type GithubStatus, type GithubCallback, type GithubText } from './github'
 const props = defineProps<{ language: 'es' | 'en'; callback?: GithubCallback | null }>()
 const emit = defineEmits<{ consumed: [] }>()
@@ -34,20 +37,20 @@ onMounted(()=>run(async()=>{
 onUnmounted(()=>{active=false;password.value='';confirmed.value=false})
 </script>
 <template>
-  <section class="content-card github-settings">
+  <section class="content-card sugar-ui github-settings">
     <h2>{{ text('title') }}</h2><p class="hint">{{ text('hint') }}</p>
     <p v-if="failure" class="message error" role="alert">{{ failure }}</p><p v-if="notice" role="status">{{ notice }}</p>
     <p v-if="status?.connected">{{ text('connected') }}: <strong>{{ status.account?.login }}</strong></p>
     <p v-if="status?.needsReauthorization" class="hint">{{ text('reauthorize') }}</p>
     <p v-if="status && !status.canConnect" class="hint">{{ text(status.eligible?'unavailable':'disabled') }}</p>
     <template v-if="status?.canConnect || status?.canDisconnect">
-      <form @submit.prevent="begin"><label>{{ text('password') }}<input v-model="password" type="password" autocomplete="current-password" maxlength="1024" required :disabled="busy"></label>
-        <button v-if="status.canConnect" class="primary" :disabled="busy || !password">{{ text(status.connected?'reconnect':'connect') }}</button>
-        <template v-if="status.canDisconnect"><label class="github-check"><input v-model="confirmed" type="checkbox" :disabled="busy">{{ text('confirmDisconnect') }}</label><button class="secondary" type="button" :disabled="busy || !password || !confirmed" @click="disconnect">{{ text('disconnect') }}</button></template>
+      <form class="form-stack" @submit.prevent="begin"><TextField v-model="password" :label="text('password')" type="password" autocomplete="current-password" maxlength="1024" required :disabled="busy" />
+        <UButton v-if="status.canConnect" type="submit" :disabled="busy || !password">{{ text(status.connected?'reconnect':'connect') }}</UButton>
+        <template v-if="status.canDisconnect"><CheckField v-model="confirmed" :disabled="busy" :label="text('confirmDisconnect')" /><UButton color="neutral" variant="outline" :disabled="busy || !password || !confirmed" @click="disconnect">{{ text('disconnect') }}</UButton></template>
       </form>
       <p class="hint">{{ text('installHint') }}</p><p v-if="status.installationUrl"><a :href="status.installationUrl" target="_blank" rel="noreferrer noopener">{{ text('install') }}</a></p>
       <p><a href="https://github.com/settings/connections/applications" target="_blank" rel="noreferrer noopener">{{ text('manage') }}</a></p>
     </template>
-    <button type="button" class="link-button" :disabled="busy" @click="run(refresh)">{{ text('refresh') }}</button>
+    <UButton variant="link" :disabled="busy" @click="run(refresh)">{{ text('refresh') }}</UButton>
   </section>
 </template>

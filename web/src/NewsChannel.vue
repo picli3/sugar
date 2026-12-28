@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import UButton from '@nuxt/ui/components/Button.vue'
+import USwitch from '@nuxt/ui/components/Switch.vue'
 import { newsApi } from './news'
 
 const props = defineProps<{ language: 'es' | 'en' }>()
@@ -43,28 +45,20 @@ onMounted(() => update())
 </script>
 
 <template>
-  <section class="content-card news-channel" :aria-busy="busy">
+  <section class="content-card sugar-ui" :aria-busy="busy">
     <h2>{{ t.title }}</h2>
     <template v-if="state">
-      <button type="button" role="switch" class="secondary" :aria-label="t.title"
-        :aria-checked="state.enabled" :disabled="busy || !state.available" @click="update(true)">
-        <span aria-hidden="true"></span>
-        {{ !state.available ? t.locked : state.enabled ? t.on : t.off }}
-      </button>
+      <!-- Controlled: the switch only moves after the confirmation and the server reply. -->
+      <USwitch :model-value="state.enabled" :aria-label="t.title" :disabled="busy || !state.available" size="xl"
+        :label="!state.available ? t.locked : state.enabled ? t.on : t.off"
+        :ui="{ base: 'data-[state=unchecked]:bg-[var(--text-muted)]', container: 'mt-2.5', wrapper: 'ms-0', label: 'check-label cursor-pointer py-3 ps-2.5 text-sm' }"
+        @update:model-value="update(true)" />
       <p role="status">{{ t.pending }} · {{ state.pending }}</p>
       <p class="hint">{{ t.hint }}</p>
     </template>
     <template v-if="failure">
       <p class="message error" role="alert">{{ failure }}</p>
-      <button class="secondary" type="button" :disabled="busy" @click="update()">{{ t.retry }}</button>
+      <UButton color="neutral" variant="outline" :disabled="busy" @click="update()">{{ t.retry }}</UButton>
     </template>
   </section>
 </template>
-
-<style scoped>
-.news-channel button { display: inline-flex; align-items: center; gap: 10px; justify-self: start; }
-.news-channel button span { flex: none; background: #64748b; border-radius: 14px; padding: 3px; width: 40px; box-sizing: border-box; }
-.news-channel button span::before { content: ''; display: block; width: 16px; height: 16px; border-radius: 50%; background: white; }
-.news-channel [aria-checked=true] span { background: #08795d; }
-.news-channel [aria-checked=true] span::before { transform: translateX(18px); }
-</style>

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import UButton from '@nuxt/ui/components/Button.vue'
+import TextField from './TextField.vue'
 import { labels, newsApi, type NewsPost } from './news'
 const props = defineProps<{ post: NewsPost; language: 'es' | 'en' }>()
 const messages = {
@@ -74,9 +76,9 @@ onMounted(() => run(refresh))
   <section class="news-mail">
     <h2>{{ t.title }}</h2>
     <div class="header-actions">
-      <button v-if="post.state === 'published' && !history.some(c => c.version === post.version)"
-        class="secondary" :disabled="busy" @click="prepare">{{ t.review }}</button>
-      <button class="secondary" :disabled="busy" @click="run(refresh)">{{ labels[language].retry }}</button>
+      <UButton v-if="post.state === 'published' && !history.some(c => c.version === post.version)"
+        color="neutral" variant="outline" :disabled="busy" @click="prepare">{{ t.review }}</UButton>
+      <UButton color="neutral" variant="outline" :disabled="busy" @click="run(refresh)">{{ labels[language].retry }}</UButton>
     </div>
     <div v-if="review" class="mail-review">
       <strong>{{ review.subject }}</strong>
@@ -93,10 +95,10 @@ onMounted(() => run(refresh))
       <details><summary>{{ t.text }}</summary><pre>{{ review.text }}</pre></details>
       <p v-if="!review.enabled" class="hint">{{ t.disabled }}</p>
       <template v-else>
-        <label>{{ t.when }} · {{ zone }}<input v-model="at" type="datetime-local" /></label>
+        <TextField v-model="at" :label="t.when + ' · ' + zone" type="datetime-local" />
         <div class="header-actions">
-          <button class="secondary" :disabled="busy" @click="send(true)">{{ t.test }}</button>
-          <button class="primary" :disabled="busy || !review.count" @click="send(false)">{{ at ? t.schedule : t.now }}</button>
+          <UButton color="neutral" variant="outline" :disabled="busy" @click="send(true)">{{ t.test }}</UButton>
+          <UButton :disabled="busy || !review.count" @click="send(false)">{{ at ? t.schedule : t.now }}</UButton>
         </div>
       </template>
     </div>
@@ -107,7 +109,7 @@ onMounted(() => run(refresh))
       <strong>v{{ item.version }} · {{ new Date(item.scheduled_at).toLocaleString(language) }}</strong>
       <p v-for="(count, key) in item.counts" :key="key">{{ t[key] }} · {{ count }}</p>
       <span v-if="item.cancelled_at">{{ t.cancelled }}</span>
-      <button v-else-if="item.counts.pending" class="danger" :disabled="busy" @click="cancel(item.id)">{{ t.stop }}</button>
+      <UButton v-else-if="item.counts.pending" color="error" variant="outline" :disabled="busy" @click="cancel(item.id)">{{ t.stop }}</UButton>
     </section>
   </section>
 </template>

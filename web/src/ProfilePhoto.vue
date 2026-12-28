@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import UButton from '@nuxt/ui/components/Button.vue'
 import AuthorAvatar from './AuthorAvatar.vue'
 import { sessionRequest } from './sessionRequest'
 import { messages } from './i18n'
@@ -59,12 +60,12 @@ async function remove() {
       <input ref="input" type="file" hidden accept="image/png,image/jpeg,image/webp" @change="choose">
       <div class="photo-actions">
         <template v-if="chosen">
-          <button class="primary" type="button" :disabled="busy" @click="save">{{ t('photoSave') }}</button>
-          <button class="secondary" type="button" :disabled="busy" @click="chosen = null">{{ t('cancel') }}</button>
+          <UButton :disabled="busy" @click="save">{{ t('photoSave') }}</UButton>
+          <UButton color="neutral" variant="outline" :disabled="busy" @click="chosen = null">{{ t('cancel') }}</UButton>
         </template>
         <template v-else>
-          <button class="secondary" type="button" :disabled="busy" @click="input?.click()">{{ t(saved ? 'photoReplace' : 'photoAdd') }}</button>
-          <button v-if="saved" class="danger" type="button" :disabled="busy" @click="remove">{{ t('photoRemove') }}</button>
+          <UButton color="neutral" variant="outline" :disabled="busy" @click="input?.click()">{{ t(saved ? 'photoReplace' : 'photoAdd') }}</UButton>
+          <UButton v-if="saved" color="error" variant="outline" :disabled="busy" @click="remove">{{ t('photoRemove') }}</UButton>
         </template>
       </div>
       <p v-if="error" class="message error" role="alert">{{ error }}</p>
@@ -78,6 +79,5 @@ async function remove() {
 .profile-photo > div { min-width: 0; flex: 1; }
 .profile-photo .hint { margin: 4px 0 10px; }
 .photo-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.photo-actions button { min-height: 44px; }
 @media (max-width: 480px) { .profile-photo { --avatar-size: 56px; gap: 12px; } }
 </style>

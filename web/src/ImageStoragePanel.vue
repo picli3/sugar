@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { sessionRequest } from './sessionRequest'
+import UButton from '@nuxt/ui/components/Button.vue'
 import QuotaMeter from './QuotaMeter.vue'
+import TextField from './TextField.vue'
 import { messages } from './i18n'
 const props = defineProps<{ language: 'es' | 'en'; admin?: boolean; refreshKey?: number }>()
 type Usage = { files: string; bytes: string }
@@ -37,7 +39,7 @@ onUnmounted(() => { generation++ })
 </script>
 
 <template>
-  <section class="content-card image-storage-panel">
+  <section class="content-card sugar-ui image-storage-panel">
     <h2>{{ t(admin ? 'imageStorageTitle' : 'imageStorageUsage') }}</h2>
     <p class="hint">{{ t('imageStorageHint') }}</p>
     <p v-if="admin" class="hint">{{ t('imageStorageAdminHint') }}</p>
@@ -46,7 +48,7 @@ onUnmounted(() => { generation++ })
       <QuotaMeter :label="t('imageStorageFiles')" :used="config.usage.files" :total="cap.files" :language="language" />
       <QuotaMeter :label="t('quotaSpace')" :used="config.usage.bytes" :total="cap.bytes" :language="language" bytes />
     </div>
-    <form v-if="admin && config" @submit.prevent="save"><fieldset :disabled="busy"><label v-for="key in fields" :key="key">{{ t('imageStorage_' + key) }}<input v-model.number="config[key]" type="number" min="0" step="1" required></label><button class="primary" type="submit">{{ t('saveSettings') }}</button></fieldset></form>
-    <button class="secondary" type="button" :disabled="busy" @click="load()">{{ t('imageStorageReload') }}</button>
+    <form v-if="admin && config" @submit.prevent="save"><fieldset :disabled="busy" class="form-stack"><TextField v-for="key in fields" :key="key" v-model="config[key]" :label="t('imageStorage_' + key)" type="number" min="0" step="1" required /><UButton type="submit" class="min-h-11">{{ t('saveSettings') }}</UButton></fieldset></form>
+    <UButton color="neutral" variant="outline" class="mt-3 min-h-11" :disabled="busy" @click="load()">{{ t('imageStorageReload') }}</UButton>
   </section>
 </template>

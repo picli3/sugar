@@ -1,11 +1,16 @@
 <script setup lang="ts">
 import NewsChannel from './NewsChannel.vue'
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, watch } from 'vue'
+import UButton from '@nuxt/ui/components/Button.vue'
+import CheckField from './CheckField.vue'
+import SelectField from './SelectField.vue'
+import TextField from './TextField.vue'
 import { messages } from './i18n'
 import { sessionRequest } from './sessionRequest'
 const props = defineProps<{ language: 'es' | 'en' }>()
 const t = (key: string) => (messages[props.language] as Record<string, string>)[key] || key
 const form = ref({ host: '', port: 587, username: '', from: '', password: '', clearPassword: false })
+const ports = [{ value: 587, label: '587 · STARTTLS' }, { value: 465, label: '465 · TLS' }]
 const configured = ref(false), encryptionReady = ref(false), loaded = ref(false), busy = ref(false), failure = ref(''), notice = ref('')
 async function request(path: string, method = 'GET', body?: unknown) {
   const response = await sessionRequest('/api/mail' + path, { method, ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}) })
@@ -25,24 +30,24 @@ async function run(action: () => Promise<void>) {
 }
 async function save() { await run(async () => { apply(await request('', 'PUT', form.value)); notice.value = t('mailSaved') }) }
 async function test() { await run(async () => { await request('/test', 'POST'); notice.value = t('mailConnected') }) }
+watch(() => form.value.clearPassword, clear => { if (clear) form.value.password = '' })
 onMounted(() => run(async () => { apply(await request('')) }))
 </script>
 
 <template>
   <NewsChannel :language="language" />
-  <section class="content-card">
+  <section class="content-card sugar-ui">
     <h2>{{ t('mailSettings') }}</h2><p class="hint">{{ t('mailPurpose') }}</p>
     <p v-if="loaded && !encryptionReady" class="message error">{{ t('mailEncryptionMissing') }}</p>
-    <form @submit.prevent="save">
-      <label>{{ t('mailHost') }}<input v-model="form.host" autocomplete="off" maxlength="254" required></label>
-      <label>{{ t('mailPort') }}<select v-model.number="form.port"><option :value="587">587 · STARTTLS</option><option :value="465">465 · TLS</option></select></label>
-      <label>{{ t('mailUsername') }}<input v-model="form.username" autocomplete="off" maxlength="254" required></label>
-      <label>{{ t('mailFrom') }}<input v-model="form.from" type="email" autocomplete="off" maxlength="254" required></label>
+    <form class="form-stack" @submit.prevent="save">
+      <TextField v-model="form.host" :label="t('mailHost')" autocomplete="off" maxlength="254" required />
+      <SelectField v-model="form.port" :label="t('mailPort')" :items="ports" />
+      <TextField v-model="form.username" :label="t('mailUsername')" autocomplete="off" maxlength="254" required />
+      <TextField v-model="form.from" :label="t('mailFrom')" type="email" autocomplete="off" maxlength="254" required />
       <p class="hint">{{ configured ? t('mailPasswordConfigured') : t('mailPasswordMissing') }}</p>
-      <label>{{ t('password') }}<input v-model="form.password" type="password" autocomplete="new-password" maxlength="4096" :disabled="form.clearPassword"></label>
-      <p class="hint">{{ t('mailKeepPassword') }}</p>
-      <label v-if="configured"><input v-model="form.clearPassword" type="checkbox" @change="form.password=''"> {{ t('mailRemovePassword') }}</label>
-      <div class="header-actions"><button class="primary" :disabled="busy || !loaded || (!!form.password && !encryptionReady)">{{ t('saveSettings') }}</button><button type="button" class="secondary" :disabled="busy || !configured" @click="test">{{ t('mailTest') }}</button></div>
+      <TextField v-model="form.password" :label="t('password')" :help="t('mailKeepPassword')" type="password" autocomplete="new-password" maxlength="4096" :disabled="form.clearPassword" />
+      <CheckField v-if="configured" v-model="form.clearPassword" :label="t('mailRemovePassword')" />
+      <div class="header-actions"><UButton type="submit" :disabled="busy || !loaded || (!!form.password && !encryptionReady)">{{ t('saveSettings') }}</UButton><UButton color="neutral" variant="outline" :disabled="busy || !configured" @click="test">{{ t('mailTest') }}</UButton></div>
     </form>
     <p v-if="notice" role="status">{{ notice }}</p><p v-if="failure" class="message error" role="alert">{{ failure }}</p>
   </section>
