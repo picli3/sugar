@@ -160,7 +160,7 @@ Guardar/restaurar y modificar accesos se serializan sobre la fila del proyecto. 
 
 `auth/bootstrap.js` crea un único administrador solo con una base sin usuarios, dentro de una transacción con bloqueo entre réplicas. Requiere contraseña explícita de 12 caracteres y máximo 72 bytes; solo registra un mensaje genérico. Si ya existen usuarios, no cambia contraseñas ni crea accesos alternativos a partir de variables de arranque. La recuperación y rotación se describen en `deploy/security/README.md`.
 
-El servidor carga `config/load-env.js` antes de crear el pool PostgreSQL. Admite `_FILE` para DATABASE_URL, ADMIN_PASSWORD, JWT_SECRET, AI_ENCRYPTION_KEY y GITHUB_CLIENT_SECRET/GITHUB_USER_ENCRYPTION_KEY. Rechaza archivos no regulares, symlinks, propietarios ajenos a root/UID del proceso, modos distintos de 0400/0600, archivos vacíos o mayores de 64 KiB y conflicto entre valor y archivo. JWT_SECRET explícito requiere 32 bytes y AI_ENCRYPTION_KEY 64 caracteres hexadecimales. La construcción programática de createApp sigue sin leer secretos ni iniciar procesos; su caller inyecta las dependencias. El Compose habitual usa `.env` privada; los archivos deben montarse y configurarse expresamente, no aparecen por indicar su nombre.
+El servidor carga `config/load-env.js` antes de crear el pool PostgreSQL. Admite `_FILE` para DATABASE_URL, ADMIN_PASSWORD, JWT_SECRET, AI_ENCRYPTION_KEY, GOOGLE_CLIENT_SECRET y GITHUB_CLIENT_SECRET/GITHUB_USER_ENCRYPTION_KEY. Rechaza archivos no regulares, symlinks, propietarios ajenos a root/UID del proceso, modos distintos de 0400/0600, archivos vacíos o mayores de 64 KiB y conflicto entre valor y archivo. JWT_SECRET explícito requiere 32 bytes y AI_ENCRYPTION_KEY 64 caracteres hexadecimales. La construcción programática de createApp sigue sin leer secretos ni iniciar procesos; su caller inyecta las dependencias. El Compose habitual usa `.env` privada; los archivos deben montarse y configurarse expresamente, no aparecen por indicar su nombre.
 
 Los fallos inesperados HTTP, GitHub y arranque registran códigos permitidos; no se serializan mensajes, detalles, stack, cabeceras o cuerpos ajenos. La cola GitHub guarda códigos de fallo (por ejemplo GITHUB_WRITE_403), sin cuerpos de respuesta. Los errores de dominio que se devuelven a clientes siguen sus contratos habituales. No se eliminan registros históricos: si contenían una contraseña anterior, considerarla expuesta y rotarla únicamente durante una intervención autorizada.
 
@@ -200,9 +200,44 @@ Run `node --test src/external-identities/identities.integration.test.js` with `A
 
 ## External sign-in protocol (#71)
 
-The common service is present, with **no live adapters**. Keep `EXTERNAL_GOOGLE_ENABLED`, `EXTERNAL_GITHUB_ENABLED` and `EXTERNAL_X_ENABLED` false. Enabling one without a corresponding trusted adapter and valid `PUBLIC_ORIGIN` fails startup. Issues #74–76 supply server-side metadata, OAuth client authentication and scopes. OAuth-only adapters must resolve the stable subject and any trustworthy verified address from the provider with a bounded profile request. GitHub repository permissions are separate.
+The common service is present. Google has an adapter (#74) that is **off by default**; GitHub and X have none. Until each provider is approved, keep `EXTERNAL_GOOGLE_ENABLED`, `EXTERNAL_GITHUB_ENABLED` and `EXTERNAL_X_ENABLED` false. Enabling one without a corresponding trusted adapter and valid `PUBLIC_ORIGIN` fails startup. Issues #74–76 supply server-side metadata, OAuth client authentication and scopes. OAuth-only adapters must resolve the stable subject and any trustworthy verified address from the provider with a bounded profile request. GitHub repository permissions are separate.
 
 `oauth4webapi` handles the authorization code exchange with S256 PKCE. OpenID Connect adapters request openid and supply issuer and JWKS metadata. The service checks nonce, issuer, audience and signature before reading claims. The callback is fixed per provider. See [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html) and [OpenID Connect ID token validation](https://openid.net/specs/openid-connect-core-1_0.html#IDTokenValidation).
+
+### Google adapter (#74)
+
+`external-identities/google.js` holds fixed Google endpoints and requests only `openid email`. It asks for no Drive, Gmail, profile or offline access, and Sugar stores no Google tokens.
+
+| Setting | Value |
+| --- | --- |
+| `EXTERNAL_GOOGLE_ENABLED` | `false` by default. Only `true` enables Google. It does not affect GitHub, X or local sign-in. |
+| `GOOGLE_CLIENT_ID` | Web client ID ending in `.apps.googleusercontent.com`. |
+| `GOOGLE_CLIENT_SECRET` | Secret of that client. `GOOGLE_CLIENT_SECRET_FILE` is supported with the file rules above. |
+
+With Google enabled, a missing or malformed value stops startup with `SECRET_CONFIG` and names only the variable. With Google disabled, the credentials are ignored. The Compose files pass the flag but **not yet the two credentials**, so container installations need that change before activation.
+
+Google Cloud setup, by the owner:
+
+1. Create separate projects for development and production, so clients, secrets and consent screens are never shared.
+2. On the consent screen, choose external users and add only `openid` and `.../auth/userinfo.email`. Provide the app name, support address, home page and privacy notice. Keep development in testing mode with named test users. Publish production only after approval.
+3. Create an OAuth client of type "Web application" in each project and register the exact redirect address. No JavaScript origins are needed.
+
+| Environment | `PUBLIC_ORIGIN` | Authorized redirect URI |
+| --- | --- | --- |
+| Integration preview | `http://localhost:8088` | `http://localhost:8088/auth/external/google` |
+| Claude clone | `http://127.0.0.1:8089` | `http://127.0.0.1:8089/auth/external/google` |
+| Production | the public HTTPS origin | `<PUBLIC_ORIGIN>/auth/external/google` |
+
+Account rules:
+
+- The key is the ID token `sub`. Changing the Google address keeps the same Sugar account and does not change its Sugar email.
+- An address skips Sugar's verification mail only when `email_verified` is true and Google controls it: `@gmail.com`, or a Workspace account (`hd`). Google verified other addresses at some point, but their owner may have changed, so Sugar sends its own link. See [Google's guidance](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token).
+- A matching email never links accounts. The person signs in to the existing account and links Google from Settings (#73).
+- Enrolled MFA is still required after Google.
+- Revoking Sugar in the Google account does not close Sugar sessions, because Sugar keeps no token and receives no notice. The next sign-in asks for consent again and returns the same `sub`. To end access from Sugar, close the sessions or deactivate the account.
+- Turning the flag off and restarting removes the option and cancels pending attempts. Identities stay stored and work again if Google returns. Before turning it off, check that people who only use Google can recover access by email.
+
+`google.test.js` covers configuration, scopes and the email rule. `google.flow.test.js` runs signup, return, address change, MFA handoff, cancellation, revoked consent and outages against a local double with synthetic keys. Neither contacts Google. Before proposing activation, integrate #73 and walk through signup, return, linking, cancellation, MFA and revocation in a browser with Google test accounts.
 
 ### Browser contract for #72
 
