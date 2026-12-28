@@ -198,6 +198,24 @@ Before any external signup, the previous API can run against the additive schema
 
 Run `node --test src/external-identities/identities.integration.test.js` with `API_TEST_DATABASE_URL` pointing to a disposable, migrated PostgreSQL installation. The test creates a separate schema and uses the restricted runtime role for application operations.
 
+## External sign-in protocol (#71)
+
+The common service is present, with **no live adapters**. Keep `EXTERNAL_GOOGLE_ENABLED`, `EXTERNAL_GITHUB_ENABLED` and `EXTERNAL_X_ENABLED` false. Enabling one without a corresponding trusted adapter and valid `PUBLIC_ORIGIN` fails startup. Issues #74–76 supply server-side metadata, OAuth client authentication and scopes. OAuth-only adapters must resolve the stable subject and any trustworthy verified address from the provider with a bounded profile request. GitHub repository permissions are separate.
+
+`oauth4webapi` handles the authorization code exchange with S256 PKCE. OpenID Connect adapters request openid and supply issuer and JWKS metadata. The service checks nonce, issuer, audience and signature before reading claims. The callback is fixed per provider. See [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700.html) and [OpenID Connect ID token validation](https://openid.net/specs/openid-connect-core-1_0.html#IDTokenValidation).
+
+### Browser contract for #72
+
+Use same-origin JSON requests with cookies. All paths below are relative to `/api/auth/external`.
+
+1. GET the base path for `{providers}`. Only show providers in that list. POST `/start` with `{provider}` and navigate to the returned URL. This starts sign-in only. Linking requires a separate authenticated flow (#73).
+2. The SPA at `/auth/external/<provider>` must read the query once, clear it from history immediately and POST `/callback` with the provider from the path, state and code (or error) and iss if present. Never forward a destination URL. Keep a validated internal destination in the initiating tab. Never log the callback or persist query values.
+3. A linked account can sign in with registration closed. HTTP 200 returns the standard user and a session cookie. HTTP 202 with mfaRequired uses the existing MFA screen and endpoints. The callback cannot create a session until the challenge is completed.
+4. New accounts require open registration. For 202 with next=email, POST `/email` with email and language. A 202 with next=verify means the mailbox link must be opened in the same browser. Read the proof from `/#external-verify=...` and remove the fragment immediately. No GET confirms signup.
+5. For next=confirm or after receiving the email proof, request explicit signup confirmation and POST `/confirm` with language, all three boolean news preferences and proof only for email verification. Handle sign-in or MFA as above. On 409 externalSignInToLink, ask the person to sign in to their existing account before linking. Do not disclose which identifier conflicted. Restart after cancellation, invalid proof or expiration.
+
+The HttpOnly flow cookie is restricted to the API path. Single-use attempts are held in one API process, capped at 5000 with a ten-minute lifetime. Verification mail starts a fresh ten-minute window. Starting again replaces the browser cookie. Restarting the API cancels pending attempts. Before scaling to multiple replicas, move attempts to shared storage with atomic consumption. Provider tokens are never saved. No schema change beyond #70.
+
 ## Registration and application email
 
 Public registration is **off by default** (`REGISTRATION_ENABLED=false`). The owner must approve activation after the public-readiness blockers in #2 pass. Configure a canonical `PUBLIC_ORIGIN` (HTTPS outside loopback) and run the maintenance migration first. Registration has its own capability marker; the additive tables/column retain the compatible base marker so older releases can still roll back with registration disabled.

@@ -6,6 +6,18 @@ const challengeDigest = token => crypto.createHash('sha256').update('sugar:mfa:l
 const denied = (status = 401, message = 'mfaInvalid') => ({ status, message })
 const unwrap = result => { if (result.status) error(result.status, result.message); return result.value }
 
+// Both first factors call this while holding the same account lock.
+export async function issueLockedChallenge(tx, user) {
+  const state = (await tx('SELECT * FROM mfa_credentials WHERE user_id=$1 FOR UPDATE', [user.id])).rows[0]
+  if (!state?.enabled) return { value: null }
+  const now = (await tx('SELECT clock_timestamp() AS now')).rows[0].now, attempts = attemptWindow(state, now)
+  if (attempts.failures >= 5) return denied(429, 'mfaRateLimited')
+  const token = crypto.randomBytes(32).toString('base64url'), expiresAt = new Date(now.getTime() + 5 * 60 * 1000)
+  await tx(`UPDATE mfa_credentials SET challenge_hash=$2,challenge_expires_at=$3,challenge_auth_version=$4,
+    failures=$5,failures_since=$6 WHERE user_id=$1`, [user.id, challengeDigest(token), expiresAt, user.auth_version, attempts.failures, attempts.since])
+  return { value: { challenge: token, expiresAt: expiresAt.toISOString() } }
+}
+
 // Only the authentication service calls this repository. The caller must have
 // checked the password; the expected hash is rechecked under the account lock.
 export function createMfaChallenges({ transaction, secretBox }) {
@@ -14,14 +26,7 @@ export function createMfaChallenges({ transaction, secretBox }) {
       return unwrap(await transaction(async tx => {
         const user = (await tx('SELECT id,active,password_hash,auth_version FROM users WHERE id=$1 FOR UPDATE', [userId])).rows[0]
         if (!user?.active || typeof expectedHash !== 'string' || user.password_hash !== expectedHash) return denied()
-        const state = (await tx('SELECT * FROM mfa_credentials WHERE user_id=$1 FOR UPDATE', [userId])).rows[0]
-        if (!state?.enabled) return { value: null }
-        const now = (await tx('SELECT clock_timestamp() AS now')).rows[0].now, attempts = attemptWindow(state, now)
-        if (attempts.failures >= 5) return denied(429, 'mfaRateLimited')
-        const token = crypto.randomBytes(32).toString('base64url'), expiresAt = new Date(now.getTime() + 5 * 60 * 1000)
-        await tx(`UPDATE mfa_credentials SET challenge_hash=$2,challenge_expires_at=$3,challenge_auth_version=$4,
-          failures=$5,failures_since=$6 WHERE user_id=$1`, [userId, challengeDigest(token), expiresAt, user.auth_version, attempts.failures, attempts.since])
-        return { value: { challenge: token, expiresAt: expiresAt.toISOString() } }
+        return issueLockedChallenge(tx, user)
       }))
     },
     // Successful factor consumption and session creation must share this transaction.

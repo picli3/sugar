@@ -8,6 +8,8 @@ const rules = [
   ['POST', '/login/mfa/recover', 'auth.mfa_recover'], ['POST', '/login/mfa', 'auth.mfa_verify'],
   ['POST', '/me/mfa/enroll', 'auth.mfa_enroll'], ['POST', '/me/mfa/confirm', 'auth.mfa_confirm'],
   ['POST', '/me/mfa/recovery-codes', 'auth.mfa_recovery_regenerate'], ['POST', '/me/mfa/disable', 'auth.mfa_disable'],
+  ['POST', '/auth/external/callback', 'auth.login'], ['POST', '/auth/external/confirm', 'auth.registration_verify'],
+  ['POST', '/auth/external/email', 'auth.registration_request'],
   ['POST', '/login', 'auth.login'], ['POST', '/logout', 'auth.logout'],
   ['POST', '/registration/request', 'auth.registration_request'], ['POST', '/registration/verify', 'auth.registration_verify'],
   ['POST', '/recovery/request', 'auth.recovery_request'], ['POST', '/recovery/reset', 'auth.password_reset'],
