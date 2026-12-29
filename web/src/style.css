@@ -335,3 +335,6 @@ dialog.mobile-nav::backdrop { background: rgb(20 18 16 / 48%); }
 }
 
 .editor-main .canvas { container-type: size; }
+
+/* Inline Nuxt UI menus stay in the current theme/dialog, above subsequent form controls. */
+.sugar-ui [role="listbox"] { z-index: 50; }

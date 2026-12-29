@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { hasCollectionFilters, collectionOrder, collectionPath, emptyCollectionFilters, sortCollection } from '../src/collectionView.ts'
+import { hasCollectionFilters, collectionOrder, projectPath, collectionPath, emptyCollectionFilters, sortCollection } from '../src/collectionView.ts'
 import { usePagedList } from '../src/pagination.ts'
 
 test('header sorting toggles the effective default order and preserves advanced filters', () => {
@@ -51,4 +51,15 @@ test('empty gallery distinguishes missing images from a search without matches i
   assert.equal(hasCollectionFilters({ ...filters, name: 'Sensor' }), true)
   assert.equal(hasCollectionFilters({ ...filters, maxBytes: '0' }), true)
   assert.equal(hasCollectionFilters({ ...filters, modifiedFrom: '2026-01-01' }), true)
+})
+
+test('project scopes keep the search and sort separate from gallery filters', () => {
+  const filters = { ...emptyCollectionFilters(), name: 'A & B', sort: 'size' }
+  for (const scope of ['mine', 'shared', 'public', 'others']) {
+    const params = new URL(projectPath(scope, filters), 'https://sugar.invalid').searchParams
+    assert.equal(params.get('scope'), scope)
+    assert.equal(params.get('name'), filters.name)
+    assert.equal(params.get('sort'), 'size')
+  }
+  assert.ok(!collectionPath('images', filters).includes('scope='))
 })

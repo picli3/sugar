@@ -235,3 +235,24 @@
   animation: reveal-startup 0s 300ms backwards;
 }
 @keyframes reveal-startup { from { opacity: 0; } to { opacity: 1; } }
+
+.project-scopes {
+  display: flex; gap: 4px; padding: 4px; margin-bottom: 18px;
+  width: fit-content; max-width: 100%; border-radius: 12px; background: var(--surface2);
+}
+.project-scopes button {
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  border-radius: 9px; border: 1px solid transparent; padding: 8px 15px;
+  background: transparent; color: var(--muted); font-size: 14px; font-weight: 600;
+}
+.project-scopes button:hover { color: var(--text); }
+.project-scopes button[aria-pressed="true"] {
+  color: var(--accent); background: var(--surface); border-color: var(--border);
+  box-shadow: 0 1px 3px #0001;
+}
+.projects-page .project-admin-note { margin: 0 0 16px; }
+@container projects (max-width: 720px) {
+  .project-scopes { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .project-scopes button { padding: 6px; gap: 5px; font-size: 13px; }
+  .project-scopes button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}

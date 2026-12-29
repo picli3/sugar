@@ -44,6 +44,25 @@ test('project and image browsing sorts and filters the full authorized collectio
   await q("INSERT INTO project_settings_history VALUES($1,'2026-04-01T00:00:00Z')", [ids[0]])
   await initCollectionMetadata(q)
   assert.equal((await q('SELECT updated_at FROM projects WHERE id=$1', [ids[0]])).rows[0].updated_at.toISOString(), '2026-04-01T00:00:00.000Z')
+  const admin = { ...a, role: 'Admin' }
+  const scopeIds = async (user, scope, filters = {}) => (await browseCollection(q, 'project', user,
+    { scope, limit: '100', sort: 'name', direction: 'asc', ...filters })).items.map(item => item.id)
+  for (const user of [a, admin]) {
+    assert.deepEqual(await scopeIds(user, 'mine'), ids.slice(0, 36))
+    assert.deepEqual(await scopeIds(user, 'public'), [ids[36]])
+    assert.deepEqual(await scopeIds(user, 'shared'), [ids[37]])
+    assert.deepEqual(await scopeIds(user, 'mine', { name: 'Project 37' }), [])
+  }
+  assert.deepEqual(await scopeIds(admin, 'others'), ids.slice(38))
+  await assert.rejects(scopeIds(a, 'others'), { status: 403 })
+  await assert.rejects(scopeIds(admin, 'unknown'), { status: 400 })
+  await assert.rejects(browseCollection(q, 'image', a, { scope: 'mine' }), { status: 400 })
+  const first = await browseCollection(q, 'project', admin, { scope: 'mine', limit: '2' })
+  assert.ok(first.nextCursor)
+  await assert.rejects(browseCollection(q, 'project', admin, { scope: 'public', cursor: first.nextCursor }), { status: 400 })
+  await q("INSERT INTO project_members VALUES($1,$2,'editor')", [ids[36], a.id])
+  assert.deepEqual(await scopeIds(a, 'shared'), ids.slice(36, 38))
+  await q('DELETE FROM project_members WHERE project_id=$1', [ids[36]])
   const before = (await q('SELECT xmin::text FROM projects ORDER BY id')).rows
   await initCollectionMetadata(q)
   assert.deepEqual((await q('SELECT xmin::text FROM projects ORDER BY id')).rows, before)

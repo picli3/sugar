@@ -12,7 +12,7 @@ import type { AccountAction } from './userAccess'
 import { usePagedList } from './pagination'
 import CollectionControls from './CollectionControls.vue'
 import CollectionSortHeader from './CollectionSortHeader.vue'
-import { collectionPath, collectionViewPreference, emptyCollectionFilters, hasCollectionFilters, formatBytes, saveCollectionView, sortCollection, type CollectionFilters, type CollectionSortField } from './collectionView'
+import { projectPath, type ProjectScope, collectionPath, collectionViewPreference, emptyCollectionFilters, hasCollectionFilters, formatBytes, saveCollectionView, sortCollection, type CollectionFilters, type CollectionSortField } from './collectionView'
 import { StarIcon } from '@heroicons/vue/24/outline'
 import { useBlockCatalog } from './blockCatalogLoader'
 import { useCategoryContext } from './categoryContext'
@@ -214,11 +214,18 @@ const externalProviders = ref<ExternalProvider[]>([]), external = shallowRef<Ext
 // The project that was open when the session ended. An external sign-in reopens it for the same person.
 const accessTarget = ref<ReturnTarget | null>(externalReturn.target)
 const projectView = ref(collectionViewPreference('projects')), imageView = ref(collectionViewPreference('images'))
+const projectScope = ref<ProjectScope>('mine')
+const projectScopes = [
+  { id: 'mine', icon: FolderIcon },
+  { id: 'shared', icon: ShareIcon },
+  { id: 'public', icon: GlobeAltIcon },
+  { id: 'others', icon: UsersIcon },
+] as const
 const projectFilters = ref(emptyCollectionFilters()), imageFilters = ref(emptyCollectionFilters())
 const hasProjectFilters = computed(() => hasCollectionFilters(projectFilters.value))
 watch(projectView, value => saveCollectionView('projects', value))
 watch(imageView, value => saveCollectionView('images', value))
-const projectPages = usePagedList<ProjectListItem>(path => api(path), () => collectionPath('projects', projectFilters.value), item => item.id)
+const projectPages = usePagedList<ProjectListItem>(path => api(path), () => projectPath(projectScope.value, projectFilters.value), item => item.id)
 const projects = projectPages.items, projectsCursor = projectPages.cursor, projectsLoading = projectPages.loading
 const blockCatalog = useBlockCatalog(
   (path, signal) => api(path, 'GET', undefined, false, signal),
@@ -745,6 +752,7 @@ const blockCategoryRoots = computed(() => rootCategories.value.filter(c => !c.ow
 watch(newCategoryScope, () => { newCategoryParent.value = '' })
 watch(() => user.value ? user.value.id + ':' + user.value.role : '', () => {
   newCategoryScope.value = user.value?.role === 'Admin' ? 'catalog' : 'personal'
+  projectScope.value = 'mine'
   projectFilters.value = emptyCollectionFilters(); imageFilters.value = emptyCollectionFilters()
   gallery.reset(); userPages.reset(); projectPages.reset(); blockCatalog.reset(); categoryContext.reset(); projectIconGeneration++; projectIcons.value = {}; blockSelectionGeneration++; settingsHistoryPages.reset(); projectSyncJobs.value = []; revisionPages.reset(); diffText.value = ''; compareFrom.value = null; compareTo.value = null
   pendingSchematic.value = undefined; blockSelection.value = null; blockDraft.value = ''; blockVersionPages.reset(); blockDiffText.value = ''; showNewBlock.value = false
@@ -820,6 +828,12 @@ async function moreProjects() {
   if (busy.value || projectsLoading.value) return
   errorMessage.value = ''; notice.value = ''
   try { await projectPages.more() } catch (e) { if (page.value === 'projects') errorMessage.value = errorText(e) }
+}
+function switchProjects(scope: ProjectScope) {
+  if (busy.value || scope === projectScope.value) return
+  projectScope.value = scope
+  showGuide.value = false
+  void applyCollectionFilters('projects', projectFilters.value)
 }
 async function applyCollectionFilters(kind: 'projects' | 'images', filters: CollectionFilters) {
   if (busy.value) return
@@ -2184,8 +2198,15 @@ onMounted(async () => {
               <UButton color="neutral" variant="outline" class="min-h-11" @click="showNewProject=false">{{ t('cancel') }}</UButton>
             </div>
           </form>
+          <div class="project-scopes" role="group" :aria-label="t('projects')">
+            <button v-for="scope in projectScopes.filter(item => admin || item.id !== 'others')" :key="scope.id"
+              type="button" :aria-pressed="scope.id === projectScope" :aria-disabled="busy" @click="switchProjects(scope.id)">
+              <component :is="scope.icon" class="ui-icon" aria-hidden="true" />{{ t('scope_' + scope.id) }}
+            </button>
+          </div>
+          <p v-if="projectScope === 'others'" class="hint project-admin-note">{{ t('otherProjectsHint') }}</p>
           <CollectionControls :search-label="t('projectSearch')" :language="lang" :mode="projectView" :filters="projectFilters" :busy="busy || projectsLoading" @mode="projectView=$event" @apply="applyCollectionFilters('projects', $event)" />
-          <GettingStarted v-if="(!projects.length && !hasProjectFilters && !projectsLoading) || showGuide" :language="lang" :editable="editable" :busy="busy" @create="createFromTemplate" />
+          <GettingStarted v-if="(projectScope === 'mine' && !projects.length && !hasProjectFilters && !projectsLoading) || showGuide" :language="lang" :editable="editable" :busy="busy" @create="createFromTemplate" />
 
                     <div v-if="projectView === 'grid'" class="project-grid"><article v-for="p in projects" :key="p.id" class="project-card" @click="openProject(p.id)">
                     <ProjectThumbnail :key="p.revision + ':' + p.visibility" :id="p.id" :revision="p.revision" :visibility="p.visibility" />
@@ -2227,6 +2248,7 @@ onMounted(async () => {
             <p role="status">{{ t('collectionEmpty') }}</p>
             <UButton color="neutral" variant="outline" class="min-h-11" @click="applyCollectionFilters('projects', emptyCollectionFilters())">{{ t('clearFilters') }}</UButton>
           </div>
+          <p v-else-if="!projects.length && projectScope !== 'mine'" class="collection-empty hint" role="status">{{ t('empty_' + projectScope) }}</p>
           <div class="project-pagination sugar-ui">
             <p class="hint" role="status">{{ t('projectsLoaded').replace('{count}', String(projects.length)) }}</p>
             <UButton v-if="projectsCursor" color="neutral" variant="outline" class="min-h-11" :aria-disabled="busy || projectsLoading" @click="moreProjects">{{ t('loadMoreProjects') }}</UButton>
@@ -2296,7 +2318,7 @@ onMounted(async () => {
                   <VoltageReport :graph="voltages" :doc="diagram" :language="lang" :edge-id="selectedEdge" @locate="locateVoltage" /><p class="hint">{{ t('routeHint') }}</p><button v-if="editable" class="secondary wide" @click="resetEdgeRoute"><ArrowPathIcon class="ui-icon" aria-hidden="true" /> {{ t('resetRoute') }}</button><button v-if="editable" class="danger wide" @click="removeEdge">{{ t('removeEdge') }}</button></template><div v-else class="inspector-empty"><CubeIcon class="ui-icon icon-empty" aria-hidden="true" /><p>{{ t('select') }}</p><HelpLinks class="justify-center" :topics="['canvas', 'selection', 'wiring']" :language="lang" /></div></div>
 
               <div v-else-if="panel==='yaml'" class="inspector-content yaml-content"><p class="hint">{{ t('blockYaml') }}</p><HelpLinks :topics="['yaml', 'nodes', 'ports', 'edges']" :language="lang" /><DocumentLimitsHint kind="project" :language="lang" /><textarea v-model="yamlDraft" spellcheck="false" :readonly="!editable" @input="onYamlInput"></textarea><div v-if="yamlError" class="message error">{{ yamlError }}</div><button v-if="editable" class="secondary wide" :disabled="!yamlDirty" @click="applyYaml">{{ t('apply') }}</button></div>
-              <div v-else-if="panel==='settings'" class="inspector-content project-settings-panel"><h2>{{ t('projectSettings') }}</h2><div class="detail-line"><span>{{ t('creator') }}</span><strong>{{ project.creator || t('sugarUser') }}</strong></div><div class="detail-line"><span>{{ t('createdAt') }}</span><strong>{{ new Date(project.created_at || '').toLocaleString(lang) }}</strong></div><label>{{ t('visibility') }}<select v-model="projectSettings.visibility" :disabled="!projectOwner"><option value="private">{{ t('private') }}</option><option value="public">{{ t('public') }}</option></select></label><p class="hint">{{ projectSettings.visibility === 'public' ? t('publicHint') : t('privateHint') }}</p><HelpLinks :topics="['visibility']" :language="lang" /><button v-if="projectOwner" class="primary wide" :disabled="busy" @click="saveProjectSettings">{{ t('saveSettings') }}</button><GithubProjectTarget v-if="project" :key="user.id + ':' + user.role + ':' + project.id + ':' + mfaSessionEpoch" :project="project" :user-id="user.id" :language="lang" @updated="githubTargetUpdated" @refresh="refreshProjectSync" /><div class="share-section"><h3>{{ t('share') }}</h3>
+              <div v-else-if="panel==='settings'" class="inspector-content project-settings-panel"><h2>{{ t('projectSettings') }}</h2><div class="detail-line"><span>{{ t('creator') }}</span><strong>{{ project.creator || t('sugarUser') }}</strong></div><div class="detail-line"><span>{{ t('createdAt') }}</span><strong>{{ new Date(project.created_at || '').toLocaleString(lang) }}</strong></div><SelectField v-model="projectSettings.visibility" class="sugar-ui" :label="t('visibility')" :disabled="!projectOwner || busy" :items="[{ value: 'private', label: t('private') }, { value: 'public', label: t('public') }]" /><p class="hint">{{ projectSettings.visibility === 'public' ? t('publicHint') : t('privateHint') }}</p><HelpLinks :topics="['visibility']" :language="lang" /><button v-if="projectOwner" class="primary wide" :disabled="busy" @click="saveProjectSettings">{{ t('saveSettings') }}</button><GithubProjectTarget v-if="project" :key="user.id + ':' + user.role + ':' + project.id + ':' + mfaSessionEpoch" :project="project" :user-id="user.id" :language="lang" @updated="githubTargetUpdated" @refresh="refreshProjectSync" /><div class="share-section"><h3>{{ t('share') }}</h3>
                 <HelpLinks :topics="['sharing', 'viewer']" :language="lang" />
                 <template v-if="shareContext && shareReady">
                   <label>{{ t('shareDuration') }}
