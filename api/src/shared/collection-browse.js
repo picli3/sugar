@@ -7,8 +7,12 @@ const fields = { created: 'created_at', modified: 'updated_at', name: 'name', si
 const invalid = () => error(400, 'Filtros inválidos / Invalid filters')
 const datePattern = /^\d{4}-\d{2}-\d{2}$/
 
-export function collectionInput(query = {}) {
+export function collectionInput(query = {}, kind) {
   const allowed = ['limit', 'cursor', 'sort', 'direction', 'name', 'createdFrom', 'createdTo', 'modifiedFrom', 'modifiedTo', 'minBytes', 'maxBytes']
+  if (kind === 'project' && Object.hasOwn(query, 'scope')) {
+    if (!['mine', 'public', 'shared', 'others'].includes(query.scope)) invalid()
+    allowed.push('scope')
+  }
   if (Object.keys(query).some(key => !allowed.includes(key)) || Object.values(query).some(value => typeof value !== 'string')) invalid()
   const sort = query.sort ?? 'default', direction = query.direction ?? 'desc'
   if (!['default', ...Object.keys(fields)].includes(sort) || !['asc', 'desc'].includes(direction)) invalid()
@@ -49,14 +53,23 @@ export function collectionInput(query = {}) {
 }
 
 export async function browseCollection(q, kind, user, query) {
-  const input = collectionInput(query), project = kind === 'project'
+  const input = collectionInput(query, kind), project = kind === 'project'
   const args = [], bind = value => { args.push(value); return '$' + args.length }
   const owner = project || user.role !== 'Admin' ? bind(user.id) + '::uuid' : 'NULL::uuid'
   const favorite = project ? `EXISTS(SELECT 1 FROM project_favorites f WHERE f.user_id=${owner} AND f.project_id=p.id)` : 'false'
+  const member = `EXISTS(SELECT 1 FROM project_members m WHERE m.project_id=p.id AND m.user_id=${owner})`
   const accessible = user.role === 'Admin' ? 'true' : project
-    ? `(p.created_by=${owner} OR p.visibility='public' OR EXISTS(SELECT 1 FROM project_members m WHERE m.project_id=p.id AND m.user_id=${owner}))`
+    ? `(p.created_by=${owner} OR p.visibility='public' OR ${member})`
     : `(p.owner_id=${owner} OR p.scope='catalog')`
   const conditions = ['p.deleted_at IS NULL', accessible]
+  // Narrow the authorized rows before favorites, ordering and pagination.
+  if (input.scope === 'mine') conditions.push(`p.created_by=${owner}`)
+  if (input.scope === 'public') conditions.push("p.visibility='public'")
+  if (input.scope === 'shared') conditions.push(`p.created_by IS DISTINCT FROM ${owner}`, member)
+  if (input.scope === 'others') {
+    if (user.role !== 'Admin') error(403, 'Acceso denegado / Access denied')
+    conditions.push(`p.created_by IS DISTINCT FROM ${owner}`, "p.visibility='private'", `NOT ${member}`)
+  }
   if (input.name) conditions.push(`strpos(lower(p.name),lower(${bind(input.name)}::text))>0`)
   for (const [prefix, column] of [['created', 'created_at'], ['modified', 'updated_at']]) {
     if (input[prefix + 'From']) conditions.push(`p.${column}>=${bind(input[prefix + 'From'] + 'T00:00:00Z')}::timestamptz`)

@@ -25,6 +25,11 @@ export const emptyCollectionFilters = (): CollectionFilters => ({
   modifiedFrom: '', modifiedTo: '', minBytes: '', maxBytes: '',
 })
 
+export type ProjectScope = 'mine' | 'public' | 'shared' | 'others'
+export function projectPath(scope: ProjectScope, filters: CollectionFilters) {
+  return collectionPath('projects', filters) + '&scope=' + scope
+}
+
 export function collectionPath(kind: 'projects' | 'images', filters: CollectionFilters) {
   const query = new URLSearchParams(Object.entries(filters).filter(([, value]) => value !== ''))
   return `/${kind}/browse?${query}`
